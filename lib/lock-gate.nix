@@ -61,9 +61,9 @@ let
       pkgsCount = builtins.length (nixpkgsNodes lock);
     in
     if bad != [ ] then
-      throw ("charter flake.lock rejects non-github inputs:\n  " + lib.concatStringsSep "\n  " bad)
+      throw ("flake.lock rejects non-github inputs:\n  " + lib.concatStringsSep "\n  " bad)
     else if pkgsCount != 1 then
-      throw "charter flake.lock must carry exactly 1 nixpkgs node, got ${toString pkgsCount}: ${lib.concatStringsSep ", " (nixpkgsNodes lock)}"
+      throw "flake.lock must carry exactly 1 nixpkgs node, got ${toString pkgsCount}: ${lib.concatStringsSep ", " (nixpkgsNodes lock)}"
     else
       true;
 in

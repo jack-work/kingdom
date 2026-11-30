@@ -1,10 +1,10 @@
 { ... }:
 {
-  flake.modules.homeManager.figaro =
+  flake.modules.homeManager.kingdom =
     hm@{ pkgs, lib, ... }:
     let
       cfg = hm.config.my.roles;
-      figaroPkg = hm.config.my.figaro.package;
+      figaroPkg = hm.config.my.figaro.package or null;
       toml = pkgs.formats.toml { };
       text = d: if builtins.isPath d then lib.removeSuffix "\n" (builtins.readFile d) else d;
 

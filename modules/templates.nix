@@ -1,6 +1,6 @@
 { ... }:
 {
-  flake.modules.homeManager.figaro =
+  flake.modules.homeManager.kingdom =
     hm@{ lib, ... }:
     let
       cfg = hm.config.my.charter;
