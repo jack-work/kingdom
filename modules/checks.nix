@@ -23,6 +23,7 @@
       sampleHm =
         (home [
           {
+            my.kingdom.mode = "apply";
             my.roles = {
               standing.patrol = "Walk the walls.";
               orchestration = "Start from the lane index.";
@@ -105,7 +106,12 @@
         kingdom-roles =
           let
             files = sampleHm.xdg.configFile;
-            refusedWith = decl: !(builtins.tryEval (home [ decl ]).activationPackage.drvPath).success;
+            refusedWith =
+              decl:
+              !(builtins.tryEval (home [
+                { my.kingdom.mode = "apply"; }
+                decl
+              ]).activationPackage.drvPath).success;
             refused = roles: refusedWith { my.roles.roles = roles; };
             one = extra: {
               a = {
@@ -140,6 +146,7 @@
             templated =
               (home [
                 {
+                  my.kingdom.mode = "apply";
                   my.charter = {
                     centralCommand = {
                       form = "@aaaaaaaa";
@@ -234,6 +241,7 @@
             }
           );
           assert !(refusedWith (withForm { }));
+          assert !(builtins.tryEval (home [ (withForm { }) ]).activationPackage.drvPath).success;
           assert refusedWith (withForm {
             kinds = [ ];
           });

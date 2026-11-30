@@ -4,6 +4,7 @@
     hm@{ pkgs, lib, ... }:
     let
       cfg = hm.config.my.roles;
+      applies = hm.config.my.kingdom.mode == "apply";
       figaroPkg = hm.config.my.figaro.package or null;
       toml = pkgs.formats.toml { };
       text = d: if builtins.isPath d then lib.removeSuffix "\n" (builtins.readFile d) else d;
@@ -215,6 +216,11 @@
       };
     in
     {
+      options.my.kingdom.mode = lib.mkOption {
+        type = lib.types.enum [ "apply" ];
+        description = "apply writes roles.json and the role outfits into figaro's config dir and installs figaro-apply. No default: a home that declares roles says what it does with them.";
+      };
+
       options.my.roles = {
         roles = lib.mkOption {
           default = { };
@@ -405,7 +411,7 @@
           message = "my.roles: ${f}";
         }) faults;
 
-        home.packages = [
+        home.packages = lib.mkIf applies [
           (pkgs.callPackage ../tools/figaro-apply { })
           (pkgs.writeShellApplication {
             name = "figaro-roles-handoff-check";
@@ -424,21 +430,23 @@
           })
         ];
 
-        xdg.configFile = {
-          "figaro/roles.json".text = builtins.toJSON manifest;
-        }
-        // lib.mapAttrs' (
-          name: r:
-          lib.nameValuePair "figaro/outfits/role-${name}.toml" {
-            source = toml.generate "outfit-role-${name}.toml" (keysOf name r);
+        xdg.configFile = lib.mkIf applies (
+          {
+            "figaro/roles.json".text = builtins.toJSON manifest;
           }
-        ) minted
-        // lib.mapAttrs' (
-          name: f:
-          lib.nameValuePair "figaro/outfits/role-form-${name}.toml" {
-            source = toml.generate "outfit-role-form-${name}.toml" (formKeysOf f);
-          }
-        ) mintedForms;
+          // lib.mapAttrs' (
+            name: r:
+            lib.nameValuePair "figaro/outfits/role-${name}.toml" {
+              source = toml.generate "outfit-role-${name}.toml" (keysOf name r);
+            }
+          ) minted
+          // lib.mapAttrs' (
+            name: f:
+            lib.nameValuePair "figaro/outfits/role-form-${name}.toml" {
+              source = toml.generate "outfit-role-form-${name}.toml" (formKeysOf f);
+            }
+          ) mintedForms
+        );
       };
     };
 }
