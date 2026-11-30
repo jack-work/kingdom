@@ -103,6 +103,30 @@
       checks = {
         figaro-apply = self'.packages.figaro-apply;
 
+        roster-renders =
+          let
+            rendered =
+              (home [
+                config.flake.modules.homeManager.roster
+                { my.kingdom.mode = "apply"; }
+              ]).config;
+            faults = map (a: a.message) (builtins.filter (a: !a.assertion) rendered.assertions);
+            manifest = builtins.fromJSON rendered.xdg.configFile."figaro/roles.json".text;
+            files = lib.filterAttrs (
+              n: _: n == "figaro/roles.json" || lib.hasPrefix "figaro/outfits/role-" n
+            ) rendered.xdg.configFile;
+          in
+          assert lib.assertMsg (faults == [ ]) (lib.concatStringsSep "\n" faults);
+          assert lib.assertMsg (builtins.length manifest.roles == 17)
+            "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 17";
+          assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
+          pkgs.linkFarm "roster-renders" (
+            lib.mapAttrsToList (name: f: {
+              inherit name;
+              path = f.source;
+            }) files
+          );
+
         kingdom-roles =
           let
             files = sampleHm.xdg.configFile;
