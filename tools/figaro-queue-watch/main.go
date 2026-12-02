@@ -1,0 +1,429 @@
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const (
+	exitClean   = 0
+	exitFault   = 1
+	exitUsage   = 2
+	callerLabel = "figaro-queue-watch"
+	callTimeout = 30 * time.Second
+)
+
+var (
+	exactFormID = regexp.MustCompile(`^@([0-9a-f]{8}|[0-9a-f]{32})$`)
+	callerEnv   = []string{"FIGARO_ARIA", "FIGARO_TROUPE", "FIGARO_CALLER"}
+	finished    = []string{"done", "cancelled"}
+	leaseKeys   = []string{"at", "lease_until"}
+	errBusy     = errors.New("another tick holds the lock")
+)
+
+type manifest struct {
+	Figaro string  `json:"figaro"`
+	Queues []queue `json:"queues"`
+}
+
+type queue struct {
+	Name     string   `json:"name"`
+	Form     string   `json:"form"`
+	Owner    string   `json:"owner"`
+	Studiers []string `json:"studiers"`
+}
+
+func (q queue) targets() []string {
+	var out []string
+	for _, t := range append([]string{q.Owner}, q.Studiers...) {
+		if exactFormID.MatchString(t) && !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+type figaro interface {
+	Read(ctx context.Context, form string) ([]byte, error)
+	Send(ctx context.Context, role, text string) error
+}
+
+type openEntry struct {
+	digest string
+	state  string
+}
+
+type ledger struct {
+	Targets map[string]map[string]string `json:"targets"`
+}
+
+type watcher struct {
+	fig    figaro
+	dir    string
+	dryRun bool
+	log    *log.Logger
+	mu     sync.Mutex
+	out    io.Writer
+}
+
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func run(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("figaro-queue-watch", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run] [--manifest <roles.json>] [--state <dir>]")
+		fmt.Fprintln(stderr, "\nTell each queue form's owner and studiers when its open entries change. Exit 0 ran, 1 fault, 2 usage.")
+		fmt.Fprintln(stderr)
+		fs.PrintDefaults()
+	}
+	path := fs.String("manifest", defaultManifest(), "role manifest written by the kingdom")
+	dir := fs.String("state", defaultState(), "where each queue form's last watermark is kept")
+	dryRun := fs.Bool("dry-run", false, "print what a tick would send; send nothing, record nothing")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return exitClean
+		}
+		return exitUsage
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "figaro-queue-watch: unexpected argument %q\n", fs.Arg(0))
+		fs.Usage()
+		return exitUsage
+	}
+	logger := log.New(stderr, "figaro-queue-watch: ", 0)
+	m, problems, err := loadManifest(*path)
+	if err != nil {
+		logger.Print(err)
+		return exitFault
+	}
+	for _, p := range problems {
+		logger.Print(p)
+	}
+	if !*dryRun {
+		unlock, err := lock(*dir)
+		if errors.Is(err, errBusy) {
+			logger.Print(err)
+			return exitClean
+		}
+		if err != nil {
+			logger.Print(err)
+			return exitFault
+		}
+		defer unlock()
+	}
+	w := &watcher{fig: cli{bin: cmp.Or(m.Figaro, "figaro")}, dir: *dir, dryRun: *dryRun, log: logger, out: stdout}
+	w.tick(context.Background(), m.Queues)
+	return exitClean
+}
+
+func defaultManifest() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "figaro", "roles.json")
+}
+
+func defaultState() string {
+	if dir := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "figaro-queue-watch")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".local", "state", "figaro-queue-watch")
+}
+
+func loadManifest(path string) (manifest, []string, error) {
+	var m manifest
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return m, nil, fmt.Errorf("manifest: %w", err)
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return m, nil, fmt.Errorf("manifest %s: %w", path, err)
+	}
+	var problems []string
+	var kept []queue
+	seen := map[string]bool{}
+	for _, q := range m.Queues {
+		switch {
+		case !exactFormID.MatchString(q.Form):
+			problems = append(problems, fmt.Sprintf("queue %q: form %q is not an exact form id, skipped", q.Name, q.Form))
+			continue
+		case seen[q.Form]:
+			problems = append(problems, fmt.Sprintf("queue %q: form %s listed twice, skipped", q.Name, q.Form))
+			continue
+		}
+		for _, t := range append([]string{q.Owner}, q.Studiers...) {
+			if !exactFormID.MatchString(t) {
+				problems = append(problems, fmt.Sprintf("queue %q: role %q is not an exact form id, not told", q.Name, t))
+			}
+		}
+		if len(q.targets()) == 0 {
+			problems = append(problems, fmt.Sprintf("queue %q: no role to tell, skipped", q.Name))
+			continue
+		}
+		seen[q.Form] = true
+		kept = append(kept, q)
+	}
+	if len(kept) == 0 {
+		problems = append(problems, fmt.Sprintf("manifest %s lists no queue to watch", path))
+	}
+	m.Queues = kept
+	return m, problems, nil
+}
+
+func lock(dir string) (func(), error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("state: %w", err)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("state: %w", err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, errBusy
+		}
+		return nil, fmt.Errorf("state lock: %w", err)
+	}
+	return func() { f.Close() }, nil
+}
+
+func (w *watcher) tick(ctx context.Context, queues []queue) {
+	var wg sync.WaitGroup
+	for _, q := range queues {
+		wg.Go(func() { w.watch(ctx, q) })
+	}
+	wg.Wait()
+}
+
+func (w *watcher) watch(ctx context.Context, q queue) {
+	raw, err := w.fig.Read(ctx, q.Form)
+	if err != nil {
+		w.log.Printf("%s %s: skipped: %v", q.Name, q.Form, err)
+		return
+	}
+	open, ignored, err := watermark(raw)
+	if err != nil {
+		w.log.Printf("%s %s: skipped: %v", q.Name, q.Form, err)
+		return
+	}
+	if len(ignored) > 0 {
+		w.log.Printf("%s %s: entries that are not objects, ignored: %s", q.Name, q.Form, strings.Join(ignored, ", "))
+	}
+	path := filepath.Join(w.dir, strings.TrimPrefix(q.Form, "@")+".json")
+	last, err := loadLedger(path)
+	if err != nil {
+		w.log.Printf("%s %s: watermark unreadable, recorded afresh: %v", q.Name, q.Form, err)
+	}
+	now := make(map[string]string, len(open))
+	for id, e := range open {
+		now[id] = e.digest
+	}
+	next := ledger{Targets: map[string]map[string]string{}}
+	for _, role := range q.targets() {
+		prev, seen := last.Targets[role]
+		changed := changedIDs(prev, open)
+		if !seen || len(changed) == 0 {
+			next.Targets[role] = now
+			continue
+		}
+		text := message(q, changed, open)
+		if w.dryRun {
+			w.say("would tell %s: %s", role, text)
+			continue
+		}
+		if err := w.fig.Send(ctx, role, text); err != nil {
+			w.log.Printf("%s %s: telling %s failed, kept for the next tick: %v", q.Name, q.Form, role, err)
+			next.Targets[role] = prev
+			continue
+		}
+		w.say("told %s: %s", role, text)
+		next.Targets[role] = now
+	}
+	if w.dryRun || sameLedger(last, next) {
+		return
+	}
+	if err := saveLedger(path, next); err != nil {
+		w.log.Printf("%s %s: watermark not saved: %v", q.Name, q.Form, err)
+	}
+}
+
+func (w *watcher) say(format string, args ...any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	fmt.Fprintf(w.out, format+"\n", args...)
+}
+
+func watermark(raw []byte) (map[string]openEntry, []string, error) {
+	var form struct {
+		Queue json.RawMessage `json:"queue"`
+	}
+	if err := json.Unmarshal(raw, &form); err != nil {
+		return nil, nil, fmt.Errorf("form is not a JSON object: %w", err)
+	}
+	open := map[string]openEntry{}
+	if len(form.Queue) == 0 || string(form.Queue) == "null" {
+		return open, nil, nil
+	}
+	var entries map[string]json.RawMessage
+	if err := json.Unmarshal(form.Queue, &entries); err != nil {
+		return nil, nil, errors.New("queue is not an object")
+	}
+	var ignored []string
+	for id, body := range entries {
+		dec := json.NewDecoder(bytes.NewReader(body))
+		dec.UseNumber()
+		var e map[string]any
+		if err := dec.Decode(&e); err != nil || e == nil {
+			ignored = append(ignored, id)
+			continue
+		}
+		state, _ := e["state"].(string)
+		if slices.Contains(finished, state) {
+			continue
+		}
+		if claim, ok := e["claimed_by"].(map[string]any); ok {
+			for _, k := range leaseKeys {
+				delete(claim, k)
+			}
+		}
+		canon, err := json.Marshal(e)
+		if err != nil {
+			ignored = append(ignored, id)
+			continue
+		}
+		sum := sha256.Sum256(canon)
+		open[id] = openEntry{digest: hex.EncodeToString(sum[:16]), state: state}
+	}
+	slices.Sort(ignored)
+	return open, ignored, nil
+}
+
+func changedIDs(prev map[string]string, open map[string]openEntry) []string {
+	var ids []string
+	for id, e := range open {
+		if prev[id] != e.digest {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+func message(q queue, changed []string, open map[string]openEntry) string {
+	parts := make([]string, len(changed))
+	for i, id := range changed {
+		parts[i] = fmt.Sprintf("%s (%s)", id, cmp.Or(open[id].state, "no state"))
+	}
+	return fmt.Sprintf("Queue %s (%s) changed: %s.", q.Name, q.Form, strings.Join(parts, ", "))
+}
+
+func loadLedger(path string) (ledger, error) {
+	var l ledger
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return l, nil
+	}
+	if err != nil {
+		return l, err
+	}
+	if err := json.Unmarshal(raw, &l); err != nil {
+		return ledger{}, err
+	}
+	return l, nil
+}
+
+func saveLedger(path string, l ledger) error {
+	raw, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(raw); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func sameLedger(a, b ledger) bool {
+	return maps.EqualFunc(a.Targets, b.Targets, func(x, y map[string]string) bool { return maps.Equal(x, y) })
+}
+
+type cli struct{ bin string }
+
+func (c cli) Read(ctx context.Context, form string) ([]byte, error) {
+	return c.call(ctx, "form show", "form", "show", "--id", form, "-j")
+}
+
+func (c cli) Send(ctx context.Context, role, text string) error {
+	_, err := c.call(ctx, "send", "send", "-f", "--id", role, "--", text)
+	return err
+}
+
+func (c cli) call(ctx context.Context, verb string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c.bin, args...)
+	cmd.Env = append(withoutCallerEnv(os.Environ()), "FIGARO_CALLER="+callerLabel)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("figaro %s: %s", verb, firstLine(stderr.String(), err.Error()))
+	}
+	return out, nil
+}
+
+func withoutCallerEnv(env []string) []string {
+	kept := make([]string, 0, len(env)+1)
+	for _, kv := range env {
+		key, _, _ := strings.Cut(kv, "=")
+		if !slices.Contains(callerEnv, key) {
+			kept = append(kept, kv)
+		}
+	}
+	return kept
+}
+
+func firstLine(texts ...string) string {
+	for _, t := range texts {
+		if t = strings.TrimSpace(t); t != "" {
+			line, _, _ := strings.Cut(t, "\n")
+			return line
+		}
+	}
+	return ""
+}

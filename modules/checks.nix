@@ -102,6 +102,7 @@
     {
       checks = {
         figaro-apply = self'.packages.figaro-apply;
+        figaro-queue-watch = self'.packages.figaro-queue-watch;
 
         roster-renders =
           let
@@ -213,6 +214,16 @@
           in
           assert files ? "figaro/roles.json";
           assert builtins.any (p: lib.getName p == "figaro-apply") sampleHm.home.packages;
+          assert builtins.any (p: lib.getName p == "figaro-queue-watch") sampleHm.home.packages;
+          assert
+            sampleHm.systemd.user.services.figaro-queue-watch.Service.ExecStart
+            == [
+              "${lib.getExe self'.packages.figaro-queue-watch} --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-queue-watch"
+            ];
+          assert sampleHm.systemd.user.timers.figaro-queue-watch.Timer.OnUnitActiveSec == "5min";
+          assert sampleHm.systemd.user.timers.figaro-queue-watch.Install.WantedBy == [ "timers.target" ];
+          assert !((home [ ]).config.systemd.user.timers ? figaro-queue-watch);
+          assert !((home [ ]).config.systemd.user.services ? figaro-queue-watch);
           assert refused (one {
             form = "@xyz";
           });
