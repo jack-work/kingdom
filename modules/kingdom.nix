@@ -213,6 +213,12 @@
         unminted =
           lib.attrNames (lib.filterAttrs (_: r: r.form == null) cfg.roles)
           ++ map (n: "form-${n}") (lib.attrNames (lib.filterAttrs (_: f: f.form == null) cfg.forms));
+        queues = lib.mapAttrsToList (name: f: {
+          inherit name;
+          inherit (f) form;
+          owner = cfg.roles.${f.under}.form or null;
+          studiers = builtins.filter (v: v != null) (map (r: cfg.roles.${r}.form or null) f.studiedBy);
+        }) mintedForms;
       };
     in
     {

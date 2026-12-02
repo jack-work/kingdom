@@ -120,6 +120,18 @@
           assert lib.assertMsg (builtins.length manifest.roles == 17)
             "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 17";
           assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
+          assert lib.assertMsg (
+            map (q: q.name) manifest.queues == [
+              "backend-handoff"
+              "deploy"
+              "figaro-handoff"
+              "frontend-handoff"
+              "inspector"
+            ]
+          ) "the roster watches queues ${toString (map (q: q.name) manifest.queues)}";
+          assert lib.assertMsg (builtins.all (
+            q: q.owner != null && q.studiers != [ ]
+          ) manifest.queues) "a watched queue has no owner or no studier to tell";
           pkgs.linkFarm "roster-renders" (
             lib.mapAttrsToList (name: f: {
               inherit name;
@@ -329,6 +341,9 @@
               roles = {r["name"]: r for r in m["roles"]}
               assert set(roles) == {"lead", "clerk", "inspector", "crown", "form-handoff", "form-reviews"}, roles
               assert m["unminted"] == ["planner", "form-later"], m["unminted"]
+              assert m["queues"] == [
+                  {"name": "handoff", "form": "@cccccccc", "owner": "@0123456789abcdef0123456789abcdef", "studiers": ["@0123456789abcdef0123456789abcdef"]},
+                  {"name": "reviews", "form": "@dddddddd", "owner": "@fedcba98", "studiers": ["@fedcba98", "@aaaaaaaa"]}], m["queues"]
               chartered = ["chartered." + k for k in ["regiment", "reports-to", "root", "seat", "studies", "succession-abdication", "succession-ttl"]]
               assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "outfits": ["role-lead"],
                   "managed": ["charter"] + chartered + ["lanes.gate", "name", "orchestration.policy", "role-name", "standing.patrol",

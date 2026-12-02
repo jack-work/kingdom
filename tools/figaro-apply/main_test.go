@@ -164,6 +164,15 @@ func TestManifestCarriesTheSeatsNotYetMinted(t *testing.T) {
 	}
 }
 
+func TestManifestCarriesTheQueuesTheWatcherReads(t *testing.T) {
+	_, err := loadManifest(writeManifest(t, `{"figaro": "", "roles": [
+	  {"name": "edge", "form": "`+formA+`", "outfits": ["role-edge"], "managed": ["name"]}], "unminted": [],
+	  "queues": [{"name": "deploy", "form": "`+formB+`", "owner": "`+formA+`", "studiers": ["`+formA+`"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestManifestRejectsWhatFigaroWouldMisread(t *testing.T) {
 	r := func(name, form, outfits, managed string) string {
 		return fmt.Sprintf(`{"name": %q, "form": %q, "outfits": %s, "managed": %s}`, name, form, outfits, managed)

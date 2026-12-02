@@ -27,9 +27,10 @@ var (
 )
 
 type manifest struct {
-	Figaro   string   `json:"figaro"`
-	Roles    []role   `json:"roles"`
-	Unminted []string `json:"unminted"`
+	Figaro   string          `json:"figaro"`
+	Roles    []role          `json:"roles"`
+	Unminted []string        `json:"unminted"`
+	Queues   json.RawMessage `json:"queues"`
 }
 
 type role struct {
