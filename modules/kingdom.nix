@@ -16,7 +16,10 @@
       limited = [
         "strategist"
         "knight"
+        "lead"
+        "inspector"
         "edge"
+        "adjutant"
       ];
       ofSeat = seat: lib.attrNames (lib.filterAttrs (_: r: r.seat == seat) cfg.roles);
       rootForm =
@@ -49,7 +52,7 @@
             ++ lib.optional (lib.hasPrefix "reviewer" name) "${name}: reviewer roles are minted at runtime by the Inspector, never declared"
             ++
               lib.optional ((r.fanout.max_children != null || r.fanout.quota != null) && !lib.elem r.seat limited)
-                "${name}: fan-out limits sit only on Knights, Strategists, reviewers and the Edge Engineer, not on a ${r.seat} seat"
+                "${name}: fan-out limits sit on every seat but the King's, not on a ${r.seat} seat"
             ++ lib.optional (
               r.reviewers.max_children != null && r.seat != "inspector"
             ) "${name}: only the Inspector sets the fan-out of the reviewers it mints"
@@ -64,6 +67,10 @@
             ++ lib.optional (
               r.reportsTo != null && !(cfg.roles ? ${r.reportsTo})
             ) "${name}: reports to ${r.reportsTo}, which the charter does not declare"
+            ++ lib.optional (r.seat == "adjutant" && r.regiment != null) "${name}: the Adjutant serves the King, not a regiment"
+            ++ lib.optional (
+              r.seat == "adjutant" && r.reportsTo != null && (cfg.roles.${r.reportsTo}.seat or null) != "king"
+            ) "${name}: the Adjutant reports to the King, not to ${r.reportsTo}"
           ) cfg.roles
         )
         ++
@@ -78,6 +85,7 @@
               "king"
               "inspector"
               "edge"
+              "adjutant"
             ]
         ++ lib.concatLists (
           lib.mapAttrsToList (
@@ -249,8 +257,9 @@
                     "lead"
                     "inspector"
                     "edge"
+                    "adjutant"
                   ];
-                  description = "What kind of seat this is; fan-out limits are allowed only on strategist, knight and edge seats.";
+                  description = "What kind of seat this is; fan-out limits are allowed on every seat but the King's. The Adjutant serves the King: it fans out the secretaries that carry messages outside the kingdom.";
                 };
                 regiment = lib.mkOption {
                   type = lib.types.nullOr (lib.types.strMatching "[a-z][a-z0-9-]*");

@@ -99,7 +99,7 @@
           seat = "lead";
           regiment = name;
           reportsTo = kingName;
-          fanout.min_children = r.lead.fanout.min_children;
+          inherit (r.lead) fanout;
         };
         "${name}-strategist" = roleOf r.strategist {
           seat = "strategist";
@@ -132,7 +132,7 @@
         centralCommand = lib.mkOption {
           type = lib.types.nullOr (seat floor);
           default = null;
-          description = "The King's seat, the root of central command: every regiment lead, the Inspector and the Edge Engineer are drawn under it.";
+          description = "The King's seat, the root of central command: every regiment lead, the Inspector, the Adjutant and the Edge Engineer are drawn under it.";
         };
         regiments = lib.mkOption {
           default = { };
@@ -142,7 +142,7 @@
               { name, ... }:
               {
                 options = {
-                  lead = lib.mkOption { type = seat floor; };
+                  lead = lib.mkOption { type = seat limits; };
                   strategist = lib.mkOption { type = seat limits; };
                   knight = lib.mkOption { type = seat limits; };
                   handoff = lib.mkOption {
@@ -160,7 +160,7 @@
           type = lib.types.nullOr (
             lib.types.submodule {
               options = {
-                seat = lib.mkOption { type = seat floor; };
+                seat = lib.mkOption { type = seat limits; };
                 form = lib.mkOption {
                   type = queueForm "inspector form";
                   default = { };
@@ -170,6 +170,15 @@
                   default = null;
                 };
               };
+            }
+          );
+        };
+        adjutant = lib.mkOption {
+          default = null;
+          description = "The Adjutant: serves the King and fans out the secretaries that carry messages outside the kingdom.";
+          type = lib.types.nullOr (
+            lib.types.submodule {
+              options.seat = lib.mkOption { type = seat limits; };
             }
           );
         };
@@ -203,8 +212,15 @@
             inspector = roleOf cfg.inspector.seat {
               seat = "inspector";
               reportsTo = kingName;
-              fanout.min_children = cfg.inspector.seat.fanout.min_children;
+              inherit (cfg.inspector.seat) fanout;
               inherit (cfg.inspector) reviewers;
+            };
+          }
+          // lib.optionalAttrs (cfg.adjutant != null) {
+            adjutant = roleOf cfg.adjutant.seat {
+              seat = "adjutant";
+              reportsTo = kingName;
+              inherit (cfg.adjutant.seat) fanout;
             };
           }
           // lib.optionalAttrs (cfg.edge != null) {

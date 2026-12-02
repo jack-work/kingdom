@@ -170,7 +170,10 @@
               // f;
             };
             regiment = {
-              lead.title = "Lead";
+              lead = {
+                title = "Lead";
+                fanout.max_children = 16;
+              };
               strategist = {
                 title = "Strategist";
                 fanout.max_children = 1;
@@ -197,8 +200,15 @@
                     };
                     regiments.south = regiment;
                     inspector = {
-                      seat.title = "Inspector";
+                      seat = {
+                        title = "Inspector";
+                        fanout.max_children = 3;
+                      };
                       reviewers.max_children = 1;
+                    };
+                    adjutant.seat = {
+                      title = "Adjutant";
+                      fanout.max_children = 4;
                     };
                     edge = {
                       seat = {
@@ -245,10 +255,71 @@
             !(refused (one {
               lanes.c = "fleet.lane.b.c";
             }));
-          assert refused (one {
+          assert !(refused (one {
             seat = "lead";
+            fanout.max_children = 8;
+          }));
+          assert !(refused (one {
+            seat = "inspector";
+            regiment = null;
+            fanout.max_children = 3;
+          }));
+          assert refused (one {
+            seat = "king";
+            regiment = null;
             fanout.max_children = 1;
           });
+          assert !(refused (one {
+            seat = "adjutant";
+            regiment = null;
+            fanout.max_children = 4;
+          }));
+          assert refused (one {
+            seat = "adjutant";
+          });
+          assert refused (
+            one {
+              seat = "adjutant";
+              regiment = null;
+            }
+            // {
+              b = {
+                form = "@11234567";
+                title = "B";
+                seat = "adjutant";
+              };
+            }
+          );
+          assert refused (
+            one {
+              seat = "adjutant";
+              regiment = null;
+              reportsTo = "b";
+            }
+            // {
+              b = {
+                form = "@11234567";
+                title = "B";
+                seat = "lead";
+                regiment = "figaro";
+              };
+            }
+          );
+          assert
+            !(refused (
+              one {
+                seat = "adjutant";
+                regiment = null;
+                reportsTo = "b";
+              }
+              // {
+                b = {
+                  form = "@11234567";
+                  title = "B";
+                  seat = "king";
+                };
+              }
+            ));
           assert refused (one {
             reviewers.max_children = 1;
           });
@@ -396,14 +467,15 @@
               for n, f in rendered.items():
                   assert "succession-policy" not in tomllib.load(open(f, "rb")), (n, "the daemon holds succession-policy")
               t = json.loads(os.environ["templatedRoles"])
-              assert set(t) == {"central-command", "north-lead", "north-strategist", "north-knight", "south-lead", "south-strategist", "south-knight", "inspector", "edge-engineer"}, t
+              assert set(t) == {"central-command", "north-lead", "north-strategist", "north-knight", "south-lead", "south-strategist", "south-knight", "inspector", "adjutant", "edge-engineer"}, t
               assert t["central-command"]["seat"] == "king" and t["central-command"]["reportsTo"] is None, t
               for r in ("north", "south"):
-                  assert t[r + "-lead"] == {"form": None, "seat": "lead", "regiment": r, "reportsTo": "central-command", "max": None}, t
+                  assert t[r + "-lead"] == {"form": None, "seat": "lead", "regiment": r, "reportsTo": "central-command", "max": 16}, t
                   assert t[r + "-strategist"]["reportsTo"] == r + "-lead" and t[r + "-strategist"]["max"] == 1, t
                   assert t[r + "-knight"]["reportsTo"] == r + "-lead" and t[r + "-knight"]["max"] == 1, t
               assert t["north-knight"]["form"] == "@bbbbbbbb", t
-              assert t["inspector"]["reportsTo"] == "central-command" and t["inspector"]["max"] is None, t
+              assert t["inspector"]["reportsTo"] == "central-command" and t["inspector"]["max"] == 3, t
+              assert t["adjutant"] == {"form": None, "seat": "adjutant", "regiment": None, "reportsTo": "central-command", "max": 4}, t
               assert t["edge-engineer"] == {"form": "@eeeeeeee", "seat": "edge", "regiment": None, "reportsTo": "central-command", "max": 1}, t
               f = json.loads(os.environ["templatedForms"])
               assert set(f) == {"north-handoff", "south-handoff", "inspector", "deploy"}, f
