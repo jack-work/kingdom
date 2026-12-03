@@ -101,6 +101,44 @@
     in
     {
       checks = {
+        # seatText keep + succession linger (a chart adopted over a live store): a chart applied to LIVE seats must not
+        # overwrite each seat's own charter text (the chart's goes to chartered.duties; the default, replace, still writes
+        # charter), and a chart may keep lingering successions (linger + a ttl) instead of retire 5m.
+        seat-text-and-succession =
+          let
+            render =
+              extra:
+              (home [
+                {
+                  my.kingdom.mode = "apply";
+                  my.roles = extra // {
+                    succession = {
+                      abdication = "linger";
+                      ttl = "2h";
+                    };
+                    roles.crown = {
+                      form = "@aaaaaaaa";
+                      title = "Crown";
+                      seat = "king";
+                      charter = "Crown text.";
+                    };
+                  };
+                }
+              ]).config;
+            toml = r: n: builtins.fromTOML (builtins.readFile r.xdg.configFile."figaro/outfits/role-${n}.toml".source);
+            crown = toml (render { seatText = "keep"; }) "crown";
+            plain = toml (render { }) "crown";
+          in
+          assert lib.assertMsg (!(crown ? charter)) "seatText keep: a live seat's charter key is still written";
+          assert lib.assertMsg ((crown.chartered.duties or null) == "Crown text.") "seatText keep: the chart's text is not under chartered.duties";
+          assert lib.assertMsg (
+            (plain.charter or null) == "Crown text." && !(plain.chartered ? duties)
+          ) "seatText replace (the default): the chart's text is not the charter key";
+          assert lib.assertMsg (
+            crown.chartered.succession-abdication == "linger" && crown.chartered.succession-ttl == "2h"
+          ) "succession linger 2h does not render";
+          pkgs.runCommand "seat-text-and-succession" { } "touch $out";
+
         figaro-apply = self'.packages.figaro-apply;
         figaro-queue-watch = self'.packages.figaro-queue-watch;
 
