@@ -104,6 +104,8 @@
         + text cfg.claimRules
         + lib.optionalString priority ("\n\n" + text cfg.reviewRules);
 
+      keepSeat = _: cfg.seatText == "keep";
+
       charterOf =
         name: r:
         let
@@ -151,7 +153,8 @@
       keysOf =
         name: r:
         lib.filterAttrs (_: v: v != null) {
-          charter = charterOf name r;
+          # seatText keep: each seat keeps its own charter text; the chart's goes under chartered.duties
+          charter = if keepSeat r then null else charterOf name r;
           name = r.title;
           role-name = r.title;
           lanes = if r.lanes == { } then null else r.lanes;
@@ -163,6 +166,7 @@
             root = rootForm;
             central-command = if r.seat == "king" then true else null;
             reports-to = if r.reportsTo == null then null else cfg.roles.${r.reportsTo}.form;
+            duties = if keepSeat r then charterOf name r else null;
             succession-abdication = cfg.succession.abdication;
             succession-ttl = cfg.succession.ttl;
             reviewer-max-children = r.reviewers.max_children;
@@ -365,11 +369,22 @@
           default = null;
           description = "orchestration.policy on every role.";
         };
+        seatText = lib.mkOption {
+          type = lib.types.enum [
+            "replace"
+            "keep"
+          ];
+          default = "replace";
+          description = "replace: the chart's text is each role's charter key. keep: each seat keeps its own charter text and the chart's text goes under chartered.duties (a chart adopted over live seats).";
+        };
         succession = {
           abdication = lib.mkOption {
-            type = lib.types.enum [ "retire" ];
+            type = lib.types.enum [
+              "retire"
+              "linger"
+            ];
             default = "retire";
-            description = "Only a succession that retires its predecessor in the same step may exceed child limits; linger never does.";
+            description = "retire: the predecessor retires in the same step (only such a succession may exceed child limits). linger: it stays promptable for an overlapping handover until its ttl (a store whose limits leave room, e.g. the main store's 128 children).";
           };
           ttl = lib.mkOption {
             type = lib.types.str;
