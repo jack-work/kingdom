@@ -88,6 +88,21 @@ in
             ]
             ++ copilot;
         };
+        executor = {
+          form = "@f2b4123533d8e69c386112f5c89ffb25";
+          title = "El Zapador";
+          charter = ../duties/el-zapador.md;
+          fanout.max_children = 0;
+          outfits =
+            max
+            ++ kic
+            ++ [
+              "opus5"
+              "short"
+            ]
+            ++ copilot;
+          index = "spain.seats.zapador";
+        };
       };
       regiments.frontend = {
         lead = {

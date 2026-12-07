@@ -116,10 +116,29 @@
             files = lib.filterAttrs (
               n: _: n == "figaro/roles.json" || lib.hasPrefix "figaro/outfits/role-" n
             ) rendered.xdg.configFile;
+            zapador = rendered.my.roles.roles.backend-executor or null;
+            zapadorRow = lib.findFirst (r: r.name == "backend-executor") null manifest.roles;
           in
           assert lib.assertMsg (faults == [ ]) (lib.concatStringsSep "\n" faults);
-          assert lib.assertMsg (builtins.length manifest.roles == 17)
-            "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 17";
+          assert lib.assertMsg (builtins.length manifest.roles == 18)
+            "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 18";
+          assert lib.assertMsg (
+            zapador != null
+            && zapador.form == "@f2b4123533d8e69c386112f5c89ffb25"
+            && zapador.title == "El Zapador"
+            && zapador.seat == "executor"
+            && zapador.regiment == "backend"
+            && zapador.reportsTo == "backend-lead"
+            && zapador.fanout.max_children == 0
+            && zapador.index == "spain.seats.zapador"
+            && zapador.lanes == { }
+          ) "El Zapador is the backend executor under the Backend Lead, max 0 children, index spain.seats.zapador";
+          assert lib.assertMsg (
+            zapadorRow != null
+            && lib.elem "system.fanout.max_children" zapadorRow.managed
+            && lib.elem "index" zapadorRow.managed
+            && lib.elem "chartered.reports-to" zapadorRow.managed
+          ) "the backend-executor row manages its fan-out, index and reports-to";
           assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
           assert lib.assertMsg (
             map (q: q.name) manifest.queues == [
@@ -193,6 +212,11 @@
                       knight = regiment.knight // {
                         form = "@bbbbbbbb";
                       };
+                      executor = {
+                        form = "@ffffffff";
+                        title = "Executor";
+                        fanout.max_children = 0;
+                      };
                       handoff.form = "@cccccccc";
                     };
                     regiments.south = regiment;
@@ -259,6 +283,15 @@
           assert refused (one {
             reportsTo = "nobody";
           });
+          assert refused (one {
+            seat = "executor";
+            regiment = null;
+          });
+          assert
+            !(refused (one {
+              seat = "executor";
+              fanout.max_children = 0;
+            }));
           assert refused (one {
             seat = "edge";
             fanout = {
@@ -396,13 +429,14 @@
               for n, f in rendered.items():
                   assert "succession-policy" not in tomllib.load(open(f, "rb")), (n, "the daemon holds succession-policy")
               t = json.loads(os.environ["templatedRoles"])
-              assert set(t) == {"central-command", "north-lead", "north-strategist", "north-knight", "south-lead", "south-strategist", "south-knight", "inspector", "edge-engineer"}, t
+              assert set(t) == {"central-command", "north-lead", "north-strategist", "north-knight", "north-executor", "south-lead", "south-strategist", "south-knight", "inspector", "edge-engineer"}, t
               assert t["central-command"]["seat"] == "king" and t["central-command"]["reportsTo"] is None, t
               for r in ("north", "south"):
                   assert t[r + "-lead"] == {"form": None, "seat": "lead", "regiment": r, "reportsTo": "central-command", "max": None}, t
                   assert t[r + "-strategist"]["reportsTo"] == r + "-lead" and t[r + "-strategist"]["max"] == 1, t
                   assert t[r + "-knight"]["reportsTo"] == r + "-lead" and t[r + "-knight"]["max"] == 1, t
               assert t["north-knight"]["form"] == "@bbbbbbbb", t
+              assert t["north-executor"] == {"form": "@ffffffff", "seat": "executor", "regiment": "north", "reportsTo": "north-lead", "max": 0}, t
               assert t["inspector"]["reportsTo"] == "central-command" and t["inspector"]["max"] is None, t
               assert t["edge-engineer"] == {"form": "@eeeeeeee", "seat": "edge", "regiment": None, "reportsTo": "central-command", "max": 1}, t
               f = json.loads(os.environ["templatedForms"])

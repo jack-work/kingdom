@@ -94,26 +94,37 @@
 
       kingName = "central-command";
 
-      regimentRoles = lib.concatMapAttrs (name: r: {
-        "${name}-lead" = roleOf r.lead {
-          seat = "lead";
-          regiment = name;
-          reportsTo = kingName;
-          fanout.min_children = r.lead.fanout.min_children;
-        };
-        "${name}-strategist" = roleOf r.strategist {
-          seat = "strategist";
-          regiment = name;
-          reportsTo = "${name}-lead";
-          inherit (r.strategist) fanout;
-        };
-        "${name}-knight" = roleOf r.knight {
-          seat = "knight";
-          regiment = name;
-          reportsTo = "${name}-lead";
-          inherit (r.knight) fanout;
-        };
-      }) cfg.regiments;
+      regimentRoles = lib.concatMapAttrs (
+        name: r:
+        {
+          "${name}-lead" = roleOf r.lead {
+            seat = "lead";
+            regiment = name;
+            reportsTo = kingName;
+            fanout.min_children = r.lead.fanout.min_children;
+          };
+          "${name}-strategist" = roleOf r.strategist {
+            seat = "strategist";
+            regiment = name;
+            reportsTo = "${name}-lead";
+            inherit (r.strategist) fanout;
+          };
+          "${name}-knight" = roleOf r.knight {
+            seat = "knight";
+            regiment = name;
+            reportsTo = "${name}-lead";
+            inherit (r.knight) fanout;
+          };
+        }
+        // lib.optionalAttrs (r.executor != null) {
+          "${name}-executor" = roleOf r.executor {
+            seat = "executor";
+            regiment = name;
+            reportsTo = "${name}-lead";
+            inherit (r.executor) fanout;
+          };
+        }
+      ) cfg.regiments;
 
       regimentForms = lib.concatMapAttrs (name: r: {
         "${name}-handoff" = {
@@ -136,7 +147,7 @@
         };
         regiments = lib.mkOption {
           default = { };
-          description = "Persistent regiments, each the same shape: a lead with a Strategist and a Knight drawn under it, and a handoff form the Knight studies.";
+          description = "Persistent regiments, each the same shape: a lead with a Strategist and a Knight drawn under it, an optional executor beside them, and a handoff form the Knight studies.";
           type = lib.types.attrsOf (
             lib.types.submodule (
               { name, ... }:
@@ -145,6 +156,10 @@
                   lead = lib.mkOption { type = seat floor; };
                   strategist = lib.mkOption { type = seat limits; };
                   knight = lib.mkOption { type = seat limits; };
+                  executor = lib.mkOption {
+                    type = lib.types.nullOr (seat limits);
+                    default = null;
+                  };
                   handoff = lib.mkOption {
                     type = queueForm "${name} handoff";
                     default = { };

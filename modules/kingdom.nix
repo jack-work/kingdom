@@ -17,6 +17,7 @@
         "strategist"
         "knight"
         "edge"
+        "executor"
       ];
       ofSeat = seat: lib.attrNames (lib.filterAttrs (_: r: r.seat == seat) cfg.roles);
       rootForm =
@@ -49,7 +50,7 @@
             ++ lib.optional (lib.hasPrefix "reviewer" name) "${name}: reviewer roles are minted at runtime by the Inspector, never declared"
             ++
               lib.optional ((r.fanout.max_children != null || r.fanout.quota != null) && !lib.elem r.seat limited)
-                "${name}: fan-out limits sit only on Knights, Strategists, reviewers and the Edge Engineer, not on a ${r.seat} seat"
+                "${name}: fan-out limits sit only on Knights, Strategists, executors, reviewers and the Edge Engineer, not on a ${r.seat} seat"
             ++ lib.optional (
               r.reviewers.max_children != null && r.seat != "inspector"
             ) "${name}: only the Inspector sets the fan-out of the reviewers it mints"
@@ -58,6 +59,7 @@
                 "strategist"
                 "knight"
                 "lead"
+                "executor"
               ]
               && r.regiment == null
             ) "${name}: a ${r.seat} belongs to a regiment"
@@ -249,8 +251,9 @@
                     "lead"
                     "inspector"
                     "edge"
+                    "executor"
                   ];
-                  description = "What kind of seat this is; fan-out limits are allowed only on strategist, knight and edge seats.";
+                  description = "What kind of seat this is; fan-out limits are allowed only on strategist, knight, edge and executor seats.";
                 };
                 regiment = lib.mkOption {
                   type = lib.types.nullOr (lib.types.strMatching "[a-z][a-z0-9-]*");
