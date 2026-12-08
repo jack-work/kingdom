@@ -168,7 +168,7 @@ in
           outfits = seat;
         };
         form.form = "@c27bc995e86adc157b02d8c06a6e7ba6";
-        reviewers.max_children = 1;
+        reviewers.max_children = 6;
       };
       edge = {
         seat = {
