@@ -141,6 +141,11 @@
           ) "the backend-executor row manages its fan-out, index and reports-to";
           assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
           assert lib.assertMsg (
+            lib.all (r: r.outfits != null && lib.elem "succession-standard" r.outfits) (lib.attrValues rendered.my.roles.roles)
+          ) "every role grants succession-standard, whatever model outfits it grants: ${
+            toString (lib.attrNames (lib.filterAttrs (_: r: r.outfits == null || !lib.elem "succession-standard" r.outfits) rendered.my.roles.roles))
+          }";
+          assert lib.assertMsg (
             map (q: q.name) manifest.queues == [
               "backend-handoff"
               "deploy"

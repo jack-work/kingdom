@@ -4,14 +4,14 @@ let
     "opus5-max"
     "sonn5-max"
   ];
-  seat = max ++ kic ++ copilot;
+  seat = max ++ kic ++ succession ++ copilot;
   kic = [
     "opus5-kic"
     "opus5-kic2"
     "sonn5-kic"
-    "succession-standard"
   ];
-  command = kic ++ [
+  succession = [ "succession-standard" ];
+  command = kic ++ succession ++ [
     "opus5"
     "hk"
     "short"
@@ -82,6 +82,7 @@ in
           outfits =
             max
             ++ kic
+            ++ succession
             ++ [
               "opus5"
               "short"
@@ -96,6 +97,7 @@ in
           outfits =
             max
             ++ kic
+            ++ succession
             ++ [
               "opus5"
               "short"
@@ -129,7 +131,7 @@ in
           title = "Frontend Knight";
           charter = ../duties/frontend-knight.md;
           fanout.max_children = 1;
-          outfits = max ++ kic ++ [ "opus5" ] ++ fable ++ copilot;
+          outfits = max ++ kic ++ succession ++ [ "opus5" ] ++ fable ++ copilot;
         };
       };
       regiments.figaro = {
@@ -176,7 +178,7 @@ in
           title = "Edge Engineer";
           charter = ../duties/edge-engineer.md;
           fanout.max_children = 1;
-          outfits = max ++ kic ++ copilot;
+          outfits = max ++ kic ++ succession ++ copilot;
           index = "fleet.release";
         };
         deploy.form = "@e954982f39b57de82e5cb0404afb7310";
