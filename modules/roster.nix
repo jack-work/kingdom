@@ -13,7 +13,6 @@ let
   succession = [ "succession-standard" ];
   command = kic ++ succession ++ [
     "opus5"
-    "hk"
     "short"
     "sonn5"
     "review-sonnet"
