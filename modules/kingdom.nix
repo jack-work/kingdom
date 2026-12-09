@@ -165,8 +165,6 @@
             root = rootForm;
             central-command = if r.seat == "king" then true else null;
             reports-to = if r.reportsTo == null then null else cfg.roles.${r.reportsTo}.form;
-            succession-abdication = cfg.succession.abdication;
-            succession-ttl = cfg.succession.ttl;
             reviewer-max-children = r.reviewers.max_children;
             studies = if formIds (formsOf name) == [ ] then null else formIds (formsOf name);
           };
@@ -179,6 +177,11 @@
             in
             if sys == { } then null else sys;
         };
+
+      retiredKeys = [
+        "chartered.succession-abdication"
+        "chartered.succession-ttl"
+      ];
 
       managedOf =
         keys:
@@ -204,7 +207,7 @@
             inherit name;
             inherit (r) form;
             outfits = [ "role-${name}" ];
-            managed = managedOf (keysOf name r);
+            managed = lib.sort lib.lessThan (managedOf (keysOf name r) ++ retiredKeys);
           }) minted
           ++ lib.mapAttrsToList (name: f: {
             name = "form-${name}";
@@ -367,18 +370,6 @@
           type = lib.types.nullOr lib.types.str;
           default = null;
           description = "orchestration.policy on every role.";
-        };
-        succession = {
-          abdication = lib.mkOption {
-            type = lib.types.enum [ "retire" ];
-            default = "retire";
-            description = "Only a succession that retires its predecessor in the same step may exceed child limits; linger never does.";
-          };
-          ttl = lib.mkOption {
-            type = lib.types.str;
-            default = "5m";
-            description = "The retiring predecessor's ttl in such a succession.";
-          };
         };
         queueContract = lib.mkOption {
           type = lib.types.nullOr lib.types.str;

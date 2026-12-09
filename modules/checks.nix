@@ -407,13 +407,17 @@
               assert charter.startswith("Holds the order.\n\n## Work orders\n\n"), charter
               assert "conditional on the version it read" in charter and "handcrafted codename" in charter and "priority map" not in charter, charter
               assert lead.pop("chartered") == {"seat": "knight", "regiment": "backend", "root": "@aaaaaaaa", "reports-to": "@aaaaaaaa",
-                  "studies": ["@cccccccc"], "succession-abdication": "retire", "succession-ttl": "5m"}
+                  "studies": ["@cccccccc"]}
               assert lead == {"name": "Lead", "role-name": "Lead", "lanes": {"gate": "fleet.lane.lead.gate"},
                   "standing": {"patrol": "Hold the gate."}, "orchestration": {"policy": "Start from the lane index."},
                   "system": {"grants": {"outfits": ["fast"]}, "fanout": {"min_children": 1, "max_children": 2, "quota": 4}}}, lead
               crown = out("crown")
-              assert crown["chartered"] == {"seat": "king", "root": "@aaaaaaaa", "central-command": True, "studies": ["@dddddddd"],
-                  "succession-abdication": "retire", "succession-ttl": "5m"}, crown
+              assert crown["chartered"] == {"seat": "king", "root": "@aaaaaaaa", "central-command": True, "studies": ["@dddddddd"]}, crown
+              for n, r in roles.items():
+                  if n.startswith("form-"):
+                      continue
+                  assert {"chartered.succession-abdication", "chartered.succession-ttl"} <= set(r["managed"]), (n, "a retired key stays managed so apply deletes it from live forms")
+                  assert not any(k.startswith("succession-") for k in out(n).get("chartered", {})), (n, "a retired key is never set")
               assert "priority map" in crown["charter"], crown["charter"]
               inspector = out("inspector")
               assert inspector["charter"].startswith("## Work orders\n\n") and "minted here at runtime" in inspector["charter"], inspector["charter"]
