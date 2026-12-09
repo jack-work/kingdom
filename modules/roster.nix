@@ -158,6 +158,7 @@ in
         knight = {
           form = "@563062e9582afc2589b4379f9ee8ad63";
           title = "Figaro Knight";
+          charter = ../duties/figaro-knight.md;
           outfits = seat;
           fanout.max_children = 1;
         };
