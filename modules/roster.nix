@@ -4,7 +4,11 @@ let
     "opus5-max"
     "sonn5-max"
   ];
-  seat = max ++ kic ++ succession ++ copilot;
+  auto = [
+    "opus5-auto"
+    "sonn5-auto"
+  ];
+  seat = max ++ auto ++ kic ++ succession ++ copilot;
   kic = [
     "opus5-kic"
     "opus5-kic2"
@@ -45,7 +49,7 @@ in
         form = "@96447061";
         title = "King of Spain";
         charter = ../duties/king-of-spain.md;
-        outfits = max ++ command ++ fable ++ copilot;
+        outfits = max ++ auto ++ command ++ fable ++ copilot;
         standing.handoff-warm = "Gluck 11-19 ~11:20: (1) seats near their handover line (about 50 percent context and idle) succeed NOW, not later on a cold cache: the King sweeps the roster and nudges each; (2) every seat keeps its handoff document warm in captains-log (a short dated entry per event) so succession needs only a final delta. Put it in the charter plan and each seat's brief.";
       };
       regiments.backend = {
@@ -80,6 +84,7 @@ in
           fanout.max_children = 1;
           outfits =
             max
+            ++ auto
             ++ kic
             ++ succession
             ++ [
@@ -95,6 +100,7 @@ in
           fanout.max_children = 0;
           outfits =
             max
+            ++ auto
             ++ kic
             ++ succession
             ++ [
@@ -130,7 +136,7 @@ in
           title = "Frontend Knight";
           charter = ../duties/frontend-knight.md;
           fanout.max_children = 1;
-          outfits = max ++ kic ++ succession ++ [ "opus5" ] ++ fable ++ copilot;
+          outfits = max ++ auto ++ kic ++ succession ++ [ "opus5" ] ++ fable ++ copilot;
         };
       };
       regiments.figaro = {
@@ -138,7 +144,7 @@ in
           form = "@ee9271497f3823d7f50922bec4899818";
           title = "Figaro Engineer";
           charter = ../duties/figaro-engineer.md;
-          outfits = max ++ command ++ copilot;
+          outfits = max ++ auto ++ command ++ copilot;
           lanes = lanesOf "figaro" [
             "daemon-releases"
             "authz-carve"
@@ -178,7 +184,7 @@ in
           title = "Edge Engineer";
           charter = ../duties/edge-engineer.md;
           fanout.max_children = 1;
-          outfits = max ++ kic ++ succession ++ copilot;
+          outfits = max ++ auto ++ kic ++ succession ++ copilot;
           index = "fleet.release";
         };
         deploy.form = "@e954982f39b57de82e5cb0404afb7310";

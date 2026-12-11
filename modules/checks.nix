@@ -118,6 +118,24 @@
             ) rendered.xdg.configFile;
             zapador = rendered.my.roles.roles.backend-executor or null;
             zapadorRow = lib.findFirst (r: r.name == "backend-executor") null manifest.roles;
+            maxOrKic2 = [
+              "opus5-max"
+              "sonn5-max"
+              "opus5-kic2"
+              "sonn5-kic2"
+            ];
+            chain = [
+              "opus5-auto"
+              "sonn5-auto"
+            ];
+            lackingAuto = lib.attrNames (
+              lib.filterAttrs (
+                _: r:
+                r.outfits != null
+                && lib.any (o: lib.elem o r.outfits) maxOrKic2
+                && !lib.all (o: lib.elem o r.outfits) chain
+              ) rendered.my.roles.roles
+            );
           in
           assert lib.assertMsg (faults == [ ]) (lib.concatStringsSep "\n" faults);
           assert lib.assertMsg (builtins.length manifest.roles == 18)
@@ -148,6 +166,9 @@
           ) "every role grants succession-standard, whatever model outfits it grants: ${
             toString (lib.attrNames (lib.filterAttrs (_: r: r.outfits == null || !lib.elem "succession-standard" r.outfits) rendered.my.roles.roles))
           }";
+          assert lib.assertMsg (
+            lackingAuto == [ ]
+          ) "every role that grants a Max or KIC-2 outfit grants opus5-auto and sonn5-auto, the rou2 chain outfits; lacking: ${toString lackingAuto}";
           assert lib.assertMsg (
             map (q: q.name) manifest.queues == [
               "backend-handoff"
