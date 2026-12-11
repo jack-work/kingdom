@@ -175,7 +175,7 @@
           type = lib.types.nullOr (
             lib.types.submodule {
               options = {
-                seat = lib.mkOption { type = seat floor; };
+                seat = lib.mkOption { type = seat limits; };
                 form = lib.mkOption {
                   type = queueForm "inspector form";
                   default = { };
@@ -218,7 +218,7 @@
             inspector = roleOf cfg.inspector.seat {
               seat = "inspector";
               reportsTo = kingName;
-              fanout.min_children = cfg.inspector.seat.fanout.min_children;
+              inherit (cfg.inspector.seat) fanout;
               inherit (cfg.inspector) reviewers;
             };
           }

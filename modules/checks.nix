@@ -136,6 +136,26 @@
                 && !lib.all (o: lib.elem o r.outfits) chain
               ) rendered.my.roles.roles
             );
+            fanoutOf = lib.mapAttrs (_: r: lib.filterAttrs (_: v: v != null) r.fanout) rendered.my.roles.roles;
+            fullThrottle = [
+              "backend-strategist"
+              "backend-knight"
+              "frontend-strategist"
+              "frontend-knight"
+              "figaro-strategist"
+              "figaro-knight"
+              "edge-engineer"
+              "inspector"
+            ];
+            wantFanout =
+              lib.genAttrs fullThrottle (_: {
+                max_children = 40;
+                quota = 40;
+              })
+              // {
+                backend-executor.max_children = 0;
+              };
+            fanoutDrift = lib.attrNames (lib.filterAttrs (name: f: f != (wantFanout.${name} or { })) fanoutOf);
             lackingKic2 = lib.attrNames (
               lib.filterAttrs (
                 _: r: r.outfits != null && lib.elem "opus5-kic" r.outfits && !lib.elem "sonn5-kic2" r.outfits
@@ -162,6 +182,14 @@
             && lib.elem "index" zapadorRow.managed
             && lib.elem "chartered.reports-to" zapadorRow.managed
           ) "the backend-executor row manages its fan-out, index and reports-to";
+          assert lib.assertMsg (
+            fanoutDrift == [ ]
+          ) "the Strategists, Knights, Edge Engineer and Inspector keep max_children 40 and quota 40, El Zapador 0, and no other role's fan-out is managed; drift: ${toString fanoutDrift}";
+          assert lib.assertMsg (lib.all (
+            r:
+            lib.elem r.name fullThrottle
+            == (lib.elem "system.fanout.max_children" r.managed && lib.elem "system.fanout.quota" r.managed)
+          ) manifest.roles) "apply manages max_children and quota on exactly the eight full-throttle roles";
           assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
           assert lib.assertMsg (
             !lib.any (r: r.outfits != null && lib.elem "hk" r.outfits) (lib.attrValues rendered.my.roles.roles)

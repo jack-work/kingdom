@@ -18,6 +18,7 @@
         "knight"
         "edge"
         "executor"
+        "inspector"
       ];
       ofSeat = seat: lib.attrNames (lib.filterAttrs (_: r: r.seat == seat) cfg.roles);
       rootForm =
@@ -50,7 +51,7 @@
             ++ lib.optional (lib.hasPrefix "reviewer" name) "${name}: reviewer roles are minted at runtime by the Inspector, never declared"
             ++
               lib.optional ((r.fanout.max_children != null || r.fanout.quota != null) && !lib.elem r.seat limited)
-                "${name}: fan-out limits sit only on Knights, Strategists, executors, reviewers and the Edge Engineer, not on a ${r.seat} seat"
+                "${name}: fan-out limits sit only on Knights, Strategists, executors, the Inspector, reviewers and the Edge Engineer, not on a ${r.seat} seat"
             ++ lib.optional (
               r.reviewers.max_children != null && r.seat != "inspector"
             ) "${name}: only the Inspector sets the fan-out of the reviewers it mints"

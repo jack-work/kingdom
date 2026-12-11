@@ -16,6 +16,10 @@ let
     "sonn5-kic2"
   ];
   succession = [ "succession-standard" ];
+  throttle = {
+    max_children = 40;
+    quota = 40;
+  };
   command = kic ++ succession ++ [
     "opus5"
     "short"
@@ -64,7 +68,7 @@ in
           form = "@db5727fe69feb38e67959086ecabcad3";
           title = "Backend Strategist";
           outfits = seat;
-          fanout.max_children = 1;
+          fanout = throttle;
           lanes = lanesOf "backend" [
             "rou2"
             "keel"
@@ -82,7 +86,7 @@ in
           form = "@4f6f262b6205e70f7e27a38440872c40";
           title = "Backend Knight";
           charter = ../duties/backend-knight.md;
-          fanout.max_children = 1;
+          fanout = throttle;
           outfits =
             max
             ++ auto
@@ -123,7 +127,7 @@ in
           form = "@581b64cf67e173c530197a6c77f383f9";
           title = "Frontend Strategist";
           outfits = seat;
-          fanout.max_children = 1;
+          fanout = throttle;
           lanes = lanesOf "frontend" [
             "scope-ui"
             "order-site"
@@ -136,7 +140,7 @@ in
           form = "@62c5c9bf8794ec5b8d1d00d05dd26c69";
           title = "Frontend Knight";
           charter = ../duties/frontend-knight.md;
-          fanout.max_children = 1;
+          fanout = throttle;
           outfits = max ++ auto ++ kic ++ succession ++ [ "opus5" ] ++ fable ++ copilot;
         };
       };
@@ -160,14 +164,14 @@ in
           form = "@5940d8060feee07aa39a076965e2ed1a";
           title = "Figaro Strategist";
           outfits = seat;
-          fanout.max_children = 1;
+          fanout = throttle;
         };
         knight = {
           form = "@563062e9582afc2589b4379f9ee8ad63";
           title = "Figaro Knight";
           charter = ../duties/figaro-knight.md;
           outfits = seat;
-          fanout.max_children = 1;
+          fanout = throttle;
         };
       };
       inspector = {
@@ -175,6 +179,7 @@ in
           form = "@a9243cc34e95162e82f0f51c06ef7eb4";
           title = "Inspector";
           outfits = seat;
+          fanout = throttle;
         };
         form.form = "@c27bc995e86adc157b02d8c06a6e7ba6";
         reviewers.max_children = 6;
@@ -184,7 +189,7 @@ in
           form = "@460d7227d652f5af0603f96290376b01";
           title = "Edge Engineer";
           charter = ../duties/edge-engineer.md;
-          fanout.max_children = 1;
+          fanout = throttle;
           outfits = max ++ auto ++ kic ++ succession ++ copilot;
           index = "fleet.release";
         };
