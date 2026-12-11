@@ -136,6 +136,11 @@
                 && !lib.all (o: lib.elem o r.outfits) chain
               ) rendered.my.roles.roles
             );
+            lackingKic2 = lib.attrNames (
+              lib.filterAttrs (
+                _: r: r.outfits != null && lib.elem "opus5-kic" r.outfits && !lib.elem "sonn5-kic2" r.outfits
+              ) rendered.my.roles.roles
+            );
           in
           assert lib.assertMsg (faults == [ ]) (lib.concatStringsSep "\n" faults);
           assert lib.assertMsg (builtins.length manifest.roles == 18)
@@ -169,6 +174,9 @@
           assert lib.assertMsg (
             lackingAuto == [ ]
           ) "every role that grants a Max or KIC-2 outfit grants opus5-auto and sonn5-auto, the rou2 chain outfits; lacking: ${toString lackingAuto}";
+          assert lib.assertMsg (
+            lackingKic2 == [ ]
+          ) "every role that grants the KIC set grants sonn5-kic2, which every live role form carries; lacking: ${toString lackingKic2}";
           assert lib.assertMsg (
             map (q: q.name) manifest.queues == [
               "backend-handoff"

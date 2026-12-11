@@ -13,6 +13,7 @@ let
     "opus5-kic"
     "opus5-kic2"
     "sonn5-kic"
+    "sonn5-kic2"
   ];
   succession = [ "succession-standard" ];
   command = kic ++ succession ++ [
