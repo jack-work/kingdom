@@ -153,7 +153,10 @@
                 quota = 40;
               })
               // {
-                backend-executor.max_children = 0;
+                backend-executor = {
+                  max_children = 2;
+                  quota = 2;
+                };
               };
             fanoutDrift = lib.attrNames (lib.filterAttrs (name: f: f != (wantFanout.${name} or { })) fanoutOf);
             lackingKic2 = lib.attrNames (
@@ -172,24 +175,26 @@
             && zapador.seat == "executor"
             && zapador.regiment == "backend"
             && zapador.reportsTo == "backend-lead"
-            && zapador.fanout.max_children == 0
+            && zapador.fanout.max_children == 2
+            && zapador.fanout.quota == 2
             && zapador.index == "spain.seats.zapador"
             && zapador.lanes == { }
-          ) "El Zapador is the backend executor under the Backend Lead, max 0 children, index spain.seats.zapador";
+          ) "El Zapador is the backend executor under the Backend Lead, max 2 children, quota 2, index spain.seats.zapador";
           assert lib.assertMsg (
             zapadorRow != null
             && lib.elem "system.fanout.max_children" zapadorRow.managed
+            && lib.elem "system.fanout.quota" zapadorRow.managed
             && lib.elem "index" zapadorRow.managed
             && lib.elem "chartered.reports-to" zapadorRow.managed
           ) "the backend-executor row manages its fan-out, index and reports-to";
           assert lib.assertMsg (
             fanoutDrift == [ ]
-          ) "the Strategists, Knights, Edge Engineer and Inspector keep max_children 40 and quota 40, El Zapador 0, and no other role's fan-out is managed; drift: ${toString fanoutDrift}";
+          ) "the Strategists, Knights, Edge Engineer and Inspector keep max_children 40 and quota 40, El Zapador 2 and 2, and no other role's fan-out is managed; drift: ${toString fanoutDrift}";
           assert lib.assertMsg (lib.all (
             r:
-            lib.elem r.name fullThrottle
+            wantFanout ? ${r.name}
             == (lib.elem "system.fanout.max_children" r.managed && lib.elem "system.fanout.quota" r.managed)
-          ) manifest.roles) "apply manages max_children and quota on exactly the eight full-throttle roles";
+          ) manifest.roles) "apply manages max_children and quota on exactly the eight full-throttle roles and El Zapador";
           assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
           assert lib.assertMsg (
             !lib.any (r: r.outfits != null && lib.elem "hk" r.outfits) (lib.attrValues rendered.my.roles.roles)

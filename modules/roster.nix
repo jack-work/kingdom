@@ -102,7 +102,10 @@ in
           form = "@f2b4123533d8e69c386112f5c89ffb25";
           title = "El Zapador";
           charter = ../duties/el-zapador.md;
-          fanout.max_children = 0;
+          fanout = {
+            max_children = 2;
+            quota = 2;
+          };
           outfits =
             max
             ++ auto
