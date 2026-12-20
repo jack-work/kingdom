@@ -41,6 +41,7 @@ var (
 )
 
 type manifest struct {
+	Roles  []seat  `json:"roles"`
 	Figaro string  `json:"figaro"`
 	Queues []queue `json:"queues"`
 }
@@ -91,13 +92,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("figaro-queue-watch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run] [--manifest <roles.json>] [--state <dir>]")
+		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run | --health] [--manifest <roles.json>] [--state <dir>]")
 		fmt.Fprintln(stderr, "\nTell each queue form's owner and studiers when its open entries change. Exit 0 ran, 1 fault, 2 usage.")
 		fmt.Fprintln(stderr)
 		fs.PrintDefaults()
 	}
 	path := fs.String("manifest", defaultManifest(), "role manifest written by the kingdom")
 	dir := fs.String("state", defaultState(), "where each queue form's last watermark is kept")
+	health := fs.Bool("health", false, "report current fleet and lease status as JSON without messages or changes; exit 1 if incomplete")
 	dryRun := fs.Bool("dry-run", false, "print what a tick would send; send nothing, record nothing")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -118,6 +120,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, p := range problems {
 		logger.Print(p)
+	}
+	if *health {
+		if *dryRun {
+			return exitUsage
+		}
+		return audit(m, len(problems), stdout)
 	}
 	if !*dryRun {
 		unlock, err := lock(*dir)
