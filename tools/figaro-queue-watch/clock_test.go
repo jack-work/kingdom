@@ -779,3 +779,41 @@ func TestARequestStaysInsideFigscopesLimits(t *testing.T) {
 		})
 	}
 }
+
+func TestALostUnackedEventStopsTheFlushBeforeAnythingIsSentOrPruned(t *testing.T) {
+	dir := t.TempDir()
+	box := outbox{dir: filepath.Join(dir, "outbox")}
+	now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
+	var moves []transition
+	for _, e := range []string{"amber", "birch", "cedar"} {
+		moves = append(moves, transition{Key: "work/" + e + "/malformed_claim", Queue: "work", Entry: e, Condition: "malformed_claim", Transition: opened})
+	}
+	if _, err := box.append(moves, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	head, err := box.head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := status{Schema: statusSchema, Host: "merlin", CompletedAt: now, Seq: 1, Epoch: head.Epoch, EventsThrough: head.Seq}
+	if err := writeJSONAtomic(filepath.Join(dir, "status.json"), st); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(box.eventPath(2)); err != nil {
+		t.Fatal(err)
+	}
+	snk := &fakeSink{}
+	post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
+	if err := post.flush(context.Background()); err == nil || !strings.Contains(err.Error(), "refusing to send a hole") {
+		t.Fatalf("flush over a lost event: %v", err)
+	}
+	if len(snk.got) != 0 || len(snk.snaps) != 0 {
+		t.Fatalf("sent %v and snapshots %v over a hole", snk.got, snk.snaps)
+	}
+	if got, _ := box.seqs(); !slices.Equal(got, []int64{1, 3}) {
+		t.Fatalf("outbox keeps %v, want [1 3]", got)
+	}
+	if got, _ := post.acked(head.Epoch); got.Seq != 0 {
+		t.Fatalf("acked %d over a hole", got.Seq)
+	}
+}
