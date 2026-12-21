@@ -63,8 +63,9 @@ func readQueue(ctx context.Context, fr fleetReader, id string) (map[string]json.
 		if err != nil {
 			return nil, false
 		}
-		var f struct{ Queue map[string]json.RawMessage }
-		if !decoded(&f)(fr.Form(ctx, id)) || f.Queue == nil {
+		var top map[string]json.RawMessage
+		var queue map[string]json.RawMessage
+		if !decoded(&top)(fr.Form(ctx, id)) || json.Unmarshal(top["queue"], &queue) != nil || queue == nil {
 			return nil, false
 		}
 		after, err := fr.Version(ctx, id)
@@ -72,7 +73,7 @@ func readQueue(ctx context.Context, fr fleetReader, id string) (map[string]json.
 			return nil, false
 		}
 		if after == before {
-			return f.Queue, true
+			return queue, true
 		}
 	}
 	return nil, false

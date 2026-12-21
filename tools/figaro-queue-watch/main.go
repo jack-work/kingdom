@@ -300,18 +300,16 @@ func (w *watcher) say(format string, args ...any) {
 }
 
 func watermark(raw []byte) (map[string]openEntry, []string, error) {
-	var form struct {
-		Queue json.RawMessage `json:"queue"`
-	}
+	var form map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &form); err != nil {
 		return nil, nil, fmt.Errorf("form is not a JSON object: %w", err)
 	}
 	open := map[string]openEntry{}
-	if len(form.Queue) == 0 || string(form.Queue) == "null" {
+	if len(form["queue"]) == 0 || string(form["queue"]) == "null" {
 		return open, nil, nil
 	}
 	var entries map[string]json.RawMessage
-	if err := json.Unmarshal(form.Queue, &entries); err != nil {
+	if err := json.Unmarshal(form["queue"], &entries); err != nil {
 		return nil, nil, errors.New("queue is not an object")
 	}
 	var ignored []string

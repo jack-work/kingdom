@@ -25,6 +25,7 @@ type fixture struct {
 	Roles   map[string]string         `json:"roles"`
 	Common  map[string]any            `json:"common"`
 	Forms   map[string]map[string]any `json:"forms"`
+	Tops    map[string]map[string]any `json:"tops"`
 	Cases   []fixtureCase             `json:"cases"`
 	roles   string
 }
@@ -93,6 +94,7 @@ func (f fixture) form(t *testing.T, name string) map[string]any {
 	var entries map[string]any
 	json.Unmarshal(raw, &entries)
 	maps.Copy(form["queue"].(map[string]any), entries)
+	maps.Copy(form, f.Tops[name])
 	return form
 }
 

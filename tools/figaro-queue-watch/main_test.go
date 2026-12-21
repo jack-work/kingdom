@@ -311,6 +311,17 @@ func TestMalformedOrEmptyQueuesAreSafe(t *testing.T) {
 	}
 }
 
+func TestAQueueKeyIsMatchedExactly(t *testing.T) {
+	r := newRig(t)
+	q := handoffQueue()
+	r.fig.set(handoff, `{"queue": {}, "Queue": {}}`)
+	r.tick(q)
+	r.fig.set(handoff, `{"queue": {}, "Queue": {"ghost": {"state": "posted"}}}`)
+	if got := r.tick(q); len(got) != 0 {
+		t.Fatalf("an entry under a top key Queue sent %v", got)
+	}
+}
+
 func TestAnUnreadableFormIsSkippedAndKeepsItsWatermark(t *testing.T) {
 	r := newRig(t)
 	q := handoffQueue()

@@ -582,7 +582,8 @@
      "evidence": []
     }
    }
-  }
+  },
+  "stray-queue-key": {}
  },
  "cases": [
   {
@@ -2330,6 +2331,40 @@
      ]
     }
    }
+  },
+  {
+   "name": "a top key Queue lends no entry to queue: the key is matched exactly",
+   "form": "stray-queue-key",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "no such entry",
+    "sets": 0
+   }
   }
- ]
+ ],
+ "tops": {
+  "stray-queue-key": {
+   "Queue": {
+    "clock-watch": {
+     "state": "claimed",
+     "owner": "@11111111111111111111111111111111",
+     "title": "SECRET title",
+     "plan": "SECRET plan",
+     "claimed_by": "cd2639aa",
+     "state_at": "2026-12-20T19:00:00-05:00"
+    }
+   }
+  }
+ }
 }

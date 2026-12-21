@@ -261,13 +261,15 @@ func readSteady(ctx context.Context, fig figaro, form string) (uint64, []byte, e
 }
 
 func entryOf(body []byte, id string) (map[string]json.RawMessage, error) {
-	var top struct {
-		Queue map[string]json.RawMessage `json:"queue"`
-	}
+	var top map[string]json.RawMessage
 	if err := json.Unmarshal(body, &top); err != nil {
 		return nil, fmt.Errorf("form does not decode: %v", err)
 	}
-	raw, ok := top.Queue[id]
+	var queue map[string]json.RawMessage
+	if err := json.Unmarshal(top["queue"], &queue); err != nil && top["queue"] != nil {
+		return nil, fmt.Errorf("queue is not an object")
+	}
+	raw, ok := queue[id]
 	if !ok {
 		return nil, fmt.Errorf("no such entry")
 	}

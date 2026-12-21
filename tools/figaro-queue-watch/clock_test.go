@@ -59,6 +59,7 @@ type clockStep struct {
 	LoseEpoch  bool                       `json:"lose_epoch"`
 	Moves      int                        `json:"version_moves"`
 	Writers    map[string]fixtureWriter   `json:"writers"`
+	Tops       map[string]json.RawMessage `json:"tops"`
 	Seats      json.RawMessage            `json:"seats"`
 	LoseSeats  bool                       `json:"lose_seats"`
 	LogFail    bool                       `json:"log_fail"`
@@ -94,6 +95,7 @@ type fixtureReader struct {
 	clock   uint64
 	writers map[string]fixtureWriter
 	logFail bool
+	tops    map[string]json.RawMessage
 }
 
 func (f *fixtureReader) Log(_ context.Context, id, path string) ([]byte, error) {
@@ -185,6 +187,9 @@ func (f *fixtureReader) Form(_ context.Context, id string) ([]byte, error) {
 		body, ok := f.queues[q.Name]
 		if !ok {
 			return nil, fmt.Errorf("figaro: form %s not found", id)
+		}
+		if top, ok := f.tops[q.Name]; ok {
+			return []byte(`{"queue":` + string(body) + `,` + strings.TrimPrefix(string(top), "{")), nil
 		}
 		return []byte(`{"queue":` + string(body) + `}`), nil
 	}
@@ -302,7 +307,7 @@ func TestClockFixtures(t *testing.T) {
 				if step.Roster != nil {
 					reader.roster = *step.Roster
 				}
-				reader.fail, reader.moves, reader.writers, reader.logFail = step.Fail, step.Moves, step.Writers, step.LogFail
+				reader.fail, reader.moves, reader.writers, reader.logFail, reader.tops = step.Fail, step.Moves, step.Writers, step.LogFail, step.Tops
 				if step.Seats != nil {
 					if err := os.WriteFile(seats, step.Seats, 0o600); err != nil {
 						t.Fatal(err)
