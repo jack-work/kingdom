@@ -515,11 +515,13 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 		return ""
 	}
 	var writers []logWriter
+	var written []string
 	sc := bufio.NewScanner(bytes.NewReader(raw))
 	sc.Buffer(nil, 1<<24)
 	for sc.Scan() {
 		var rec struct {
 			Version uint64    `json:"version"`
+			At      string    `json:"at"`
 			By      logWriter `json:"by"`
 		}
 		if len(bytes.TrimSpace(sc.Bytes())) == 0 {
@@ -530,6 +532,7 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 			return ""
 		}
 		writers = append(writers, rec.By)
+		written = append(written, rec.At)
 	}
 	if sc.Err() != nil {
 		j.pending++
@@ -546,6 +549,8 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 		verdict = writerRewrote
 	case writers[0].Aria != r.By.Aria:
 		verdict = writerOther
+	case writers[0].Roles == nil && inReceiptEra(written[0]):
+		verdict = writerOther
 	case writers[0].Roles == nil:
 		mem.Writers[rn] = writerUnknown
 		j.pending++
@@ -555,6 +560,13 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 	}
 	mem.Writers[rn] = verdict
 	return verdict
+}
+
+var receiptEraStart = time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+
+func inReceiptEra(at string) bool {
+	t, err := time.Parse(time.RFC3339, at)
+	return err == nil && !t.Before(receiptEraStart)
 }
 
 type logWriter struct {

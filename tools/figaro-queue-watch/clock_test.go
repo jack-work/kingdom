@@ -69,6 +69,7 @@ type clockStep struct {
 
 type fixtureWriter struct {
 	Aria      string    `json:"aria"`
+	At        string    `json:"at"`
 	Roles     *[]string `json:"roles"`
 	Rewritten bool      `json:"rewritten"`
 	Gone      bool      `json:"gone"`
@@ -142,7 +143,10 @@ func (f *fixtureReader) Log(_ context.Context, id, path string) ([]byte, error) 
 		for _, id := range roles {
 			held = append(held, map[string]string{"id": id, "name": "role " + id})
 		}
-		rec := map[string]any{"version": 3, "at": "2026-03-01T00:00:00Z", "by": map[string]any{"principal": "user:1000", "aria": cmp.Or(w.Aria, by.Aria)}, "patch": map[string]any{}}
+		rec := map[string]any{"version": 3, "at": cmp.Or(w.At, "2026-12-20T12:00:00Z"), "by": map[string]any{"principal": "user:1000", "aria": cmp.Or(w.Aria, by.Aria)}, "patch": map[string]any{}}
+		if w.At == "-" {
+			delete(rec, "at")
+		}
 		if held != nil {
 			rec["by"].(map[string]any)["roles"] = held
 		}
