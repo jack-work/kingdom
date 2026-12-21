@@ -562,7 +562,6 @@
             ProtectSystem = "strict";
             ProtectHome = "read-only";
             StateDirectory = "figaro-clock-watch";
-            ReadWritePaths = [ "${hm.config.xdg.stateHome}/figaro" ];
             NoNewPrivileges = true;
             PrivateTmp = true;
             PrivateNetwork = true;

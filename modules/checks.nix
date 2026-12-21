@@ -444,7 +444,6 @@
               ProtectSystem = "strict";
               ProtectHome = "read-only";
               StateDirectory = "figaro-clock-watch";
-              ReadWritePaths = [ "/home/operator/.local/state/figaro" ];
               NoNewPrivileges = true;
               PrivateTmp = true;
               PrivateNetwork = true;
