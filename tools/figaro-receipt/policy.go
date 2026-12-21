@@ -37,7 +37,7 @@ const (
 var (
 	terminalStages     = []string{stageClosed}
 	stagesNeedEvidence = []string{stageLive, stageVerified, stageStopped, stageRolledBack, stageClosed}
-	statesNeedEvidence = []string{"done", "cancelled"}
+	statesNeedArchive  = []string{"done", "cancelled"}
 )
 
 type policy struct {

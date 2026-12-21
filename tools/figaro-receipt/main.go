@@ -150,6 +150,8 @@ func (r *request) parse(extra int, due string) error {
 		return fmt.Errorf("--event %q is not an event id", r.event)
 	case r.state != "" && !stateTok.MatchString(r.state):
 		return fmt.Errorf("--state %q is not a state word", r.state)
+	case slices.Contains(statesNeedArchive, r.state):
+		return fmt.Errorf("--state %s waits for the archive step: archive the receipt history first, then set the state", r.state)
 	case !formID.MatchString(r.by.Role):
 		return fmt.Errorf("%s must name the writer's role form (@ and 8 or 32 hex)", envRole)
 	case !ariaID.MatchString(r.by.Aria):
@@ -375,9 +377,6 @@ func decide(pol policy, seats *seating, entryOwner string, req request, recs []r
 	}
 	if len(rec.Evidence) == 0 && slices.Contains(stagesNeedEvidence, req.stage) {
 		return record{}, fmt.Errorf("stage %s needs --evidence", req.stage)
-	}
-	if len(rec.Evidence) == 0 && slices.Contains(statesNeedEvidence, req.state) {
-		return record{}, fmt.Errorf("state %s needs --evidence", req.state)
 	}
 	if req.by.Role != responsible {
 		return record{}, fmt.Errorf("role %s is not the responsible role %s", req.by.Role, responsible)

@@ -676,7 +676,7 @@
     "--due",
     "2026-12-20T23:00:00Z",
     "--state",
-    "done",
+    "blocked",
     "--evidence",
     "x"
    ],
@@ -1012,7 +1012,7 @@
    }
   },
   {
-   "name": "closing writes due null and the state",
+   "name": "closing writes due null",
    "form": "verified",
    "writer": "lead",
    "args": [
@@ -1025,9 +1025,7 @@
     "--due",
     "none",
     "--evidence",
-    "2026/12/20/x-closed.md",
-    "--state",
-    "done"
+    "2026/12/20/x-closed.md"
    ],
    "want": {
     "code": 0,
@@ -1089,9 +1087,7 @@
       "evidence": [
        "2026/12/20/x-closed.md"
       ]
-     },
-     "state": "done",
-     "state_at": "2026-12-20T19:30:00Z"
+     }
     }
    }
   },
@@ -1408,47 +1404,45 @@
    }
   },
   {
-   "name": "state done needs evidence",
-   "form": "legacy",
+   "name": "--state done is refused until the archive step exists",
+   "form": "verified",
    "writer": "lead",
    "args": [
     "--entry",
     "clock-watch",
     "--stage",
-    "claimed",
+    "closed",
     "--event",
-    "e1",
-    "--due",
-    "2026-12-20T21:00:00Z",
+    "e2",
+    "--evidence",
+    "2026/12/20/x-closed.md",
     "--state",
     "done"
    ],
    "want": {
-    "code": 1,
-    "err": "state done needs --evidence",
-    "sets": 0
+    "code": 2,
+    "err": "--state done waits for the archive step"
    }
   },
   {
-   "name": "state cancelled needs evidence",
-   "form": "legacy",
+   "name": "--state cancelled is refused until the archive step exists",
+   "form": "verified",
    "writer": "lead",
    "args": [
     "--entry",
     "clock-watch",
     "--stage",
-    "claimed",
+    "closed",
     "--event",
-    "e1",
-    "--due",
-    "2026-12-20T21:00:00Z",
+    "e2",
+    "--evidence",
+    "2026/12/20/x-closed.md",
     "--state",
     "cancelled"
    ],
    "want": {
-    "code": 1,
-    "err": "state cancelled needs --evidence",
-    "sets": 0
+    "code": 2,
+    "err": "--state cancelled waits for the archive step"
    }
   },
   {
