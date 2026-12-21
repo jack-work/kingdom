@@ -31,25 +31,34 @@ func TestOwnerHistoryReadsFigarosFormLog(t *testing.T) {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)
 	}
+	readers := []struct {
+		name string
+		by   map[string]any
+	}{
+		{"owner", map[string]any{"principal": "user:1000", "aria": "0123456789abcdef0123456789abcdef", "roles": []map[string]string{{"id": "@11111111", "name": "pilot"}}}},
+		{"restricted reader, writer aria and roles hidden", map[string]any{"principal": "user:1000"}},
+	}
 	for _, c := range f.Cases {
-		t.Run(c.Name, func(t *testing.T) {
-			var log []byte
-			for i, name := range c.Log {
-				p, ok := f.Patches[name]
-				if !ok {
-					t.Fatalf("no patch %q", name)
+		for _, r := range readers {
+			t.Run(c.Name+"/"+r.name, func(t *testing.T) {
+				var log []byte
+				for i, name := range c.Log {
+					p, ok := f.Patches[name]
+					if !ok {
+						t.Fatalf("no patch %q", name)
+					}
+					line, _ := json.Marshal(map[string]any{"version": i + 1, "at": "2026-12-20T19:00:00Z", "by": r.by, "patch": p})
+					log = append(append(log, line...), '\n')
 				}
-				line, _ := json.Marshal(map[string]any{"version": i + 1, "at": "2026-12-20T19:00:00Z", "by": map[string]any{"aria": "0123456789abcdef0123456789abcdef"}, "patch": p})
-				log = append(append(log, line...), '\n')
-			}
-			h, err := ownerHistoryOf(log, f.Entry)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if h.first != c.Want.First || h.known != c.Want.Known || !slices.Equal(h.later, c.Want.Later) {
-				t.Fatalf("got %+v, want %+v", h, c.Want)
-			}
-		})
+				h, err := ownerHistoryOf(log, f.Entry)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if h.first != c.Want.First || h.known != c.Want.Known || !slices.Equal(h.later, c.Want.Later) {
+					t.Fatalf("got %+v, want %+v", h, c.Want)
+				}
+			})
+		}
 	}
 	if _, err := ownerHistoryOf([]byte("{not json\n"), f.Entry); err == nil {
 		t.Fatal("a log line that is not JSON must fail the read")

@@ -154,6 +154,7 @@ type queueRead struct {
 type receiptJudge struct {
 	read    fleetReader
 	seats   *seating
+	listed  map[string]bool
 	now     time.Time
 	budget  int
 	pending int
@@ -553,9 +554,11 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 		mem.Writers[rn] = writerUnknown
 		j.pending++
 		return ""
-	case writers[0].Roles == nil:
-		verdict = writerOther
-	case !held:
+	case held:
+	case !j.listed[r.By.Role]:
+		j.pending++
+		return ""
+	default:
 		verdict = writerOther
 	}
 	mem.Writers[rn] = verdict

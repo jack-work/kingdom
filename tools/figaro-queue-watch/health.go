@@ -119,6 +119,7 @@ type summary struct {
 	known    map[string]bool
 	reads    map[string]queueRead
 	tallies  map[string]int
+	listed   map[string]bool
 }
 
 func newSummary(now time.Time) summary {
@@ -278,7 +279,14 @@ func observe(ctx context.Context, fr fleetReader, m manifest, problems int, now 
 	var forms []binding
 	var people []holder
 	r.known[rosterSource], r.known[providerSource] = false, false
-	if !decoded(&forms)(fr.Forms(ctx)) || len(forms) == 0 || !decoded(&people)(fr.Arias(ctx)) || len(people) == 0 {
+	formsRead := decoded(&forms)(fr.Forms(ctx))
+	if formsRead {
+		r.listed = map[string]bool{}
+		for _, f := range forms {
+			r.listed[f.ID] = true
+		}
+	}
+	if !formsRead || len(forms) == 0 || !decoded(&people)(fr.Arias(ctx)) || len(people) == 0 {
 		r.Missing = append(r.Missing, rosterSource)
 	} else {
 		ids := r.roster(m.Roles, forms, people)

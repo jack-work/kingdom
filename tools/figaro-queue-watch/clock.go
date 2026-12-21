@@ -112,7 +112,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		seen.Missing = append(seen.Missing, roleSeatsSource)
 	}
 	seen.known[roleSeatsSource] = err == nil
-	judge := &receiptJudge{read: c.read, seats: seats, now: now, budget: logReadsPerTick}
+	judge := &receiptJudge{read: c.read, seats: seats, listed: seen.listed, now: now, budget: logReadsPerTick}
 	memory := judge.judge(ctx, &seen, prev.Receipts)
 	unacked, err := box.unacked()
 	if err != nil {
