@@ -31,15 +31,16 @@ type condition struct {
 }
 
 type status struct {
-	Schema        int               `json:"schema"`
-	CompletedAt   time.Time         `json:"completed_at"`
-	Seq           int64             `json:"seq"`
-	Host          string            `json:"host"`
-	Epoch         string            `json:"epoch"`
-	EventsThrough int64             `json:"events_through"`
-	Sources       map[string]string `json:"sources"`
-	Counts        map[string]int    `json:"counts"`
-	Conditions    []condition       `json:"conditions"`
+	Schema        int                      `json:"schema"`
+	CompletedAt   time.Time                `json:"completed_at"`
+	Seq           int64                    `json:"seq"`
+	Host          string                   `json:"host"`
+	Epoch         string                   `json:"epoch"`
+	EventsThrough int64                    `json:"events_through"`
+	Receipts      map[string]receiptMemory `json:"receipts"`
+	Sources       map[string]string        `json:"sources"`
+	Counts        map[string]int           `json:"counts"`
+	Conditions    []condition              `json:"conditions"`
 }
 
 type transition struct {
@@ -72,6 +73,8 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	}
 	now := c.now().UTC()
 	seen := observe(ctx, c.read, m, problems, now)
+	judge := &receiptJudge{read: c.read, roles: rolesOf(m), now: now, budget: logReadsPerTick}
+	memory := judge.judge(ctx, &seen, prev.Receipts)
 	conds, moves := reconcile(prev.Conditions, seen, now)
 	box := outbox{dir: filepath.Join(c.dir, "outbox"), keep: c.keep}
 	tick := prev.Seq + 1
@@ -88,7 +91,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		c.log.Printf("outbox: %v", err)
 		return exitFault
 	}
-	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds}
+	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory}
 	code := exitClean
 	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
 		c.log.Printf("status: %v", err)
@@ -151,6 +154,7 @@ func counts(seen summary, conds []condition) map[string]int {
 	for k, n := range seen.Traffic {
 		out["requests."+k] = n
 	}
+	maps.Copy(out, seen.tallies)
 	return out
 }
 

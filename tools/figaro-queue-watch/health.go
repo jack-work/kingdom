@@ -22,6 +22,7 @@ type fleetReader interface {
 	Provider(ctx context.Context) ([]byte, error)
 	Form(ctx context.Context, id string) ([]byte, error)
 	Version(ctx context.Context, id string) (uint64, error)
+	Log(ctx context.Context, id, path string) ([]byte, error)
 }
 
 type readCLI struct{ cli }
@@ -48,6 +49,10 @@ func (c readCLI) Version(ctx context.Context, id string) (uint64, error) {
 		return 0, err
 	}
 	return strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 64)
+}
+
+func (c readCLI) Log(ctx context.Context, id, path string) ([]byte, error) {
+	return c.call(ctx, "form log", "form", "log", id, "-k", path, "-n", "1000", "-j")
 }
 
 const consistentReads = 3
@@ -116,10 +121,12 @@ type summary struct {
 	Traffic  map[string]int      `json:"recent_seat_requests"`
 	findings []finding
 	known    map[string]bool
+	reads    map[string]queueRead
+	tallies  map[string]int
 }
 
 func newSummary(now time.Time) summary {
-	return summary{At: now.UTC(), Missing: []string{}, Routes: map[string]int{}, Issues: map[string][]string{}, Open: map[string]int{}, Traffic: map[string]int{}, known: map[string]bool{}}
+	return summary{At: now.UTC(), Missing: []string{}, Routes: map[string]int{}, Issues: map[string][]string{}, Open: map[string]int{}, Traffic: map[string]int{}, known: map[string]bool{}, reads: map[string]queueRead{}, tallies: map[string]int{}}
 }
 
 func (r *summary) issue(condition, queue, entry string) {
@@ -280,6 +287,7 @@ func observe(ctx context.Context, fr fleetReader, m manifest, problems int, now 
 			continue
 		}
 		r.known[q.Name] = true
+		r.reads[q.Name] = queueRead{form: q.Form, entries: entries}
 		r.leases(q.Name, entries)
 	}
 	for _, v := range r.Issues {

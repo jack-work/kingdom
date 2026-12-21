@@ -51,6 +51,8 @@ type clockStep struct {
 	LoseStatus bool                       `json:"lose_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
 	Moves      int                        `json:"version_moves"`
+	Writers    map[string]string          `json:"writers"`
+	LogFail    bool                       `json:"log_fail"`
 	Want       clockWant                  `json:"want"`
 }
 
@@ -68,12 +70,45 @@ type clockFixture struct {
 }
 
 type fixtureReader struct {
-	m      manifest
-	roster rosterFixture
-	queues map[string]json.RawMessage
-	fail   []string
-	moves  int
-	clock  uint64
+	m       manifest
+	roster  rosterFixture
+	queues  map[string]json.RawMessage
+	fail    []string
+	moves   int
+	clock   uint64
+	writers map[string]string
+	logFail bool
+}
+
+func (f *fixtureReader) Log(_ context.Context, id, path string) ([]byte, error) {
+	if f.logFail {
+		return nil, errors.New("figaro: form log: daemon unreachable")
+	}
+	for _, q := range f.m.Queues {
+		if q.Form != id {
+			continue
+		}
+		var entry, rn string
+		if _, err := fmt.Sscanf(strings.ReplaceAll(path, ".", " "), "queue %s receipts %s", &entry, &rn); err != nil {
+			return nil, err
+		}
+		var form map[string]struct {
+			Receipts map[string]receiptRecord `json:"receipts"`
+		}
+		if err := json.Unmarshal(f.queues[q.Name], &form); err != nil {
+			return nil, err
+		}
+		writer := form[entry].Receipts[rn].By.Aria
+		switch w := f.writers[q.Name+"/"+entry+"/"+rn]; w {
+		case "":
+		case "rewritten":
+			return []byte(`{"version":3,"by":{"aria":"` + writer + `"},"patch":{}}` + "\n" + `{"version":9,"by":{"aria":"` + writer + `"},"patch":{}}` + "\n"), nil
+		default:
+			writer = w
+		}
+		return []byte(`{"version":3,"at":"2026-03-01T00:00:00Z","by":{"principal":"user:1000","aria":"` + writer + `"},"patch":{}}` + "\n"), nil
+	}
+	return nil, fmt.Errorf("figaro: form %s not found", id)
 }
 
 func (f *fixtureReader) Version(_ context.Context, id string) (uint64, error) {
@@ -152,7 +187,14 @@ func (s *fakeSink) Send(_ context.Context, batch []transition) (position, error)
 
 func loadClockFixture(t *testing.T) clockFixture {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", "clock.json"))
+	f := readClockFixture(t, "clock.json")
+	f.Scenarios = append(f.Scenarios, readClockFixture(t, "receipts.json").Scenarios...)
+	return f
+}
+
+func readClockFixture(t *testing.T, name string) clockFixture {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +233,7 @@ func TestClockFixtures(t *testing.T) {
 				if step.Roster != nil {
 					reader.roster = *step.Roster
 				}
-				reader.fail, reader.moves = step.Fail, step.Moves
+				reader.fail, reader.moves, reader.writers, reader.logFail = step.Fail, step.Moves, step.Writers, step.LogFail
 				if step.LoseStatus {
 					os.Remove(filepath.Join(dir, "status.json"))
 				}
@@ -333,6 +375,8 @@ type stubFigaro struct {
 	dir, manifest, state string
 }
 
+const cedarR1 = `{"v":1,"rev":1,"event":"ev-1","type":"move","stage":"claimed","attempt":1,"by":{"role":"@0000000a","aria":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"at":"2026-03-01T00:00:00Z","due":"2999-01-01T00:00:00Z","evidence":[]}`
+
 func newStubFigaro(t *testing.T) stubFigaro {
 	t.Helper()
 	dir := t.TempDir()
@@ -352,7 +396,7 @@ func newStubFigaro(t *testing.T) stubFigaro {
 		"form-ls.json":   string(f.Roster.Forms),
 		"list.json":      string(f.Roster.People),
 		"provider.json":  `{"rounds":[]}`,
-		"@000000b1.json": `{"queue":{"amber":{"state":"claimed","claimed_by":"Pilot"},"birch":{"state":"claimed","claimed_by":{"role":"Pilot","aria":"a1","lease_until":"2020-01-01T00:00:00Z"}}}}`,
+		"@000000b1.json": `{"queue":{"amber":{"state":"claimed","claimed_by":"Pilot"},"birch":{"state":"claimed","claimed_by":{"role":"Pilot","aria":"a1","lease_until":"2020-01-01T00:00:00Z"}},"cedar":{"state":"posted","receipt":` + cedarR1 + `,"receipts":{"r1":` + cedarR1 + `}}}}`,
 		"@000000b2.json": `{"queue":{}}`,
 	}
 	for name, body := range files {
@@ -412,8 +456,12 @@ func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
 		t.Fatalf("outbox after the restart: %v", got)
 	}
 	calls := s.calls(t)
-	if len(calls) != 18 {
-		t.Fatalf("%d calls over two runs, want 18: %v", len(calls), calls)
+	if len(calls) != 20 {
+		t.Fatalf("%d calls over two runs, want 20: %v", len(calls), calls)
+	}
+	logRead := []string{"form", "log", "@000000b1", "-k", "queue.cedar.receipts.r1", "-n", "1000", "-j"}
+	if !slices.Equal(calls[9], logRead) || !slices.Equal(calls[19], logRead) {
+		t.Fatalf("writer reads %v and %v, want %v after each tick's queue reads", calls[9], calls[19], logRead)
 	}
 	for i, args := range calls {
 		if !readOnlyCall(args) {
@@ -426,7 +474,7 @@ func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
 		}
 	}
 	st, err := loadStatus(filepath.Join(s.state, "status.json"))
-	if err != nil || st.Seq != 2 || st.EventsThrough != 2 || len(st.Conditions) != 2 {
+	if err != nil || st.Seq != 2 || st.EventsThrough != 2 || len(st.Conditions) != 2 || st.Counts["receipts.judged"] != 1 || st.Counts["receipts.unverified"] != 1 {
 		t.Fatalf("status %+v %v", st, err)
 	}
 }
