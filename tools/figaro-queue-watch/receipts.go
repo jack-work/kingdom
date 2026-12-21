@@ -549,12 +549,12 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 		verdict = writerRewrote
 	case writers[0].Aria != r.By.Aria:
 		verdict = writerOther
-	case writers[0].Roles == nil && inReceiptEra(written[0]):
-		verdict = writerOther
-	case writers[0].Roles == nil:
+	case !inReceiptEra(written[0]):
 		mem.Writers[rn] = writerUnknown
 		j.pending++
 		return ""
+	case writers[0].Roles == nil:
+		verdict = writerOther
 	case !held:
 		verdict = writerOther
 	}
