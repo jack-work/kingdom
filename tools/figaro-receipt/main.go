@@ -467,7 +467,8 @@ func sameRequest(rec record, entry map[string]json.RawMessage, req request) bool
 	}
 	var state string
 	json.Unmarshal(entry["state"], &state)
-	return rec.By == req.by && rec.Owner == req.owner && deref(rec.Due) == due &&
+	inherited := req.designation == designation{} && rec.Stage != stageAuthorized
+	return rec.By == req.by && rec.Owner == req.owner && deref(rec.Due) == due && (inherited || rec.designation == req.designation) &&
 		slices.Equal(rec.Evidence, req.evidence) && (req.state == "" || req.state == state)
 }
 

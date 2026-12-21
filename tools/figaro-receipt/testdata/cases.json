@@ -3275,6 +3275,64 @@
     "sets": 0,
     "added": null
    }
+  },
+  {
+   "name": "the same authorized event with the same designation is a no-op",
+   "form": "running",
+   "writer": "king",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "authorized",
+    "--event",
+    "authorize-1",
+    "--due",
+    "2026-12-20T20:00:00Z",
+    "--owner",
+    "@44444444444444444444444444444444",
+    "--target",
+    "spain-switch",
+    "--executor",
+    "@55555555555555555555555555555555",
+    "--verifier",
+    "@66666666666666666666666666666666"
+   ],
+   "want": {
+    "code": 0,
+    "out": "already recorded r1",
+    "sets": 0,
+    "added": null
+   }
+  },
+  {
+   "name": "the same authorized event with executor and verifier swapped is a conflict",
+   "form": "running",
+   "writer": "king",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "authorized",
+    "--event",
+    "authorize-1",
+    "--due",
+    "2026-12-20T20:00:00Z",
+    "--owner",
+    "@44444444444444444444444444444444",
+    "--target",
+    "spain-switch",
+    "--executor",
+    "@66666666666666666666666666666666",
+    "--verifier",
+    "@55555555555555555555555555555555"
+   ],
+   "want": {
+    "code": 1,
+    "err": "event authorize-1 is r1 with other content",
+    "sets": 0,
+    "added": null
+   }
   }
  ],
  "tops": {
