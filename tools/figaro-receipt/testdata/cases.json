@@ -583,7 +583,36 @@
     }
    }
   },
-  "stray-queue-key": {}
+  "stray-queue-key": {},
+  "leased": {
+   "clock-watch": {
+    "state": "claimed",
+    "owner": "@11111111111111111111111111111111",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": {
+     "role": "@11111111111111111111111111111111",
+     "aria": "0123456789abcdef0123456789abcdef",
+     "at": "2026-12-20T19:00:00Z",
+     "lease_until": "2026-12-21T19:00:00Z"
+    },
+    "state_at": "2026-12-20T19:00:00-05:00"
+   }
+  },
+  "claim-without-lease": {
+   "clock-watch": {
+    "state": "claimed",
+    "owner": "@11111111111111111111111111111111",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": {
+     "role": "@11111111111111111111111111111111",
+     "aria": "0123456789abcdef0123456789abcdef",
+     "at": "2026-12-20T19:00:00Z"
+    },
+    "state_at": "2026-12-20T19:00:00-05:00"
+   }
+  }
  },
  "cases": [
   {
@@ -2350,6 +2379,152 @@
     "code": 1,
     "err": "no such entry",
     "sets": 0
+   }
+  },
+  {
+   "name": "--state takes only the work-order states",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--state",
+    "parked"
+   ],
+   "want": {
+    "code": 2,
+    "err": "--state \"parked\" is not a work-order state"
+   }
+  },
+  {
+   "name": "--state claimed on a string claimed_by is refused: the claim protocol owns the claim",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--state",
+    "claimed"
+   ],
+   "want": {
+    "code": 1,
+    "err": "--state claimed needs the entry's claimed_by",
+    "sets": 0
+   }
+  },
+  {
+   "name": "--state claimed on a claim without lease_until is refused",
+   "form": "claim-without-lease",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--state",
+    "claimed"
+   ],
+   "want": {
+    "code": 1,
+    "err": "--state claimed needs claimed_by.lease_until",
+    "sets": 0
+   }
+  },
+  {
+   "name": "--state claimed over a leased claim is recorded with the receipt",
+   "form": "leased",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--state",
+    "claimed"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r1 move claimed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "e1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 1,
+      "event": "e1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@11111111111111111111111111111111",
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     },
+     "state": "claimed",
+     "state_at": "2026-12-20T19:30:00Z"
+    }
+   }
+  },
+  {
+   "name": "--state done goes only with stage closed",
+   "form": "claimed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "building",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T23:00:00Z",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 2,
+    "err": "--state done goes only with --stage closed"
    }
   }
  ],

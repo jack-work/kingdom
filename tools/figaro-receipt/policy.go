@@ -23,6 +23,8 @@ const (
 	stageClosed     = "closed"
 )
 
+const stateClaimed = "claimed"
+
 const (
 	classLead       = "lead"
 	classStrategist = "strategist"
@@ -38,6 +40,7 @@ var (
 	terminalStages     = []string{stageClosed}
 	stagesNeedEvidence = []string{stageLive, stageVerified, stageStopped, stageRolledBack, stageClosed}
 	statesNeedArchive  = []string{"done", "cancelled"}
+	contractStates     = []string{"posted", stateClaimed, "blocked", "review", "done", "cancelled"}
 )
 
 type policy struct {

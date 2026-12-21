@@ -34,14 +34,13 @@ const (
 )
 
 var (
-	formID   = regexp.MustCompile(`^@([0-9a-f]{8}|[0-9a-f]{32})$`)
-	ariaID   = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	entryID  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
-	eventID  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
-	stateTok = regexp.MustCompile(`^[a-z][a-z_-]{0,31}$`)
-	evRef    = regexp.MustCompile(`^[[:graph:]]{1,512}$`)
-	revKey   = regexp.MustCompile(`^r([1-9][0-9]*)$`)
-	setAt    = regexp.MustCompile(` @([0-9]+)$`)
+	formID  = regexp.MustCompile(`^@([0-9a-f]{8}|[0-9a-f]{32})$`)
+	ariaID  = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	entryID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+	eventID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+	evRef   = regexp.MustCompile(`^[[:graph:]]{1,512}$`)
+	revKey  = regexp.MustCompile(`^r([1-9][0-9]*)$`)
+	setAt   = regexp.MustCompile(` @([0-9]+)$`)
 )
 
 type writer struct {
@@ -148,8 +147,10 @@ func (r *request) parse(extra int, due string) error {
 		return fmt.Errorf("--stage %q is not a stage", r.stage)
 	case !eventID.MatchString(r.event):
 		return fmt.Errorf("--event %q is not an event id", r.event)
-	case r.state != "" && !stateTok.MatchString(r.state):
-		return fmt.Errorf("--state %q is not a state word", r.state)
+	case r.state != "" && !slices.Contains(contractStates, r.state):
+		return fmt.Errorf("--state %q is not a work-order state (%s)", r.state, strings.Join(contractStates, "|"))
+	case slices.Contains(statesNeedArchive, r.state) && r.stage != stageClosed:
+		return fmt.Errorf("--state %s goes only with --stage %s", r.state, stageClosed)
 	case slices.Contains(statesNeedArchive, r.state):
 		return fmt.Errorf("--state %s waits for the archive step: archive the receipt history first, then set the state", r.state)
 	case !formID.MatchString(r.by.Role):
@@ -213,6 +214,11 @@ func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req re
 			}
 			return fmt.Sprintf("already recorded r%d", i+1), nil
 		}
+		if req.state == stateClaimed {
+			if err := leased(entry); err != nil {
+				return "", err
+			}
+		}
 		var owner string
 		json.Unmarshal(entry["owner"], &owner)
 		rec, err := decide(pol, seats, owner, req, recs, now().UTC())
@@ -237,6 +243,20 @@ func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req re
 		return fmt.Sprintf("recorded r%d %s %s at version %d", rec.Rev, rec.Type, rec.Stage, answer.version), nil
 	}
 	return "", fmt.Errorf("gave up after %d writes: %v", maxWrites, last)
+}
+
+func leased(entry map[string]json.RawMessage) error {
+	var claim struct {
+		Role       string `json:"role"`
+		LeaseUntil string `json:"lease_until"`
+	}
+	if json.Unmarshal(entry["claimed_by"], &claim) != nil || claim.Role == "" {
+		return fmt.Errorf("--state claimed needs the entry's claimed_by, written by the claim protocol, with role and lease_until")
+	}
+	if _, err := time.Parse(time.RFC3339, claim.LeaseUntil); err != nil {
+		return fmt.Errorf("--state claimed needs claimed_by.lease_until as RFC3339")
+	}
+	return nil
 }
 
 func readSteady(ctx context.Context, fig figaro, form string) (uint64, []byte, error) {
