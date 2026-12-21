@@ -61,6 +61,7 @@ type clockStep struct {
 	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
 	LoseEpoch  bool                       `json:"lose_epoch"`
+	LoseEvent  int64                      `json:"lose_event"`
 	Moves      int                        `json:"version_moves"`
 	Writers    map[string]fixtureWriter   `json:"writers"`
 	Owners     map[string][]string        `json:"owner_logs"`
@@ -390,6 +391,11 @@ func TestClockFixtures(t *testing.T) {
 				if step.LoseOutbox {
 					os.RemoveAll(box.dir)
 				}
+				if step.LoseEvent != 0 {
+					if err := os.Remove(box.eventPath(step.LoseEvent)); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if step.Corrupt != "" {
 					if err := os.WriteFile(filepath.Join(dir, "status.json"), []byte(step.Corrupt), 0o600); err != nil {
 						t.Fatal(err)
@@ -500,10 +506,14 @@ func TestClockFixtures(t *testing.T) {
 					continue
 				}
 				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.reset, snk.got, snk.snaps = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, step.SinkReset, nil, nil
-				if err := post.flush(context.Background()); (err != nil) != step.Want.SinkError {
+				err = post.flush(context.Background())
+				if (err != nil) != step.Want.SinkError {
 					t.Fatalf("%s: courier %v, error wanted: %v", where, err, step.Want.SinkError)
 				}
-				if want := []int64{st.Seq}; !step.SinkDown && !slices.Equal(snk.snaps, want) {
+				if step.LoseEvent != 0 && (err == nil || !strings.Contains(err.Error(), "refusing to send a hole") || len(snk.got)+len(snk.snaps) != 0) {
+					t.Fatalf("%s: flush over a lost event: %v, sent %v and snapshots %v", where, err, snk.got, snk.snaps)
+				}
+				if want := []int64{st.Seq}; !step.SinkDown && step.LoseEvent == 0 && !slices.Equal(snk.snaps, want) {
 					t.Fatalf("%s: snapshots sent %v, want %v: every flush carries the tick's snapshot", where, snk.snaps, want)
 				}
 				if w := step.Want.SnapshotOpen; w != nil {
@@ -869,43 +879,5 @@ func TestAnEventOfAnyEntryIdFitsOneRecord(t *testing.T) {
 				t.Fatalf("open and resolve no longer pair: %+v %+v", a, b)
 			}
 		})
-	}
-}
-
-func TestALostUnackedEventStopsTheFlushBeforeAnythingIsSentOrPruned(t *testing.T) {
-	dir := t.TempDir()
-	box := outbox{dir: filepath.Join(dir, "outbox")}
-	now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
-	var moves []transition
-	for _, e := range []string{"amber", "birch", "cedar"} {
-		moves = append(moves, transition{Key: "work/" + e + "/malformed_claim", Queue: "work", Entry: e, Condition: "malformed_claim", Transition: opened})
-	}
-	if _, err := box.append(moves, 1, now); err != nil {
-		t.Fatal(err)
-	}
-	head, err := box.head()
-	if err != nil {
-		t.Fatal(err)
-	}
-	st := status{Schema: statusSchema, Host: "merlin", CompletedAt: now, Seq: 1, Epoch: head.Epoch, EventsThrough: head.Seq}
-	if err := writeJSONAtomic(filepath.Join(dir, "status.json"), st); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(box.eventPath(2)); err != nil {
-		t.Fatal(err)
-	}
-	snk := &fakeSink{}
-	post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
-	if err := post.flush(context.Background()); err == nil || !strings.Contains(err.Error(), "refusing to send a hole") {
-		t.Fatalf("flush over a lost event: %v", err)
-	}
-	if len(snk.got) != 0 || len(snk.snaps) != 0 {
-		t.Fatalf("sent %v and snapshots %v over a hole", snk.got, snk.snaps)
-	}
-	if got, _ := box.seqs(); !slices.Equal(got, []int64{1, 3}) {
-		t.Fatalf("outbox keeps %v, want [1 3]", got)
-	}
-	if got, _ := post.acked(head.Epoch); got.Seq != 0 {
-		t.Fatalf("acked %d over a hole", got.Seq)
 	}
 }

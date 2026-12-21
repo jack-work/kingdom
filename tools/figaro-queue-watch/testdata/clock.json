@@ -361,6 +361,19 @@
       ]
     },
     {
+      "name": "an unacked event file lost from the outbox: the flush refuses the hole, sends nothing, prunes nothing and acks nothing",
+      "sink": true,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "sink_down": true, "queues": {"side": {}, "work": {
+          "amber": {"state": "claimed", "claimed_by": "Pilot"},
+          "birch": {"state": "claimed", "claimed_by": "Pilot"},
+          "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 3, "delivered": [], "sink_error": true, "kept": [1, 2, 3]}},
+        {"at": "2026-03-01T02:05:00Z", "lose_event": 2,
+         "want": {"conditions": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 3, "delivered": [], "sink_error": true, "acked": 0, "kept": [1, 3]}}
+      ]
+    },
+    {
       "name": "every read failing still completes with every source unknown and nothing spooled",
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "fail": ["roster", "provider", "work", "side"],
