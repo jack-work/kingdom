@@ -564,6 +564,7 @@
             StateDirectory = "figaro-clock-watch";
             NoNewPrivileges = true;
             PrivateTmp = true;
+            PrivateDevices = true;
             PrivateNetwork = true;
             LockPersonality = true;
             RestrictSUIDSGID = true;

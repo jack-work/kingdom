@@ -441,6 +441,7 @@
                 "ReadWritePaths"
                 "NoNewPrivileges"
                 "PrivateTmp"
+                "PrivateDevices"
                 "PrivateNetwork"
                 "LockPersonality"
                 "RestrictSUIDSGID"
@@ -454,6 +455,7 @@
               StateDirectory = "figaro-clock-watch";
               NoNewPrivileges = true;
               PrivateTmp = true;
+              PrivateDevices = true;
               PrivateNetwork = true;
               LockPersonality = true;
               RestrictSUIDSGID = true;
