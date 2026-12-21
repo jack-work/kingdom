@@ -1,0 +1,52 @@
+{
+  "queue": {"name": "work", "form": "@000000b1", "owner": "@0000000a", "studiers": ["@0000000b", "@0000000c", "@0000000d", "@0000000e"]},
+  "scenarios": [
+    {
+      "name": "a partial fan-out resends only to the recipients whose send was not saved, and infers nothing from the others",
+      "ticks": [
+        {"entries": {"amber": {"state": "posted"}}, "want": {"sent": [], "pending": [], "delivered": true}},
+        {"entries": {"amber": {"state": "claimed"}}, "outcomes": {"@0000000b": "not_saved", "@0000000d": "not_saved"},
+         "want": {"sent": ["@0000000a", "@0000000b", "@0000000c", "@0000000d", "@0000000e"], "pending": ["@0000000b", "@0000000d"], "delivered": false}},
+        {"want": {"looked_up": ["@0000000b", "@0000000d"], "sent": ["@0000000b", "@0000000d"], "pending": [], "delivered": true}},
+        {"want": {"sent": [], "pending": [], "delivered": true}}
+      ]
+    },
+    {
+      "name": "a failure that persists is surfaced every tick and never dropped",
+      "ticks": [
+        {"entries": {"amber": {"state": "posted"}}, "want": {"sent": [], "pending": [], "delivered": true}},
+        {"entries": {"amber": {"state": "claimed"}}, "outcomes": {"@0000000b": "not_saved"}, "want": {"sent": ["@0000000a", "@0000000b", "@0000000c", "@0000000d", "@0000000e"], "pending": ["@0000000b"], "delivered": false}},
+        {"outcomes": {"@0000000b": "not_saved"}, "want": {"looked_up": ["@0000000b"], "sent": ["@0000000b"], "pending": ["@0000000b"], "delivered": false}},
+        {"outcomes": {"@0000000b": "not_saved"}, "want": {"looked_up": ["@0000000b"], "sent": ["@0000000b"], "pending": ["@0000000b"], "delivered": false}},
+        {"want": {"looked_up": ["@0000000b"], "sent": ["@0000000b"], "pending": [], "delivered": true}}
+      ]
+    },
+    {
+      "name": "a send that landed but answered not saved is found next tick and not sent again",
+      "ticks": [
+        {"entries": {"amber": {"state": "posted"}}, "want": {"sent": [], "pending": [], "delivered": true}},
+        {"entries": {"amber": {"state": "claimed"}}, "outcomes": {"@0000000b": "lost_reply"}, "want": {"sent": ["@0000000a", "@0000000b", "@0000000c", "@0000000d", "@0000000e"], "pending": ["@0000000b"], "delivered": false}},
+        {"want": {"looked_up": ["@0000000b"], "sent": [], "pending": [], "delivered": true}},
+        {"want": {"sent": [], "pending": [], "delivered": true}}
+      ]
+    },
+    {
+      "name": "when the lookup itself fails the recipient stays pending and is not sent to",
+      "ticks": [
+        {"entries": {"amber": {"state": "posted"}}, "want": {"sent": [], "pending": [], "delivered": true}},
+        {"entries": {"amber": {"state": "claimed"}}, "outcomes": {"@0000000b": "not_saved"}, "want": {"sent": ["@0000000a", "@0000000b", "@0000000c", "@0000000d", "@0000000e"], "pending": ["@0000000b"], "delivered": false}},
+        {"outcomes": {"@0000000b": "lookup_fail"}, "want": {"looked_up": ["@0000000b"], "sent": [], "pending": ["@0000000b"], "delivered": false}},
+        {"want": {"looked_up": ["@0000000b"], "sent": ["@0000000b"], "pending": [], "delivered": true}}
+      ]
+    },
+    {
+      "name": "a change while a note is pending sends one note covering both changes to that recipient and only the new one to the rest",
+      "ticks": [
+        {"entries": {"amber": {"state": "posted"}}, "want": {"sent": [], "pending": [], "delivered": true}},
+        {"entries": {"amber": {"state": "claimed"}}, "outcomes": {"@0000000b": "not_saved"}, "want": {"sent": ["@0000000a", "@0000000b", "@0000000c", "@0000000d", "@0000000e"], "pending": ["@0000000b"], "delivered": false}},
+        {"entries": {"amber": {"state": "claimed"}, "birch": {"state": "posted"}},
+         "want": {"looked_up": ["@0000000b"], "sent": ["@0000000a", "@0000000b", "@0000000c", "@0000000d", "@0000000e"], "texts": {"@0000000a": "Queue work (@000000b1) changed: birch (posted).", "@0000000b": "Queue work (@000000b1) changed: amber (claimed), birch (posted)."}, "pending": [], "delivered": true}}
+      ]
+    }
+  ]
+}

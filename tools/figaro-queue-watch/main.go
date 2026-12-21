@@ -33,6 +33,7 @@ const (
 	checkTimeout   = 45 * time.Second
 	stateName      = "figaro-queue-watch"
 	clockStateName = "figaro-clock-watch"
+	landedTurns    = "20"
 )
 
 var (
@@ -69,6 +70,7 @@ func (q queue) targets() []string {
 type figaro interface {
 	Read(ctx context.Context, form string) ([]byte, error)
 	Send(ctx context.Context, role, text string) error
+	Landed(ctx context.Context, role, key string) (bool, error)
 }
 
 type openEntry struct {
@@ -78,6 +80,12 @@ type openEntry struct {
 
 type ledger struct {
 	Targets map[string]map[string]string `json:"targets"`
+	Pending map[string]pendingNote       `json:"pending,omitempty"`
+}
+
+type pendingNote struct {
+	Key    string            `json:"key"`
+	Covers map[string]string `json:"covers"`
 }
 
 type watcher struct {
@@ -152,7 +160,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		defer unlock()
 	}
 	w := &watcher{fig: cli{bin: cmp.Or(m.Figaro, "figaro")}, dir: *dir, dryRun: *dryRun, log: logger, out: stdout}
-	w.tick(context.Background(), m.Queues)
+	if !w.tick(context.Background(), m.Queues) {
+		return exitFault
+	}
 	return exitClean
 }
 
@@ -233,24 +243,33 @@ func lock(dir string) (func(), error) {
 	return func() { f.Close() }, nil
 }
 
-func (w *watcher) tick(ctx context.Context, queues []queue) {
+func (w *watcher) tick(ctx context.Context, queues []queue) bool {
 	var wg sync.WaitGroup
+	var mu sync.Mutex
+	delivered := true
 	for _, q := range queues {
-		wg.Go(func() { w.watch(ctx, q) })
+		wg.Go(func() {
+			if !w.watch(ctx, q) {
+				mu.Lock()
+				delivered = false
+				mu.Unlock()
+			}
+		})
 	}
 	wg.Wait()
+	return delivered
 }
 
-func (w *watcher) watch(ctx context.Context, q queue) {
+func (w *watcher) watch(ctx context.Context, q queue) bool {
 	raw, err := w.fig.Read(ctx, q.Form)
 	if err != nil {
 		w.log.Printf("%s %s: skipped: %v", q.Name, q.Form, err)
-		return
+		return true
 	}
 	open, ignored, err := watermark(raw)
 	if err != nil {
 		w.log.Printf("%s %s: skipped: %v", q.Name, q.Form, err)
-		return
+		return true
 	}
 	if len(ignored) > 0 {
 		w.log.Printf("%s %s: entries that are not objects, ignored: %s", q.Name, q.Form, strings.Join(ignored, ", "))
@@ -264,15 +283,33 @@ func (w *watcher) watch(ctx context.Context, q queue) {
 	for id, e := range open {
 		now[id] = e.digest
 	}
-	next := ledger{Targets: map[string]map[string]string{}}
+	next := ledger{Targets: map[string]map[string]string{}, Pending: map[string]pendingNote{}}
+	delivered := true
 	for _, role := range q.targets() {
 		prev, seen := last.Targets[role]
+		if p, held := last.Pending[role]; held && !w.dryRun {
+			landed, err := w.fig.Landed(ctx, role, p.Key)
+			if err != nil {
+				w.log.Printf("%s %s: whether %s got %s is unknown, nothing sent this tick: %v", q.Name, q.Form, role, p.Key, err)
+				if seen {
+					next.Targets[role] = prev
+				}
+				next.Pending[role] = p
+				delivered = false
+				continue
+			}
+			if landed {
+				w.log.Printf("%s %s: %s holds %s from an earlier tick: delivered", q.Name, q.Form, role, p.Key)
+				prev, seen = p.Covers, true
+			}
+		}
 		changed := changedIDs(prev, open)
 		if !seen || len(changed) == 0 {
 			next.Targets[role] = now
 			continue
 		}
-		text := message(q, changed, open)
+		key := noteKey(q, role, now)
+		text := message(q, changed, open) + " [" + key + "]"
 		if w.dryRun {
 			w.say("would tell %s: %s", role, text)
 			continue
@@ -280,17 +317,33 @@ func (w *watcher) watch(ctx context.Context, q queue) {
 		if err := w.fig.Send(ctx, role, text); err != nil {
 			w.log.Printf("%s %s: telling %s failed, kept for the next tick: %v", q.Name, q.Form, role, err)
 			next.Targets[role] = prev
+			next.Pending[role] = pendingNote{Key: key, Covers: now}
+			delivered = false
 			continue
 		}
 		w.say("told %s: %s", role, text)
 		next.Targets[role] = now
 	}
+	if len(next.Pending) == 0 {
+		next.Pending = nil
+	}
 	if w.dryRun || sameLedger(last, next) {
-		return
+		return delivered
 	}
 	if err := saveLedger(path, next); err != nil {
 		w.log.Printf("%s %s: watermark not saved: %v", q.Name, q.Form, err)
+		return false
 	}
+	return delivered
+}
+
+func noteKey(q queue, role string, covers map[string]string) string {
+	sum := sha256.New()
+	fmt.Fprintf(sum, "%s\n%s\n", q.Form, role)
+	for _, id := range slices.Sorted(maps.Keys(covers)) {
+		fmt.Fprintf(sum, "%s %s\n", id, covers[id])
+	}
+	return "qw-" + hex.EncodeToString(sum.Sum(nil)[:8])
 }
 
 func (w *watcher) say(format string, args ...any) {
@@ -397,7 +450,8 @@ func saveLedger(path string, l ledger) error {
 }
 
 func sameLedger(a, b ledger) bool {
-	return maps.EqualFunc(a.Targets, b.Targets, func(x, y map[string]string) bool { return maps.Equal(x, y) })
+	return maps.EqualFunc(a.Targets, b.Targets, func(x, y map[string]string) bool { return maps.Equal(x, y) }) &&
+		maps.EqualFunc(a.Pending, b.Pending, func(x, y pendingNote) bool { return x.Key == y.Key && maps.Equal(x.Covers, y.Covers) })
 }
 
 type cli struct{ bin string }
@@ -409,6 +463,30 @@ func (c cli) Read(ctx context.Context, form string) ([]byte, error) {
 func (c cli) Send(ctx context.Context, role, text string) error {
 	_, err := c.call(ctx, "send", "send", "-f", "--id", role, "--", text)
 	return err
+}
+
+func (c cli) Landed(ctx context.Context, role, key string) (bool, error) {
+	raw, err := c.call(ctx, "form show", "form", "show", "--id", role, "-j")
+	if err != nil {
+		return false, err
+	}
+	var f map[string]json.RawMessage
+	var aria string
+	if json.Unmarshal(raw, &f) != nil || json.Unmarshal(f["target-aria"], &aria) != nil || aria == "" {
+		return false, fmt.Errorf("role %s names no target-aria", role)
+	}
+	queued, err := c.call(ctx, "queue ls", "queue", "ls", "--id", aria, "-j")
+	if err != nil {
+		return false, err
+	}
+	if bytes.Contains(queued, []byte(key)) {
+		return true, nil
+	}
+	shown, err := c.call(ctx, "show", "show", aria, "-n", landedTurns, "-j")
+	if err != nil {
+		return false, err
+	}
+	return bytes.Contains(shown, []byte(key)), nil
 }
 
 func (c cli) call(ctx context.Context, verb string, args ...string) ([]byte, error) {

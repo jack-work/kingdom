@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -34,10 +35,15 @@ type fakeFigaro struct {
 	sendErr error
 	sent    []sent
 	onRead  func(form string) error
+	outcome map[string]string
+	tried   []string
+	landed  map[string][]string
 }
 
+const notSaved = "figaro send: error: prompt: not saved yet: the disk is slow, send again"
+
 func newFake() *fakeFigaro {
-	return &fakeFigaro{forms: map[string]string{}, readErr: map[string]error{}}
+	return &fakeFigaro{forms: map[string]string{}, readErr: map[string]error{}, outcome: map[string]string{}, landed: map[string][]string{}}
 }
 
 func (f *fakeFigaro) Read(_ context.Context, form string) ([]byte, error) {
@@ -61,11 +67,30 @@ func (f *fakeFigaro) Read(_ context.Context, form string) ([]byte, error) {
 func (f *fakeFigaro) Send(_ context.Context, role, text string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.tried = append(f.tried, role)
 	if f.sendErr != nil {
 		return f.sendErr
 	}
-	f.sent = append(f.sent, sent{role, text})
+	switch f.outcome[role] {
+	case "not_saved":
+		return errors.New(notSaved)
+	case "lost_reply":
+		f.landed[role] = append(f.landed[role], text)
+		return errors.New(notSaved)
+	}
+	f.landed[role] = append(f.landed[role], text)
+	visible, _, _ := strings.Cut(text, " [qw-")
+	f.sent = append(f.sent, sent{role, visible})
 	return nil
+}
+
+func (f *fakeFigaro) Landed(_ context.Context, role, key string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.outcome[role] == "lookup_fail" {
+		return false, errors.New("figaro show: error: daemon unreachable")
+	}
+	return slices.ContainsFunc(f.landed[role], func(t string) bool { return strings.Contains(t, key) }), nil
 }
 
 func (f *fakeFigaro) set(form, body string) {
@@ -322,6 +347,88 @@ func TestAQueueKeyIsMatchedExactly(t *testing.T) {
 	}
 }
 
+type dispatchFixture struct {
+	Queue     queue `json:"queue"`
+	Scenarios []struct {
+		Name  string `json:"name"`
+		Ticks []struct {
+			Entries  map[string]any    `json:"entries"`
+			Outcomes map[string]string `json:"outcomes"`
+			Want     struct {
+				LookedUp  []string          `json:"looked_up"`
+				Sent      []string          `json:"sent"`
+				Texts     map[string]string `json:"texts"`
+				Pending   []string          `json:"pending"`
+				Delivered bool              `json:"delivered"`
+			} `json:"want"`
+		} `json:"ticks"`
+	} `json:"scenarios"`
+}
+
+type lookupCounter struct {
+	*fakeFigaro
+	looked []string
+}
+
+func (l *lookupCounter) Landed(ctx context.Context, role, key string) (bool, error) {
+	l.looked = append(l.looked, role)
+	return l.fakeFigaro.Landed(ctx, role, key)
+}
+
+func TestDispatchFixtures(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "dispatch.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f dispatchFixture
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		t.Fatal(err)
+	}
+	for _, sc := range f.Scenarios {
+		t.Run(sc.Name, func(t *testing.T) {
+			r := newRig(t)
+			counter := &lookupCounter{fakeFigaro: r.fig}
+			r.w.fig = counter
+			entries := map[string]any{}
+			for i, step := range sc.Ticks {
+				if step.Entries != nil {
+					entries = step.Entries
+				}
+				body, _ := json.Marshal(map[string]any{"queue": entries})
+				r.fig.set(f.Queue.Form, string(body))
+				r.fig.outcome, r.fig.tried, counter.looked = map[string]string{}, nil, nil
+				maps.Copy(r.fig.outcome, step.Outcomes)
+				delivered := r.w.tick(context.Background(), []queue{f.Queue})
+				got := r.fig.drain()
+				where := fmt.Sprintf("tick %d", i)
+				if !slices.Equal(sortedOrEmpty(counter.looked), sortedOrEmpty(step.Want.LookedUp)) {
+					t.Fatalf("%s: looked up %v, want %v", where, counter.looked, step.Want.LookedUp)
+				}
+				if !slices.Equal(sortedOrEmpty(r.fig.tried), sortedOrEmpty(step.Want.Sent)) {
+					t.Fatalf("%s: sent to %v, want %v", where, r.fig.tried, step.Want.Sent)
+				}
+				for role, text := range step.Want.Texts {
+					if !slices.Contains(got, sent{role, text}) {
+						t.Fatalf("%s: %s was not told %q: %v", where, role, text, got)
+					}
+				}
+				l, err := loadLedger(filepath.Join(r.w.dir, strings.TrimPrefix(f.Queue.Form, "@")+".json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if pending := slices.Collect(maps.Keys(l.Pending)); !slices.Equal(sortedOrEmpty(pending), sortedOrEmpty(step.Want.Pending)) {
+					t.Fatalf("%s: pending %v, want %v", where, pending, step.Want.Pending)
+				}
+				if delivered != step.Want.Delivered {
+					t.Fatalf("%s: delivered %v, want %v; log %q", where, delivered, step.Want.Delivered, r.logs)
+				}
+			}
+		})
+	}
+}
+
 func TestAnUnreadableFormIsSkippedAndKeepsItsWatermark(t *testing.T) {
 	r := newRig(t)
 	q := handoffQueue()
@@ -466,6 +573,18 @@ func fakeFigaroCLI(dir string) int {
 			return 0
 		}
 	}
+	if call.Args[0] == "send" && os.Getenv("FAKE_FIGARO_NOT_SAVED") != "" {
+		fmt.Fprintln(os.Stderr, "error: prompt: not saved yet: the disk is slow, send again")
+		return 1
+	}
+	if slices.Equal(call.Args[:2], []string{"queue", "ls"}) {
+		fmt.Printf(`{"aria":%q,"epoch":"e1","queue":[]}`+"\n", call.Args[3])
+		return 0
+	}
+	if call.Args[0] == "show" {
+		fmt.Println(`{"parts":[],"more":{}}`)
+		return 0
+	}
 	if slices.Equal(call.Args[:2], []string{"form", "show"}) && slices.Contains(call.Args, "--version") {
 		fmt.Println(7)
 		return 0
@@ -510,23 +629,32 @@ func TestTheCLIReadsAndTellsAsTheWatcher(t *testing.T) {
 		code := run([]string{"--manifest", manifest, "--state", state}, &stdout, &stderr)
 		return code, stdout.String(), stderr.String()
 	}
+	if err := os.WriteFile(filepath.Join(dir, lead+".json"), []byte(`{"target-aria":"21ae0000000000000000000000000000"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	write(liveShape)
 	if code, out, errs := tool(); code != 0 || out != "" || !strings.Contains(errs, "gone @99999999: skipped: figaro form show: error: attach") {
 		t.Fatalf("first run: %d %q %q", code, out, errs)
 	}
 	write(form(blockedDeploy + `, "amber-falcon": {"state": "posted"}`))
-	if code, out, _ := tool(); code != 0 || out != "told "+lead+": Queue backend-handoff ("+handoff+") changed: amber-falcon (posted).\n" {
-		t.Fatalf("second run: %d %q", code, out)
+	t.Setenv("FAKE_FIGARO_NOT_SAVED", "1")
+	if code, out, errs := tool(); code != 1 || out != "" || !strings.Contains(errs, "telling "+lead+" failed, kept for the next tick: figaro send: error: prompt: not saved yet") {
+		t.Fatalf("second run, the send not saved: %d %q %q", code, out, errs)
+	}
+	os.Unsetenv("FAKE_FIGARO_NOT_SAVED")
+	told := regexp.MustCompile(`^told ` + lead + `: Queue backend-handoff \(` + handoff + `\) changed: amber-falcon \(posted\)\. \[qw-[0-9a-f]{16}\]\n$`)
+	if code, out, _ := tool(); code != 0 || !told.MatchString(out) {
+		t.Fatalf("third run, after looking for the note and not finding it: %d %q", code, out)
 	}
 	if code, out, _ := tool(); code != 0 || out != "" {
-		t.Fatalf("third run: %d %q", code, out)
+		t.Fatalf("fourth run: %d %q", code, out)
 	}
 	f, err := os.Open(filepath.Join(dir, "calls.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	var sends, reads int
+	var sends, reads, lookups int
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		var c fakeCall
@@ -542,6 +670,12 @@ func TestTheCLIReadsAndTellsAsTheWatcher(t *testing.T) {
 			if len(c.Args) != 5 || c.Args[2] != "--id" || c.Args[4] != "-j" {
 				t.Fatalf("read %v", c.Args)
 			}
+		case "queue", "show":
+			lookups++
+			want := map[string][]string{"queue": {"queue", "ls", "--id", "21ae0000000000000000000000000000", "-j"}, "show": {"show", "21ae0000000000000000000000000000", "-n", landedTurns, "-j"}}
+			if !slices.Equal(c.Args, want[c.Args[0]]) {
+				t.Fatalf("lookup %v", c.Args)
+			}
 		case "send":
 			sends++
 			if fmt.Sprint(c.Args[:5]) != fmt.Sprint([]string{"send", "-f", "--id", lead, "--"}) || len(c.Args) != 6 {
@@ -551,8 +685,8 @@ func TestTheCLIReadsAndTellsAsTheWatcher(t *testing.T) {
 			t.Fatalf("unexpected call %v", c.Args)
 		}
 	}
-	if reads != 6 || sends != 1 {
-		t.Fatalf("%d reads and %d sends over three runs, want 6 and 1", reads, sends)
+	if reads != 9 || sends != 2 || lookups != 2 {
+		t.Fatalf("%d reads, %d sends and %d lookups over four runs, want 9, 2 and 2", reads, sends, lookups)
 	}
 }
 
