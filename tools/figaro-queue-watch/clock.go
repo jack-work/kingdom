@@ -106,6 +106,10 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 			c.log.Printf("status.json is through event %d of epoch %s, the outbox through %d: rebuilding from the outbox", prev.EventsThrough, prev.Epoch, head.Seq)
 			return c.rebuild(box, m, now, prev.Receipts)
 		}
+		if head.Epoch != prev.Epoch && head.Seq > 0 {
+			c.log.Printf("status.json names epoch %s, but epoch %s already holds events through %d, so its first tick ran: rebuilding from the outbox", prev.Epoch, head.Epoch, head.Seq)
+			return c.rebuild(box, m, now, prev.Receipts)
+		}
 	}
 	seen := observe(ctx, c.read, m, problems, now)
 	seats, err := loadRoleSeats(c.seats)
