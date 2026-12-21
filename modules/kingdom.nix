@@ -541,6 +541,9 @@
             ];
             TimeoutStartSec = "2min";
             UMask = "0077";
+            ProtectSystem = "strict";
+            StateDirectory = "figaro-clock-watch";
+            ReadWritePaths = [ "${hm.config.xdg.stateHome}/figaro" ];
             NoNewPrivileges = true;
             PrivateTmp = true;
             LockPersonality = true;
