@@ -49,6 +49,7 @@ type clockStep struct {
 	AckLag     int64                      `json:"ack_lag"`
 	AckEpoch   string                     `json:"ack_epoch"`
 	AckOver    bool                       `json:"ack_over"`
+	LostReply  bool                       `json:"lost_reply"`
 	LoseStatus bool                       `json:"lose_status"`
 	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
@@ -67,10 +68,10 @@ type fixtureWriter struct {
 }
 
 type clockScenario struct {
-	Name  string      `json:"name"`
-	Sink  bool        `json:"sink"`
-	Keep  int         `json:"keep"`
-	Ticks []clockStep `json:"ticks"`
+	Name    string      `json:"name"`
+	Sink    bool        `json:"sink"`
+	Backlog int         `json:"backlog"`
+	Ticks   []clockStep `json:"ticks"`
 }
 
 type clockFixture struct {
@@ -187,11 +188,14 @@ func (f *fixtureReader) Form(_ context.Context, id string) ([]byte, error) {
 }
 
 type fakeSink struct {
-	down     bool
-	lag      int64
-	epoch    string
-	overshot bool
-	got      []string
+	down      bool
+	lag       int64
+	epoch     string
+	overshot  bool
+	lostReply bool
+	got       []string
+	stored    map[string]map[int64]string
+	applied   map[string]int64
 }
 
 func (s *fakeSink) Send(_ context.Context, batch []transition) (position, error) {
@@ -201,10 +205,33 @@ func (s *fakeSink) Send(_ context.Context, batch []transition) (position, error)
 	for _, t := range batch {
 		s.got = append(s.got, t.Key+" "+t.Transition)
 	}
-	last := batch[len(batch)-1]
-	ack := position{Epoch: cmp.Or(s.epoch, last.Epoch), Seq: last.Seq - s.lag}
+	if s.stored == nil {
+		s.stored, s.applied = map[string]map[int64]string{}, map[string]int64{}
+	}
+	epoch := batch[0].Epoch
+	if s.stored[epoch] == nil {
+		s.stored[epoch] = map[int64]string{}
+	}
+	for _, t := range batch {
+		if old, ok := s.stored[t.Epoch][t.Seq]; ok && old != t.Key+" "+t.Transition {
+			return position{}, fmt.Errorf("409 clock seq %d reused", t.Seq)
+		}
+	}
+	for _, t := range batch[:max(0, int64(len(batch))-s.lag)] {
+		s.stored[t.Epoch][t.Seq] = t.Key + " " + t.Transition
+	}
+	for {
+		if _, ok := s.stored[epoch][s.applied[epoch]+1]; !ok {
+			break
+		}
+		s.applied[epoch]++
+	}
+	if s.lostReply {
+		return position{}, errors.New("reply lost after commit")
+	}
+	ack := position{Epoch: cmp.Or(s.epoch, epoch), Seq: s.applied[epoch]}
 	if s.overshot {
-		ack.Seq = last.Seq + 1
+		ack.Seq = batch[len(batch)-1].Seq + 1
 	}
 	return ack, nil
 }
@@ -251,8 +278,8 @@ func TestClockFixtures(t *testing.T) {
 			}
 			reader := &fixtureReader{m: f.Manifest, roster: f.Roster, queues: map[string]json.RawMessage{}}
 			snk := &fakeSink{}
-			keep := cmp.Or(sc.Keep, outboxKeep)
-			box := outbox{dir: filepath.Join(dir, "outbox"), keep: keep}
+			backlog := cmp.Or(sc.Backlog, backlogCap)
+			box := outbox{dir: filepath.Join(dir, "outbox")}
 			post := courier{box: box, sink: snk}
 			var lastEpoch string
 			var prevThrough, prevSeq int64
@@ -284,7 +311,7 @@ func TestClockFixtures(t *testing.T) {
 				asideBefore, _ := filepath.Glob(filepath.Join(dir, "status.json.corrupt-*"))
 				before, _ := box.seqs()
 				var logs bytes.Buffer
-				c := &clock{read: reader, dir: dir, seats: seats, host: "testhost", keep: keep, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
+				c := &clock{read: reader, dir: dir, seats: seats, host: "testhost", backlog: backlog, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
 				code := c.tick(context.Background(), f.Manifest, 0)
 				where := fmt.Sprintf("tick %d (%s)", i, step.At.Format(time.TimeOnly))
 				if code != step.Want.Exit {
@@ -385,7 +412,7 @@ func TestClockFixtures(t *testing.T) {
 				if !sc.Sink {
 					continue
 				}
-				snk.down, snk.lag, snk.epoch, snk.overshot, snk.got = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, nil
+				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.got = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, nil
 				if err := post.flush(context.Background()); (err != nil) != step.Want.SinkError {
 					t.Fatalf("%s: courier %v, error wanted: %v", where, err, step.Want.SinkError)
 				}

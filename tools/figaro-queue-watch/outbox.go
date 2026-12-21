@@ -16,11 +16,10 @@ import (
 	"time"
 )
 
-const outboxKeep = 4096
+const backlogCap = 4096
 
 type outbox struct {
-	dir  string
-	keep int
+	dir string
 }
 
 type position struct {
@@ -28,15 +27,9 @@ type position struct {
 	Seq   int64  `json:"seq"`
 }
 
-type trimmed struct {
-	Epoch   string `json:"epoch"`
-	Through int64  `json:"through"`
-}
-
-func (o outbox) eventsDir() string   { return filepath.Join(o.dir, "events") }
-func (o outbox) epochPath() string   { return filepath.Join(o.dir, "epoch") }
-func (o outbox) trimmedPath() string { return filepath.Join(o.dir, "trimmed.json") }
-func (o outbox) ackedPath() string   { return filepath.Join(o.dir, "acked.json") }
+func (o outbox) eventsDir() string { return filepath.Join(o.dir, "events") }
+func (o outbox) epochPath() string { return filepath.Join(o.dir, "epoch") }
+func (o outbox) ackedPath() string { return filepath.Join(o.dir, "acked.json") }
 func (o outbox) eventPath(seq int64) string {
 	return filepath.Join(o.eventsDir(), fmt.Sprintf("%012d.json", seq))
 }
@@ -60,10 +53,8 @@ func (o outbox) ensureEpoch() (string, error) {
 	if err := os.RemoveAll(o.eventsDir()); err != nil {
 		return "", err
 	}
-	for _, stale := range []string{o.trimmedPath(), o.ackedPath()} {
-		if err := os.Remove(stale); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
+	if err := os.Remove(o.ackedPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
 	}
 	id := make([]byte, 16)
 	rand.Read(id)
@@ -102,18 +93,6 @@ func (o outbox) event(seq int64) (transition, error) {
 	return t, nil
 }
 
-func (o outbox) trimmed() (trimmed, error) {
-	var t trimmed
-	raw, err := os.ReadFile(o.trimmedPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return t, nil
-	}
-	if err != nil {
-		return t, err
-	}
-	return t, json.Unmarshal(raw, &t)
-}
-
 func (o outbox) head() (position, error) {
 	epoch, err := o.ensureEpoch()
 	if err != nil {
@@ -123,14 +102,7 @@ func (o outbox) head() (position, error) {
 	if err != nil {
 		return position{}, err
 	}
-	cut, err := o.trimmed()
-	if err != nil {
-		return position{}, err
-	}
 	p := position{Epoch: epoch}
-	if cut.Epoch == epoch {
-		p.Seq = cut.Through
-	}
 	if len(seqs) > 0 {
 		p.Seq = max(p.Seq, seqs[len(seqs)-1])
 	}
@@ -177,7 +149,29 @@ func (o outbox) append(moves []transition, tick int64, now time.Time) ([]transit
 		written = append(written, t)
 		events = append(events, t)
 	}
-	return written, o.trim(head.Epoch, events)
+	return written, nil
+}
+
+func (o outbox) unacked() (int, error) {
+	epoch, err := o.ensureEpoch()
+	if err != nil {
+		return 0, err
+	}
+	cur, err := courier{box: o}.acked(epoch)
+	if err != nil {
+		return 0, err
+	}
+	seqs, err := o.seqs()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, seq := range seqs {
+		if seq > cur.Seq {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (o outbox) load(seqs []int64) ([]transition, error) {
@@ -227,42 +221,6 @@ func (o outbox) unresolved() ([]transition, int64, error) {
 	return open, tick, nil
 }
 
-func (o outbox) trim(epoch string, events []transition) error {
-	if o.keep <= 0 || len(events) <= o.keep {
-		return nil
-	}
-	pinned := stillOpen(events)
-	var drop []int64
-	for _, t := range events {
-		if len(drop) == len(events)-o.keep {
-			break
-		}
-		if !pinned[t.Seq] {
-			drop = append(drop, t.Seq)
-		}
-	}
-	if len(drop) == 0 {
-		return nil
-	}
-	cut, err := o.trimmed()
-	if err != nil {
-		return err
-	}
-	through := drop[len(drop)-1]
-	if cut.Epoch == epoch {
-		through = max(through, cut.Through)
-	}
-	if err := writeJSONAtomic(o.trimmedPath(), trimmed{Epoch: epoch, Through: through}); err != nil {
-		return err
-	}
-	for _, seq := range drop {
-		if err := os.Remove(o.eventPath(seq)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
-}
-
 type sink interface {
 	Send(ctx context.Context, batch []transition) (position, error)
 }
@@ -305,14 +263,6 @@ func (c courier) flush(ctx context.Context) error {
 		return err
 	}
 	var batch []transition
-	cut, err := c.box.trimmed()
-	if err != nil {
-		return err
-	}
-	if cut.Epoch == epoch && cur.Seq < cut.Through {
-		key := fmt.Sprintf("outbox/%d-%d/trimmed", cur.Seq+1, cut.Through)
-		batch = append(batch, transition{Epoch: epoch, Seq: cut.Through, Key: key, Queue: "outbox", Condition: "trimmed", Transition: "gap"})
-	}
 	seqs, err := c.box.seqs()
 	if err != nil {
 		return err
@@ -322,14 +272,17 @@ func (c courier) flush(ctx context.Context) error {
 		return err
 	}
 	for _, t := range events {
-		if t.Seq > cur.Seq && len(batch) < cmp.Or(c.batch, 2000) {
-			batch = append(batch, t)
+		if t.Seq <= cur.Seq || len(batch) == cmp.Or(c.batch, 2000) {
+			continue
 		}
+		if t.Seq != cur.Seq+int64(len(batch))+1 || t.Epoch != epoch {
+			return fmt.Errorf("outbox holds %s %d where %d of epoch %s is next: refusing to send a hole", t.Epoch, t.Seq, cur.Seq+int64(len(batch))+1, epoch)
+		}
+		batch = append(batch, t)
 	}
 	if len(batch) == 0 {
 		return nil
 	}
-	slices.SortStableFunc(batch, func(a, b transition) int { return cmp.Compare(a.Seq, b.Seq) })
 	ack, err := c.sink.Send(ctx, batch)
 	if err != nil {
 		return err

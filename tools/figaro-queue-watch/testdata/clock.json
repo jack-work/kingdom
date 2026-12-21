@@ -153,9 +153,9 @@
       ]
     },
     {
-      "name": "a trimmed outbox keeps every still-open event, and the courier sends the gap in seq order",
+      "name": "past the backlog cap nothing unacked is dropped: over_cap opens, and every event goes out in seq order",
       "sink": true,
-      "keep": 2,
+      "backlog": 2,
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "sink_down": true, "queues": {"side": {}, "work": {
           "amber": {"state": "claimed", "claimed_by": "Pilot"},
@@ -163,11 +163,39 @@
           "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
          "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 3, "delivered": [], "sink_error": true, "kept": [1, 2, 3]}},
         {"at": "2026-03-01T02:05:00Z", "sink_down": true, "queues": {"work": {"amber": {"state": "done"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}, "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
-         "want": {"resolve": ["work/amber/malformed_claim"], "events_through": 4, "delivered": [], "sink_error": true, "kept": [2, 3]}},
+         "want": {"open": ["outbox/unacked/over_cap"], "resolve": ["work/amber/malformed_claim"], "events_through": 5, "counts": {"outbox.unacked": 3}, "delivered": [], "sink_error": true, "kept": [1, 2, 3, 4, 5]}},
         {"at": "2026-03-01T02:10:00Z",
-         "want": {"events_through": 4, "delivered": ["work/birch/malformed_claim open", "work/cedar/malformed_claim open", "outbox/1-4/trimmed gap"], "acked": 4, "kept": [2, 3]}},
-        {"at": "2026-03-01T02:15:00Z", "lose_status": true,
+         "want": {"events_through": 5, "counts": {"outbox.unacked": 5},
+                  "delivered": ["work/amber/malformed_claim open", "work/birch/malformed_claim open", "work/cedar/malformed_claim open", "outbox/unacked/over_cap open", "work/amber/malformed_claim resolve"], "acked": 5, "kept": [2, 3, 4]}},
+        {"at": "2026-03-01T02:15:00Z",
+         "want": {"resolve": ["outbox/unacked/over_cap"], "counts": {"outbox.unacked": 0}, "delivered": ["outbox/unacked/over_cap resolve"], "acked": 6, "kept": [2, 3]}},
+        {"at": "2026-03-01T02:20:00Z", "lose_status": true,
          "want": {"exit": 1, "rebuilt": true, "conditions": ["work/birch/malformed_claim", "work/cedar/malformed_claim"], "delivered": []}}
+      ]
+    },
+    {
+      "name": "a resolve that stays unacked is never dropped, so the receiver gets it after the open it closes",
+      "sink": true,
+      "backlog": 1,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim"], "delivered": ["work/amber/malformed_claim open"], "acked": 1, "kept": [1]}},
+        {"at": "2026-03-01T02:05:00Z", "sink_down": true, "queues": {"work": {"amber": {"state": "done"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/birch/malformed_claim"], "resolve": ["work/amber/malformed_claim"], "delivered": [], "sink_error": true, "acked": 1, "kept": [1, 2, 3]}},
+        {"at": "2026-03-01T02:10:00Z", "sink_down": true,
+         "want": {"open": ["outbox/unacked/over_cap"], "delivered": [], "sink_error": true, "acked": 1, "kept": [1, 2, 3, 4]}},
+        {"at": "2026-03-01T02:15:00Z",
+         "want": {"delivered": ["work/amber/malformed_claim resolve", "work/birch/malformed_claim open", "outbox/unacked/over_cap open"], "acked": 4, "kept": [3, 4]}}
+      ]
+    },
+    {
+      "name": "a reply lost after the receiver committed is resent unchanged and acknowledged, never a 409 wedge",
+      "sink": true,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "lost_reply": true, "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim"], "delivered": ["work/amber/malformed_claim open", "work/birch/malformed_claim open"], "sink_error": true, "acked": 0, "kept": [1, 2]}},
+        {"at": "2026-03-01T02:05:00Z", "queues": {"work": {"amber": {"state": "done"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"resolve": ["work/amber/malformed_claim"], "delivered": ["work/amber/malformed_claim open", "work/birch/malformed_claim open", "work/amber/malformed_claim resolve"], "acked": 3, "kept": [2]}}
       ]
     },
     {

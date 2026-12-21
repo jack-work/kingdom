@@ -56,20 +56,20 @@ type transition struct {
 }
 
 type clock struct {
-	read  fleetReader
-	dir   string
-	seats string
-	host  string
-	keep  int
-	now   func() time.Time
-	log   *log.Logger
+	read    fleetReader
+	dir     string
+	seats   string
+	host    string
+	backlog int
+	now     func() time.Time
+	log     *log.Logger
 }
 
 func (c *clock) statusPath() string { return filepath.Join(c.dir, "status.json") }
 
 func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	now := c.now().UTC()
-	box := outbox{dir: filepath.Join(c.dir, "outbox"), keep: c.keep}
+	box := outbox{dir: filepath.Join(c.dir, "outbox")}
 	prev, found, err := loadStatus(c.statusPath())
 	if errors.Is(err, errCorruptStatus) {
 		aside := fmt.Sprintf("%s.corrupt-%s", c.statusPath(), now.Format("20060102T150405Z"))
@@ -96,6 +96,15 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	seen.known[roleSeatsSource] = err == nil
 	judge := &receiptJudge{read: c.read, seats: seats, now: now, budget: logReadsPerTick}
 	memory := judge.judge(ctx, &seen, prev.Receipts)
+	unacked, err := box.unacked()
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	seen.tallies["outbox.unacked"] = unacked
+	if unacked >= c.backlog {
+		seen.issue("over_cap", "outbox", "unacked")
+	}
 	conds, moves := reconcile(prev.Conditions, seen, now)
 	tick := prev.Seq + 1
 	written, err := box.append(moves, tick, now)
@@ -275,6 +284,6 @@ func clockTick(m manifest, problems int, seats, dir string, logger *log.Logger) 
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
 	host, _ := os.Hostname()
-	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, seats: seats, host: host, keep: outboxKeep, now: time.Now, log: logger}
+	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, seats: seats, host: host, backlog: backlogCap, now: time.Now, log: logger}
 	return c.tick(ctx, m, problems)
 }
