@@ -53,6 +53,7 @@ type clockStep struct {
 	LostReply  bool                       `json:"lost_reply"`
 	SinkReset  bool                       `json:"sink_reset"`
 	LoseStatus bool                       `json:"lose_status"`
+	Stale      bool                       `json:"stale_status"`
 	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
 	Moves      int                        `json:"version_moves"`
@@ -294,6 +295,7 @@ func TestClockFixtures(t *testing.T) {
 			post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
 			var lastEpoch string
 			var prevThrough, prevSeq int64
+			var beforeLast []byte
 			for i, step := range sc.Ticks {
 				maps.Copy(reader.queues, step.Queues)
 				if step.Roster != nil {
@@ -308,6 +310,13 @@ func TestClockFixtures(t *testing.T) {
 				if step.LoseSeats {
 					os.Remove(seats)
 				}
+				current, _ := os.ReadFile(filepath.Join(dir, "status.json"))
+				if step.Stale {
+					if err := os.WriteFile(filepath.Join(dir, "status.json"), beforeLast, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				beforeLast = current
 				if step.LoseStatus {
 					os.Remove(filepath.Join(dir, "status.json"))
 				}

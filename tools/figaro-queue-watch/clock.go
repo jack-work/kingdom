@@ -84,7 +84,17 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	}
 	if !found {
 		if _, err := box.epoch(); err == nil {
-			return c.rebuild(box, m, now)
+			return c.rebuild(box, m, now, map[string]receiptMemory{})
+		}
+	} else if prev.Epoch != "" {
+		head, err := box.head()
+		if err != nil {
+			c.log.Printf("outbox: %v", err)
+			return exitFault
+		}
+		if head.Epoch == prev.Epoch && head.Seq != prev.EventsThrough {
+			c.log.Printf("status.json is through event %d of epoch %s, the outbox through %d: rebuilding from the outbox", prev.EventsThrough, prev.Epoch, head.Seq)
+			return c.rebuild(box, m, now, prev.Receipts)
 		}
 	}
 	seen := observe(ctx, c.read, m, problems, now)
@@ -152,7 +162,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	return code
 }
 
-func (c *clock) rebuild(box outbox, m manifest, now time.Time) int {
+func (c *clock) rebuild(box outbox, m manifest, now time.Time, memory map[string]receiptMemory) int {
 	open, lastTick, err := box.unresolved()
 	if err != nil {
 		c.log.Printf("outbox: %v", err)
@@ -185,7 +195,7 @@ func (c *clock) rebuild(box outbox, m manifest, now time.Time) int {
 		c.log.Printf("outbox: %v", err)
 		return exitFault
 	}
-	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: map[string]receiptMemory{}}
+	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory}
 	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
 		c.log.Printf("status: %v", err)
 	}
