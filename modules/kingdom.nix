@@ -560,6 +560,7 @@
             TimeoutStartSec = "2min";
             UMask = "0077";
             ProtectSystem = "strict";
+            ProtectHome = "read-only";
             StateDirectory = "figaro-clock-watch";
             ReadWritePaths = [ "${hm.config.xdg.stateHome}/figaro" ];
             NoNewPrivileges = true;

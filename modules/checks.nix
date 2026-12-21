@@ -428,6 +428,7 @@
               lib.elem n [
                 "UMask"
                 "ProtectSystem"
+                "ProtectHome"
                 "StateDirectory"
                 "ReadWritePaths"
                 "NoNewPrivileges"
@@ -440,6 +441,7 @@
             ) sampleHm.systemd.user.services.figaro-clock-watch.Service == {
               UMask = "0077";
               ProtectSystem = "strict";
+              ProtectHome = "read-only";
               StateDirectory = "figaro-clock-watch";
               ReadWritePaths = [ "/home/operator/.local/state/figaro" ];
               NoNewPrivileges = true;
