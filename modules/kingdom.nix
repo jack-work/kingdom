@@ -5,6 +5,7 @@
     let
       cfg = hm.config.my.roles;
       applies = hm.config.my.kingdom.mode == "apply";
+      delivery = hm.config.my.kingdom.clockDelivery;
       figaroPkg = hm.config.my.figaro.package or null;
       toml = pkgs.formats.toml { };
       text = d: if builtins.isPath d then lib.removeSuffix "\n" (builtins.readFile d) else d;
@@ -284,6 +285,15 @@
       queueWatch = pkgs.callPackage ../tools/figaro-queue-watch { };
     in
     {
+      options.my.kingdom.clockDelivery = {
+        enable = lib.mkEnableOption "the figaro-clock-deliver timer, which posts the clock's stream to scope-ingest and lets the clock prune and judge ack_missing";
+        tokenCommand = lib.mkOption {
+          type = lib.types.strMatching "[^'\"\\$%]*(%h[^'\"\\$%]*)*";
+          default = "%h/go/bin/hush oauth get figscope-drop";
+          description = "Command printing the figscope-drop bearer token, as figscope's forwarder runs it. No quotes, backslashes or dollars; %h is the only specifier.";
+        };
+      };
+
       options.my.kingdom.mode = lib.mkOption {
         type = lib.types.enum [ "apply" ];
         description = "apply writes roles.json and the role outfits into figaro's config dir and installs figaro-apply. No default: a home that declares roles says what it does with them.";
@@ -552,7 +562,7 @@
           Unit.Description = "Judge leases, receipts and sources with read-only figaro calls";
           Service = {
             Type = "oneshot";
-            ExecStart = "${lib.getExe queueWatch} --clock --manifest ${hm.config.xdg.configHome}/figaro/roles.json --state ${hm.config.xdg.stateHome}/figaro-clock-watch";
+            ExecStart = "${lib.getExe queueWatch} --clock --manifest ${hm.config.xdg.configHome}/figaro/roles.json --state ${hm.config.xdg.stateHome}/figaro-clock-watch${lib.optionalString delivery.enable " --delivery ${hm.config.xdg.stateHome}/figaro-clock-deliver"}";
             Environment = [
               "PATH=${hm.config.home.profileDirectory}/bin"
               "FIGARO_NO_SELF_SPAWN=1"
@@ -582,6 +592,45 @@
           };
           Install.WantedBy = [ "timers.target" ];
         };
+
+        systemd.user.services.figaro-clock-deliver = lib.mkIf applies {
+          Unit.Description = "Post the clock's snapshot and unacked events to scope-ingest and record the ack";
+          Service = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe queueWatch} --deliver --clock-state ${hm.config.xdg.stateHome}/figaro-clock-watch --state ${hm.config.xdg.stateHome}/figaro-clock-deliver --token-command '${delivery.tokenCommand}'";
+            Environment = [
+              "PATH=${hm.config.home.profileDirectory}/bin"
+              "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"
+            ];
+            TimeoutStartSec = "2min";
+            UMask = "0077";
+            ProtectSystem = "strict";
+            ProtectHome = "read-only";
+            StateDirectory = "figaro-clock-deliver";
+            TemporaryFileSystem = "%t:ro";
+            BindReadOnlyPaths = "-%t/hush/agent.sock";
+            PrivateTmp = true;
+            PrivateDevices = true;
+            NoNewPrivileges = true;
+            LockPersonality = true;
+            RestrictSUIDSGID = true;
+            RestrictNamespaces = true;
+            RestrictRealtime = true;
+            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+            SystemCallArchitectures = "native";
+          };
+        };
+
+        systemd.user.timers.figaro-clock-deliver = lib.mkIf applies (
+          {
+            Unit.Description = "Deliver the clock's stream every five minutes";
+            Timer = {
+              OnActiveSec = "4min";
+              OnUnitActiveSec = "5min";
+            };
+          }
+          // lib.optionalAttrs delivery.enable { Install.WantedBy = [ "timers.target" ]; }
+        );
       };
     };
 }

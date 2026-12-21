@@ -20,84 +20,89 @@
           ++ modules;
         };
 
-      sampleHm =
-        (home [
-          {
-            my.kingdom.mode = "apply";
-            my.roles = {
-              standing.patrol = "Walk the walls.";
-              orchestration = "Start from the lane index.";
-              roles.crown = {
-                form = "@aaaaaaaa";
-                title = "Crown";
-                seat = "king";
-              };
-              roles.planner = {
-                title = "Planner";
-                seat = "strategist";
-                regiment = "backend";
-                reportsTo = "lead";
-              };
-              roles.lead = {
-                form = "@0123456789abcdef0123456789abcdef";
-                title = "Lead";
-                seat = "knight";
-                regiment = "backend";
-                crossRegiment = true;
-                reportsTo = "crown";
-                charter = "Holds the order.";
-                outfits = [ "fast" ];
-                lanes.gate = "fleet.lane.lead.gate";
-                standing.patrol = "Hold the gate.";
-                fanout = {
-                  min_children = 1;
-                  max_children = 2;
-                  quota = 4;
-                };
-              };
-              roles.clerk = {
-                form = "@89abcdef";
-                title = "Clerk";
-                seat = "lead";
-                regiment = "figaro";
-                index = "fleet.clerk";
-              };
-              roles.inspector = {
-                form = "@fedcba98";
-                title = "Inspector";
-                seat = "inspector";
-                reviewers.max_children = 1;
-              };
-              forms.handoff = {
-                form = "@cccccccc";
-                title = "Handoff";
-                under = "lead";
-                studiedBy = [ "lead" ];
-                kinds = [
-                  "work"
-                  "handoff"
-                ];
-              };
-              forms.reviews = {
-                form = "@dddddddd";
-                title = "Reviews";
-                under = "inspector";
-                studiedBy = [
-                  "inspector"
-                  "crown"
-                ];
-                kinds = [ "review" ];
-                priority = true;
-              };
-              forms.later = {
-                title = "Later";
-                under = "crown";
-                studiedBy = [ "crown" ];
-                kinds = [ "deploy" ];
-              };
-              queueContract = "https://contract.example.invalid/work-orders";
+      sampleModule = {
+        my.kingdom.mode = "apply";
+        my.roles = {
+          standing.patrol = "Walk the walls.";
+          orchestration = "Start from the lane index.";
+          roles.crown = {
+            form = "@aaaaaaaa";
+            title = "Crown";
+            seat = "king";
+          };
+          roles.planner = {
+            title = "Planner";
+            seat = "strategist";
+            regiment = "backend";
+            reportsTo = "lead";
+          };
+          roles.lead = {
+            form = "@0123456789abcdef0123456789abcdef";
+            title = "Lead";
+            seat = "knight";
+            regiment = "backend";
+            crossRegiment = true;
+            reportsTo = "crown";
+            charter = "Holds the order.";
+            outfits = [ "fast" ];
+            lanes.gate = "fleet.lane.lead.gate";
+            standing.patrol = "Hold the gate.";
+            fanout = {
+              min_children = 1;
+              max_children = 2;
+              quota = 4;
             };
-          }
+          };
+          roles.clerk = {
+            form = "@89abcdef";
+            title = "Clerk";
+            seat = "lead";
+            regiment = "figaro";
+            index = "fleet.clerk";
+          };
+          roles.inspector = {
+            form = "@fedcba98";
+            title = "Inspector";
+            seat = "inspector";
+            reviewers.max_children = 1;
+          };
+          forms.handoff = {
+            form = "@cccccccc";
+            title = "Handoff";
+            under = "lead";
+            studiedBy = [ "lead" ];
+            kinds = [
+              "work"
+              "handoff"
+            ];
+          };
+          forms.reviews = {
+            form = "@dddddddd";
+            title = "Reviews";
+            under = "inspector";
+            studiedBy = [
+              "inspector"
+              "crown"
+            ];
+            kinds = [ "review" ];
+            priority = true;
+          };
+          forms.later = {
+            title = "Later";
+            under = "crown";
+            studiedBy = [ "crown" ];
+            kinds = [ "deploy" ];
+          };
+          queueContract = "https://contract.example.invalid/work-orders";
+        };
+      };
+
+      sampleHm = (home [ sampleModule ]).config;
+
+      deliveryHm =
+        (home [
+          sampleModule
+          { my.kingdom.clockDelivery.enable = true; }
         ]).config;
 
       rosterHm =
@@ -477,6 +482,82 @@
             );
           assert !((home [ ]).config.systemd.user.timers ? figaro-clock-watch);
           assert !((home [ ]).config.systemd.user.services ? figaro-clock-watch);
+          assert !((home [ ]).config.systemd.user.timers ? figaro-clock-deliver);
+          assert !((home [ ]).config.systemd.user.services ? figaro-clock-deliver);
+          assert !(sampleHm.systemd.user.timers.figaro-clock-deliver ? Install);
+          assert deliveryHm.systemd.user.timers.figaro-clock-deliver.Install.WantedBy == [ "timers.target" ];
+          assert
+            sampleHm.systemd.user.timers.figaro-clock-deliver.Timer == {
+              OnActiveSec = "4min";
+              OnUnitActiveSec = "5min";
+            };
+          assert
+            deliveryHm.systemd.user.services.figaro-clock-watch.Service.ExecStart == [
+              "${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch --delivery /home/operator/.local/state/figaro-clock-deliver"
+            ];
+          assert lib.all
+            (
+              hm:
+              hm.systemd.user.services.figaro-clock-deliver.Service.ExecStart == [
+                "${lib.getExe self'.packages.figaro-queue-watch} --deliver --clock-state /home/operator/.local/state/figaro-clock-watch --state /home/operator/.local/state/figaro-clock-deliver --token-command '%h/go/bin/hush oauth get figscope-drop'"
+              ]
+            )
+            [
+              sampleHm
+              deliveryHm
+            ];
+          assert lib.all
+            (
+              hm:
+              removeAttrs hm.systemd.user.services.figaro-clock-deliver.Service [
+                "ExecStart"
+                "Environment"
+              ] == {
+                Type = "oneshot";
+                TimeoutStartSec = "2min";
+                UMask = "0077";
+                ProtectSystem = "strict";
+                ProtectHome = "read-only";
+                StateDirectory = "figaro-clock-deliver";
+                TemporaryFileSystem = "%t:ro";
+                BindReadOnlyPaths = "-%t/hush/agent.sock";
+                PrivateTmp = true;
+                PrivateDevices = true;
+                NoNewPrivileges = true;
+                LockPersonality = true;
+                RestrictSUIDSGID = true;
+                RestrictNamespaces = true;
+                RestrictRealtime = true;
+                RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+                SystemCallArchitectures = "native";
+              }
+            )
+            [
+              sampleHm
+              deliveryHm
+            ];
+          assert
+            deliveryHm.systemd.user.services.figaro-clock-deliver.Service.Environment == [
+              "PATH=${deliveryHm.home.profileDirectory}/bin"
+              "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"
+            ];
+          assert
+            removeAttrs deliveryHm.systemd.user.services.figaro-clock-watch.Service [ "ExecStart" ]
+            == removeAttrs sampleHm.systemd.user.services.figaro-clock-watch.Service [ "ExecStart" ];
+          assert
+            !lib.hasInfix "figaro-queue-watch" (
+              builtins.toJSON [
+                deliveryHm.systemd.user.services.figaro-clock-deliver.Unit
+                deliveryHm.systemd.user.timers.figaro-clock-deliver
+              ]
+            );
+          assert
+            !(builtins.tryEval
+              (home [
+                sampleModule
+                { my.kingdom.clockDelivery.tokenCommand = "hush oauth get 'x'"; }
+              ]).activationPackage.drvPath
+            ).success;
           assert refused (one {
             form = "@xyz";
           });
