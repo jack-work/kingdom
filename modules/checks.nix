@@ -98,6 +98,12 @@
             };
           }
         ]).config;
+
+      rosterHm =
+        (home [
+          config.flake.modules.homeManager.roster
+          { my.kingdom.mode = "apply"; }
+        ]).config;
     in
     {
       checks = {
@@ -107,15 +113,12 @@
 
         roster-renders =
           let
-            rendered =
-              (home [
-                config.flake.modules.homeManager.roster
-                { my.kingdom.mode = "apply"; }
-              ]).config;
+            rendered = rosterHm;
             faults = map (a: a.message) (builtins.filter (a: !a.assertion) rendered.assertions);
             manifest = builtins.fromJSON rendered.xdg.configFile."figaro/roles.json".text;
             files = lib.filterAttrs (
-              n: _: n == "figaro/roles.json" || lib.hasPrefix "figaro/outfits/role-" n
+              n: _:
+              n == "figaro/roles.json" || n == "figaro/role-seats.json" || lib.hasPrefix "figaro/outfits/role-" n
             ) rendered.xdg.configFile;
             zapador = rendered.my.roles.roles.backend-executor or null;
             zapadorRow = lib.findFirst (r: r.name == "backend-executor") null manifest.roles;
@@ -229,6 +232,50 @@
               path = f.source;
             }) files
           );
+
+        roles-json-readers =
+          let
+            homes = {
+              sample = sampleHm.xdg.configFile;
+              roster = rosterHm.xdg.configFile;
+            };
+            fakeFigaro = pkgs.writeShellScript "figaro" ''
+              [ "$1 $2" = "form apply" ] || exit 1
+              echo '{"outcome": "unchanged", "version": 1}'
+            '';
+          in
+          pkgs.runCommand "roles-json-readers"
+            {
+              nativeBuildInputs = [ pkgs.jq ];
+            }
+            ''
+              mkdir bin
+              ln -s ${fakeFigaro} bin/figaro
+              export PATH=$PWD/bin:$PATH HOME=$PWD
+              ${lib.concatMapStrings (
+                name:
+                let
+                  f = homes.${name};
+                in
+                ''
+                  mkdir ${name}
+                  jq '.figaro = ""' ${f."figaro/roles.json".source} > ${name}/roles.json
+                  cp ${f."figaro/role-seats.json".source} ${name}/role-seats.json
+                  ${lib.getExe self'.packages.figaro-apply} --check -j --manifest ${name}/roles.json > ${name}/apply.jsonl
+                  [ "$(jq -s length ${name}/apply.jsonl)" = "$(jq '.roles | length' ${name}/roles.json)" ]
+                  rc=0
+                  ${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest ${name}/roles.json --state ${name}/clock 2> ${name}/clock.err || rc=$?
+                  [ "$rc" = 1 ]
+                  jq -e '.sources["role-seats"] == "ok" and .sources.manifest == "ok"' ${name}/clock/status.json
+                  rc=0
+                  FIGARO_RECEIPT_ROLE=$(jq -r '.roles | keys[0]' ${name}/role-seats.json) FIGARO_ARIA=0123456789abcdef0123456789abcdef \
+                    ${lib.getExe self'.packages.figaro-receipt} --seats ${name}/role-seats.json --figaro $PWD/bin/figaro \
+                    --form @00000000 --entry probe-entry --stage claimed --event probe --due 2999-01-01T00:00:00Z 2> ${name}/receipt.err || rc=$?
+                  [ "$rc" = 1 ] && ! grep -q "role seats" ${name}/receipt.err
+                ''
+              ) (lib.attrNames homes)}
+              touch $out
+            '';
 
         kingdom-roles =
           let
@@ -478,9 +525,10 @@
                   {"name": "handoff", "form": "@cccccccc", "owner": "@0123456789abcdef0123456789abcdef", "studiers": ["@0123456789abcdef0123456789abcdef"]},
                   {"name": "reviews", "form": "@dddddddd", "owner": "@fedcba98", "studiers": ["@fedcba98", "@aaaaaaaa"]}], m["queues"]
               chartered = ["chartered." + k for k in ["regiment", "reports-to", "root", "seat", "studies", "succession-abdication", "succession-ttl"]]
-              assert {n: r.get("seat") for n, r in roles.items()} == {"lead": "knight", "clerk": "lead", "inspector": "inspector", "crown": "king",
-                  "form-handoff": None, "form-reviews": None}, "each role carries its seat; queue forms carry none"
-              assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "seat": "knight", "outfits": ["role-lead"],
+              assert not any("seat" in r for r in m["roles"]), "roles.json carries no seat: figaro-apply reads it strictly"
+              assert json.load(open("${files."figaro/role-seats.json".source}")) == {"v": 1, "roles": {"@0123456789abcdef0123456789abcdef": {"seat": "knight"},
+                  "@89abcdef": {"seat": "lead"}, "@fedcba98": {"seat": "inspector"}, "@aaaaaaaa": {"seat": "king"}}}, "role-seats.json gives each minted role its seat; queue forms and unminted seats have none"
+              assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "outfits": ["role-lead"],
                   "managed": ["charter"] + chartered + ["lanes.gate", "name", "orchestration.policy", "role-name", "standing.patrol",
                   "system.fanout.max_children", "system.fanout.min_children", "system.fanout.quota", "system.grants.outfits"]}, roles["lead"]
               assert roles["clerk"]["managed"] == ["chartered.regiment", "chartered.root", "chartered.seat", "chartered.succession-abdication", "chartered.succession-ttl",

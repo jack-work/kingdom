@@ -56,12 +56,13 @@ type transition struct {
 }
 
 type clock struct {
-	read fleetReader
-	dir  string
-	host string
-	keep int
-	now  func() time.Time
-	log  *log.Logger
+	read  fleetReader
+	dir   string
+	seats string
+	host  string
+	keep  int
+	now   func() time.Time
+	log   *log.Logger
 }
 
 func (c *clock) statusPath() string { return filepath.Join(c.dir, "status.json") }
@@ -87,7 +88,13 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		}
 	}
 	seen := observe(ctx, c.read, m, problems, now)
-	judge := &receiptJudge{read: c.read, classes: roleClasses(m), now: now, budget: logReadsPerTick}
+	classes, err := loadRoleSeats(c.seats)
+	if err != nil {
+		c.log.Print(err)
+		seen.Missing = append(seen.Missing, roleSeatsSource)
+	}
+	seen.known[roleSeatsSource] = err == nil
+	judge := &receiptJudge{read: c.read, classes: classes, seated: err == nil, now: now, budget: logReadsPerTick}
 	memory := judge.judge(ctx, &seen, prev.Receipts)
 	conds, moves := reconcile(prev.Conditions, seen, now)
 	tick := prev.Seq + 1
@@ -126,7 +133,7 @@ func (c *clock) rebuild(box outbox, m manifest, now time.Time) int {
 		return exitFault
 	}
 	seen := newSummary(now)
-	for _, name := range []string{rosterSource, providerSource, manifestSource} {
+	for _, name := range []string{rosterSource, providerSource, manifestSource, roleSeatsSource} {
 		seen.known[name] = false
 	}
 	for _, q := range m.Queues {
@@ -159,8 +166,9 @@ func reconcile(prev []condition, seen summary, now time.Time) ([]condition, []tr
 	var moves []transition
 	for _, c := range prev {
 		ok, tracked := seen.known[c.Queue]
+		seated, judged := seen.known[roleSeatsSource]
 		switch _, still := current[c.Key]; {
-		case tracked && !ok:
+		case tracked && !ok, judged && !seated && slices.Contains(classJudged, c.Condition):
 			next = append(next, c)
 		case still:
 			c.LastSeen = now
@@ -253,7 +261,7 @@ func writeFileAtomic(path string, raw []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-func clockTick(m manifest, problems int, dir string, logger *log.Logger) int {
+func clockTick(m manifest, problems int, seats, dir string, logger *log.Logger) int {
 	unlock, err := lock(dir)
 	if errors.Is(err, errBusy) {
 		logger.Print(err)
@@ -267,6 +275,6 @@ func clockTick(m manifest, problems int, dir string, logger *log.Logger) int {
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
 	host, _ := os.Hostname()
-	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, host: host, keep: outboxKeep, now: time.Now, log: logger}
+	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, seats: seats, host: host, keep: outboxKeep, now: time.Now, log: logger}
 	return c.tick(ctx, m, problems)
 }

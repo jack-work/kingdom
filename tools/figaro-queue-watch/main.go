@@ -95,12 +95,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("figaro-queue-watch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run | --health | --clock] [--manifest <roles.json>] [--state <dir>]")
+		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run | --health | --clock] [--manifest <roles.json>] [--seats <role-seats.json>] [--state <dir>]")
 		fmt.Fprintln(stderr, "\nTell each queue form's owner and studiers when its open entries change. Exit 0 ran, 1 fault, 2 usage.")
 		fmt.Fprintln(stderr)
 		fs.PrintDefaults()
 	}
 	path := fs.String("manifest", defaultManifest(), "role manifest written by the kingdom")
+	seats := fs.String("seats", "", "role seats file written by the kingdom, giving each role form its class for --clock (default role-seats.json beside --manifest)")
 	dir := fs.String("state", "", "where state is kept (default "+defaultState(stateName)+", or "+defaultState(clockStateName)+" with --clock)")
 	health := fs.Bool("health", false, "report current fleet and lease status as JSON without messages or changes; exit 1 if incomplete")
 	dryRun := fs.Bool("dry-run", false, "print what a tick would send; send nothing, record nothing")
@@ -130,7 +131,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if *clockCheck {
-		return clockTick(m, len(problems), cmp.Or(*dir, defaultState(clockStateName)), logger)
+		return clockTick(m, len(problems), cmp.Or(*seats, filepath.Join(filepath.Dir(*path), "role-seats.json")), cmp.Or(*dir, defaultState(clockStateName)), logger)
 	}
 	if *health {
 		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)

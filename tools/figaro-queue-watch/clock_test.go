@@ -54,6 +54,8 @@ type clockStep struct {
 	LoseOutbox bool                       `json:"lose_outbox"`
 	Moves      int                        `json:"version_moves"`
 	Writers    map[string]string          `json:"writers"`
+	Seats      json.RawMessage            `json:"seats"`
+	LoseSeats  bool                       `json:"lose_seats"`
 	LogFail    bool                       `json:"log_fail"`
 	Want       clockWant                  `json:"want"`
 }
@@ -67,6 +69,7 @@ type clockScenario struct {
 
 type clockFixture struct {
 	Manifest  manifest        `json:"manifest"`
+	Seats     json.RawMessage `json:"seats"`
 	Roster    rosterFixture   `json:"roster"`
 	Scenarios []clockScenario `json:"scenarios"`
 }
@@ -223,6 +226,10 @@ func TestClockFixtures(t *testing.T) {
 	for _, sc := range f.Scenarios {
 		t.Run(sc.Name, func(t *testing.T) {
 			dir := t.TempDir()
+			seats := filepath.Join(t.TempDir(), "role-seats.json")
+			if err := os.WriteFile(seats, f.Seats, 0o600); err != nil {
+				t.Fatal(err)
+			}
 			reader := &fixtureReader{m: f.Manifest, roster: f.Roster, queues: map[string]json.RawMessage{}}
 			snk := &fakeSink{}
 			keep := cmp.Or(sc.Keep, outboxKeep)
@@ -236,6 +243,14 @@ func TestClockFixtures(t *testing.T) {
 					reader.roster = *step.Roster
 				}
 				reader.fail, reader.moves, reader.writers, reader.logFail = step.Fail, step.Moves, step.Writers, step.LogFail
+				if step.Seats != nil {
+					if err := os.WriteFile(seats, step.Seats, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if step.LoseSeats {
+					os.Remove(seats)
+				}
 				if step.LoseStatus {
 					os.Remove(filepath.Join(dir, "status.json"))
 				}
@@ -250,7 +265,7 @@ func TestClockFixtures(t *testing.T) {
 				asideBefore, _ := filepath.Glob(filepath.Join(dir, "status.json.corrupt-*"))
 				before, _ := box.seqs()
 				var logs bytes.Buffer
-				c := &clock{read: reader, dir: dir, host: "testhost", keep: keep, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
+				c := &clock{read: reader, dir: dir, seats: seats, host: "testhost", keep: keep, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
 				code := c.tick(context.Background(), f.Manifest, 0)
 				where := fmt.Sprintf("tick %d (%s)", i, step.At.Format(time.TimeOnly))
 				if code != step.Want.Exit {
@@ -275,7 +290,7 @@ func TestClockFixtures(t *testing.T) {
 							t.Fatalf("%s: source %s is %s on a rebuild tick", where, name, v)
 						}
 					}
-					if len(st.Sources) != 3+len(f.Manifest.Queues) {
+					if len(st.Sources) != 4+len(f.Manifest.Queues) {
 						t.Fatalf("%s: sources %v on a rebuild tick", where, st.Sources)
 					}
 				}
@@ -421,12 +436,13 @@ func newStubFigaro(t *testing.T) stubFigaro {
 	f := loadClockFixture(t)
 	m, _ := json.Marshal(f.Manifest)
 	files := map[string]string{
-		"roles.json":     string(m),
-		"form-ls.json":   string(f.Roster.Forms),
-		"list.json":      string(f.Roster.People),
-		"provider.json":  `{"rounds":[]}`,
-		"@000000b1.json": `{"queue":{"amber":{"state":"claimed","claimed_by":"Pilot"},"birch":{"state":"claimed","claimed_by":{"role":"Pilot","aria":"a1","lease_until":"2020-01-01T00:00:00Z"}},"cedar":{"state":"posted","receipt":` + cedarR1 + `,"receipts":{"r1":` + cedarR1 + `}}}}`,
-		"@000000b2.json": `{"queue":{}}`,
+		"roles.json":      string(m),
+		"role-seats.json": string(f.Seats),
+		"form-ls.json":    string(f.Roster.Forms),
+		"list.json":       string(f.Roster.People),
+		"provider.json":   `{"rounds":[]}`,
+		"@000000b1.json":  `{"queue":{"amber":{"state":"claimed","claimed_by":"Pilot"},"birch":{"state":"claimed","claimed_by":{"role":"Pilot","aria":"a1","lease_until":"2020-01-01T00:00:00Z"}},"cedar":{"state":"posted","receipt":` + cedarR1 + `,"receipts":{"r1":` + cedarR1 + `}}}}`,
+		"@000000b2.json":  `{"queue":{}}`,
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
@@ -519,7 +535,7 @@ func TestClockSurvivesADeadModelRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"roster": "unknown", "provider": "unknown", "manifest": "ok", "work": "unknown", "side": "unknown"}
+	want := map[string]string{"roster": "unknown", "provider": "unknown", "manifest": "ok", "role-seats": "ok", "work": "unknown", "side": "unknown"}
 	if !maps.Equal(st.Sources, want) || len(st.Conditions) != 0 || st.Seq != 1 {
 		t.Fatalf("status %+v", st)
 	}

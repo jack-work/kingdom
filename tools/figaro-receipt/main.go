@@ -109,7 +109,7 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 	fs.Var(&evidence, "evidence", "evidence reference (repeatable)")
 	fs.StringVar(&req.state, "state", "", "also set the entry's state (and state_at)")
 	fs.StringVar(&bin, "figaro", "figaro", "figaro binary")
-	fs.StringVar(&roles, "manifest", defaultManifest(), "roles.json, whose seats give each role form its class")
+	fs.StringVar(&roles, "seats", defaultSeats(), "role seats file written by the kingdom, giving each role form its class")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -172,12 +172,12 @@ func (r *request) parse(extra int, due string) error {
 	return nil
 }
 
-func defaultManifest() string {
+func defaultSeats() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "figaro", "roles.json")
+	return filepath.Join(dir, "figaro", "role-seats.json")
 }
 
 func produce(ctx context.Context, fig figaro, pol policy, classes roleClasses, req request, now func() time.Time) (string, error) {

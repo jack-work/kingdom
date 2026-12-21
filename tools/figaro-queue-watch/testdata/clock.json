@@ -1,11 +1,11 @@
 {
   "manifest": {
     "roles": [
-      {"name": "pilot", "form": "@0000000a", "seat": "lead", "managed": ["chartered.seat"]},
-      {"name": "planner", "form": "@0000000c", "seat": "strategist"},
-      {"name": "crown", "form": "@96447061", "seat": "king"},
-      {"name": "inspector", "form": "@0000000d", "seat": "inspector"},
-      {"name": "clerk", "form": "@0000000e", "seat": "clerk"},
+      {"name": "pilot", "form": "@0000000a", "managed": ["chartered.seat"]},
+      {"name": "planner", "form": "@0000000c"},
+      {"name": "crown", "form": "@96447061"},
+      {"name": "inspector", "form": "@0000000d"},
+      {"name": "clerk", "form": "@0000000e"},
       {"name": "form-work", "form": "@000000b1"}
     ],
     "queues": [
@@ -13,6 +13,13 @@
       {"name": "side", "form": "@000000b2", "owner": "@0000000a", "studiers": []}
     ]
   },
+  "seats": {"v": 1, "roles": {
+    "@0000000a": {"seat": "lead"},
+    "@0000000c": {"seat": "strategist"},
+    "@96447061": {"seat": "king"},
+    "@0000000d": {"seat": "inspector"},
+    "@0000000e": {"seat": "clerk"}
+  }},
   "roster": {
     "forms": [{"id": "@0000000a", "target_aria": "a1"}],
     "people": [{"id": "a1", "provider": "p", "model": "m"}],
@@ -23,7 +30,7 @@
       "name": "a lease passing with no mutation opens once and a restart does not re-open",
       "ticks": [
         {"at": "2026-03-01T00:00:00Z", "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}, "side": {}},
-         "want": {"conditions": [], "sources": {"roster": "ok", "provider": "ok", "manifest": "ok", "work": "ok", "side": "ok"}}},
+         "want": {"conditions": [], "sources": {"roster": "ok", "provider": "ok", "manifest": "ok", "role-seats": "ok", "work": "ok", "side": "ok"}}},
         {"at": "2026-03-01T01:00:00Z", "want": {"open": ["work/amber/expired_lease"], "conditions": ["work/amber/expired_lease"]}},
         {"at": "2026-03-01T01:05:00Z", "want": {"conditions": ["work/amber/expired_lease"]}},
         {"at": "2026-03-01T01:10:00Z", "want": {"conditions": ["work/amber/expired_lease"]}}
@@ -199,7 +206,7 @@
       "name": "every read failing still completes with every source unknown and nothing spooled",
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "fail": ["roster", "provider", "work", "side"],
-         "want": {"exit": 1, "conditions": [], "sources": {"roster": "unknown", "provider": "unknown", "manifest": "ok", "work": "unknown", "side": "unknown"}}}
+         "want": {"exit": 1, "conditions": [], "sources": {"roster": "unknown", "provider": "unknown", "manifest": "ok", "role-seats": "ok", "work": "unknown", "side": "unknown"}}}
       ]
     }
   ]

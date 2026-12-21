@@ -77,28 +77,33 @@ var livePolicy = policy{writes: false, movesTo: stageOwners, next: handOffs}
 
 type roleClasses map[string]string
 
+const roleSeatsV = 1
+
 func loadRoleClasses(path string) (roleClasses, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("roles: %w", err)
+		return nil, fmt.Errorf("role seats: %w", err)
 	}
-	var m struct {
-		Roles []struct {
-			Form, Seat string
-			Managed    []string
-		}
+	var f struct {
+		V     int `json:"v"`
+		Roles map[string]struct {
+			Seat string `json:"seat"`
+		} `json:"roles"`
 	}
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, fmt.Errorf("roles %s: %w", path, err)
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return nil, fmt.Errorf("role seats %s: %w", path, err)
+	}
+	if f.V != roleSeatsV || f.Roles == nil {
+		return nil, fmt.Errorf("role seats %s: not a v%d role seats file", path, roleSeatsV)
 	}
 	out := roleClasses{}
-	for _, r := range m.Roles {
-		if !formID.MatchString(r.Form) || r.Seat == "" && !slices.Contains(r.Managed, "chartered.seat") {
+	for id, r := range f.Roles {
+		if !formID.MatchString(id) {
 			continue
 		}
-		out[r.Form] = classOther
+		out[id] = classOther
 		if _, ok := stageOwners[r.Seat]; ok {
-			out[r.Form] = r.Seat
+			out[id] = r.Seat
 		}
 	}
 	return out, nil

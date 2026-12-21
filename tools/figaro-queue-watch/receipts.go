@@ -7,7 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"maps"
+	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -21,12 +23,15 @@ const (
 	writerOther     = "mismatch"
 	writerRewrote   = "rewritten"
 	logReadsPerTick = 32
+	roleSeatsV      = 1
+	roleSeatsSource = "role-seats"
 )
 
 var (
 	revKey         = regexp.MustCompile(`^r([1-9][0-9]*)$`)
 	fullAriaID     = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	evidenceStages = []string{"live", "verified", "stopped", "rolled_back", stageClosed}
+	classJudged    = []string{"owner_unknown", "bad_handoff", "bad_renewal"}
 	handOffs       = map[string][]string{
 		"":            {"posted", "claimed"},
 		"posted":      {"claimed", stageClosed},
@@ -106,23 +111,40 @@ type queueRead struct {
 type receiptJudge struct {
 	read    fleetReader
 	classes map[string]string
+	seated  bool
 	now     time.Time
 	budget  int
 	pending int
 }
 
-func roleClasses(m manifest) map[string]string {
+func loadRoleSeats(path string) (map[string]string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("role seats: %w", err)
+	}
+	var f struct {
+		V     int `json:"v"`
+		Roles map[string]struct {
+			Seat string `json:"seat"`
+		} `json:"roles"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return nil, fmt.Errorf("role seats %s: %w", path, err)
+	}
+	if f.V != roleSeatsV || f.Roles == nil {
+		return nil, fmt.Errorf("role seats %s: not a v%d role seats file", path, roleSeatsV)
+	}
 	out := map[string]string{}
-	for _, s := range m.Roles {
-		if !exactFormID.MatchString(s.Form) || s.Seat == "" && !slices.Contains(s.Managed, "chartered.seat") {
+	for id, r := range f.Roles {
+		if !exactFormID.MatchString(id) {
 			continue
 		}
-		out[s.Form] = "other"
-		if _, ok := stageOwners[s.Seat]; ok {
-			out[s.Form] = s.Seat
+		out[id] = "other"
+		if _, ok := stageOwners[r.Seat]; ok {
+			out[id] = r.Seat
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (j *receiptJudge) judge(ctx context.Context, seen *summary, prev map[string]receiptMemory) map[string]receiptMemory {
@@ -205,10 +227,10 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 		}
 		events[r.Event] = true
 		class, known := j.classes[r.By.Role]
-		if !known {
+		if j.seated && !known {
 			found["owner_unknown"] = true
 		}
-		owns := !known || slices.Contains(stageOwners[class], r.Stage)
+		owns := !j.seated || !known || slices.Contains(stageOwners[class], r.Stage)
 		if before != nil && r.Attempt < before.Attempt {
 			found["stale_attempt"] = true
 		}

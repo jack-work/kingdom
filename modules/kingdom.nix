@@ -206,7 +206,7 @@
         roles =
           lib.mapAttrsToList (name: r: {
             inherit name;
-            inherit (r) form seat;
+            inherit (r) form;
             outfits = [ "role-${name}" ];
             managed = lib.sort lib.lessThan (managedOf (keysOf name r) ++ retiredKeys);
           }) minted
@@ -225,6 +225,11 @@
           owner = cfg.roles.${f.under}.form or null;
           studiers = builtins.filter (v: v != null) (map (r: cfg.roles.${r}.form or null) f.studiedBy);
         }) mintedForms;
+      };
+
+      roleSeats = {
+        v = 1;
+        roles = lib.mapAttrs' (_: r: lib.nameValuePair r.form { inherit (r) seat; }) minted;
       };
 
       queueWatch = pkgs.callPackage ../tools/figaro-queue-watch { };
@@ -437,6 +442,7 @@
         xdg.configFile = lib.mkIf applies (
           {
             "figaro/roles.json".text = builtins.toJSON manifest;
+            "figaro/role-seats.json".text = builtins.toJSON roleSeats;
           }
           // lib.mapAttrs' (
             name: r:

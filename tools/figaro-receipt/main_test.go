@@ -56,21 +56,14 @@ func loadFixture(t *testing.T) fixture {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)
 	}
-	type seat struct {
-		Name    string   `json:"name"`
-		Form    string   `json:"form"`
-		Seat    string   `json:"seat"`
-		Managed []string `json:"managed"`
-	}
-	var seats []seat
-	for _, class := range slices.Sorted(maps.Keys(f.Roles)) {
+	seats := map[string]map[string]string{}
+	for class, form := range f.Roles {
 		if class != "stranger" {
-			seats = append(seats, seat{Name: class + "-seat", Form: f.Roles[class], Seat: class, Managed: []string{"chartered.seat"}})
+			seats[form] = map[string]string{"seat": class}
 		}
 	}
-	seats = append(seats, seat{Name: "form-backend-handoff", Form: f.FormID, Managed: []string{"chartered.kind"}})
-	raw, _ = json.Marshal(map[string]any{"roles": seats})
-	f.roles = filepath.Join(t.TempDir(), "roles.json")
+	raw, _ = json.Marshal(map[string]any{"v": 1, "roles": seats})
+	f.roles = filepath.Join(t.TempDir(), "role-seats.json")
 	if err := os.WriteFile(f.roles, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +104,7 @@ func (f fixture) env(writer string) func(string) string {
 
 func (f fixture) runAgainst(store figaro, writer string, args []string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	full := append([]string{"--form", f.FormID, "--manifest", f.roles}, args...)
+	full := append([]string{"--form", f.FormID, "--seats", f.roles}, args...)
 	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, func(string) figaro { return store })
 	return code, stdout.String(), stderr.String()
 }
@@ -172,26 +165,26 @@ func TestLiveProducerWritesAreHeldUntilReview(t *testing.T) {
 	f := loadFixture(t)
 	store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, "legacy")}
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"--form", f.FormID, "--manifest", f.roles, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
+	code := run([]string{"--form", f.FormID, "--seats", f.roles, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
 		&stdout, &stderr, f.env("lead"), livePolicy, func() time.Time { return f.Now }, func(string) figaro { return store })
 	if code != exitFault || len(store.Sets) != 0 || !strings.Contains(stderr.String(), "held: would record r1 move claimed") {
 		t.Fatalf("live policy: %d, %d sets, %q", code, len(store.Sets), stderr.String())
 	}
 }
 
-func TestARolesFileThatCannotBeReadStopsBeforeAnyRead(t *testing.T) {
+func TestARoleSeatsFileThatCannotBeReadStopsBeforeAnyRead(t *testing.T) {
 	f := loadFixture(t)
-	for name, body := range map[string]string{"missing": "", "not json": "{"} {
+	for name, body := range map[string]string{"missing": "", "not json": "{", "another version": `{"v": 2, "roles": {}}`, "roles.json in its place": `{"roles": []}`} {
 		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "roles.json")
+			path := filepath.Join(t.TempDir(), "role-seats.json")
 			if body != "" {
 				os.WriteFile(path, []byte(body), 0o600)
 			}
 			var stdout, stderr bytes.Buffer
 			connects := 0
-			code := run([]string{"--form", f.FormID, "--manifest", path, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
+			code := run([]string{"--form", f.FormID, "--seats", path, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
 				&stdout, &stderr, f.env("lead"), f.policy(), func() time.Time { return f.Now }, func(string) figaro { connects++; return nil })
-			if code != exitFault || connects != 0 || !strings.Contains(stderr.String(), "roles") {
+			if code != exitFault || connects != 0 || !strings.Contains(stderr.String(), "role seats") {
 				t.Fatalf("%d, %d connects, %q", code, connects, stderr.String())
 			}
 		})
@@ -349,7 +342,7 @@ func newStub(t *testing.T, f fixture, form string) stub {
 
 func (s stub) run(f fixture, writer string, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	full := append([]string{"--form", f.FormID, "--manifest", f.roles, "--figaro", s.bin}, args...)
+	full := append([]string{"--form", f.FormID, "--seats", f.roles, "--figaro", s.bin}, args...)
 	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, dial)
 	return code, stdout.String(), stderr.String()
 }
@@ -509,17 +502,16 @@ func TestFigaroErrorsAreRelayedWithoutBodies(t *testing.T) {
 	}
 }
 
-func TestRoleClassesComeFromRolesJSONSeats(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "roles.json")
-	os.WriteFile(path, []byte(`{"roles": [
-		{"name": "backend-lead", "form": "@11111111111111111111111111111111", "seat": "lead", "managed": ["chartered.seat"]},
-		{"name": "central-command", "form": "@96447061", "seat": "king", "managed": ["chartered.seat"]},
-		{"name": "el-zapador", "form": "@22222222222222222222222222222222", "seat": "executor", "managed": ["chartered.seat"]},
-		{"name": "clerk", "form": "@33333333333333333333333333333333", "seat": "clerk", "managed": ["chartered.seat"]},
-		{"name": "before-seats", "form": "@44444444444444444444444444444444", "managed": ["chartered.seat"]},
-		{"name": "form-backend-handoff", "form": "@55555555555555555555555555555555", "managed": ["chartered.kind"]},
-		{"name": "short", "form": "@9644706", "seat": "king"}
-	]}`), 0o600)
+func TestRoleClassesComeFromTheRoleSeatsFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "role-seats.json")
+	os.WriteFile(path, []byte(`{"v": 1, "roles": {
+		"@11111111111111111111111111111111": {"seat": "lead"},
+		"@96447061": {"seat": "king"},
+		"@22222222222222222222222222222222": {"seat": "executor"},
+		"@33333333333333333333333333333333": {"seat": "clerk", "title": "a later field"},
+		"@44444444444444444444444444444444": {},
+		"@9644706": {"seat": "king"}
+	}}`), 0o600)
 	want := roleClasses{
 		"@11111111111111111111111111111111": "lead",
 		"@96447061":                         "king",

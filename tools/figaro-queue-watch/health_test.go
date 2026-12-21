@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -58,19 +60,15 @@ func TestDaemonOffline(t *testing.T) {
 	}
 }
 
-func TestRoleClassesComeFromRolesJSONSeats(t *testing.T) {
-	var m manifest
-	if err := json.Unmarshal([]byte(`{"roles": [
-		{"name": "backend-lead", "form": "@11111111111111111111111111111111", "seat": "lead", "managed": ["chartered.seat"]},
-		{"name": "central-command", "form": "@96447061", "seat": "king", "managed": ["chartered.seat"]},
-		{"name": "el-zapador", "form": "@22222222222222222222222222222222", "seat": "executor", "managed": ["chartered.seat"]},
-		{"name": "clerk", "form": "@33333333333333333333333333333333", "seat": "clerk", "managed": ["chartered.seat"]},
-		{"name": "before-seats", "form": "@44444444444444444444444444444444", "managed": ["chartered.seat"]},
-		{"name": "form-backend-handoff", "form": "@55555555555555555555555555555555", "managed": ["chartered.kind"]},
-		{"name": "short", "form": "@9644706", "seat": "king"}
-	]}`), &m); err != nil {
-		t.Fatal(err)
-	}
+func TestRoleClassesComeFromTheRoleSeatsFile(t *testing.T) {
+	seated := `{"v": 1, "roles": {
+		"@11111111111111111111111111111111": {"seat": "lead"},
+		"@96447061": {"seat": "king"},
+		"@22222222222222222222222222222222": {"seat": "executor"},
+		"@33333333333333333333333333333333": {"seat": "clerk", "title": "a later field"},
+		"@44444444444444444444444444444444": {},
+		"@9644706": {"seat": "king"}
+	}}`
 	want := map[string]string{
 		"@11111111111111111111111111111111": "lead",
 		"@96447061":                         "king",
@@ -78,7 +76,26 @@ func TestRoleClassesComeFromRolesJSONSeats(t *testing.T) {
 		"@33333333333333333333333333333333": "other",
 		"@44444444444444444444444444444444": "other",
 	}
-	if got := roleClasses(m); !reflect.DeepEqual(got, want) {
-		t.Fatalf("classes %v, want %v", got, want)
+	for _, tc := range []struct {
+		name, body string
+		want       map[string]string
+	}{
+		{"exact ids, the seven seats, anything else other", seated, want},
+		{"missing", "", nil},
+		{"not json", `{"v": 1, "roles": {`, nil},
+		{"another version", `{"v": 2, "roles": {"@11111111111111111111111111111111": {"seat": "lead"}}}`, nil},
+		{"no roles", `{"v": 1}`, nil},
+		{"roles.json in its place", `{"figaro": "", "roles": [{"name": "a", "form": "@11111111111111111111111111111111"}]}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "role-seats.json")
+			if tc.body != "" {
+				os.WriteFile(path, []byte(tc.body), 0o600)
+			}
+			got, err := loadRoleSeats(path)
+			if tc.want == nil && (err == nil || got != nil) || tc.want != nil && (err != nil || !reflect.DeepEqual(got, tc.want)) {
+				t.Fatalf("got %v, %v; want %v", got, err, tc.want)
+			}
+		})
 	}
 }
