@@ -70,6 +70,7 @@ type fixtureWriter struct {
 	Aria      string    `json:"aria"`
 	Roles     *[]string `json:"roles"`
 	Rewritten bool      `json:"rewritten"`
+	Gone      bool      `json:"gone"`
 }
 
 type clockScenario struct {
@@ -118,6 +119,9 @@ func (f *fixtureReader) Log(_ context.Context, id, path string) ([]byte, error) 
 		}
 		by := form[entry].Receipts[rn].By
 		w := f.writers[q.Name+"/"+entry+"/"+rn]
+		if w.Gone {
+			return nil, nil
+		}
 		roles := []string{by.Role}
 		if w.Roles != nil {
 			roles = *w.Roles
@@ -588,12 +592,12 @@ func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
 		t.Fatalf("outbox after the restart: %v", got)
 	}
 	calls := s.calls(t)
-	if len(calls) != 20 {
-		t.Fatalf("%d calls over two runs, want 20: %v", len(calls), calls)
+	if len(calls) != 19 {
+		t.Fatalf("%d calls over two runs, want 19: %v", len(calls), calls)
 	}
 	logRead := []string{"form", "log", "@000000b1", "-k", "queue.cedar.receipts.r1", "-n", "1000", "-j"}
-	if !slices.Equal(calls[9], logRead) || !slices.Equal(calls[19], logRead) {
-		t.Fatalf("writer reads %v and %v, want %v after each tick's queue reads", calls[9], calls[19], logRead)
+	if !slices.Equal(calls[9], logRead) || slices.ContainsFunc(calls[10:], func(c []string) bool { return slices.Equal(c, logRead) }) {
+		t.Fatalf("writer reads %v, want %v once after the first tick's queue reads: its unverifiable answer is remembered", calls, logRead)
 	}
 	for i, args := range calls {
 		if !readOnlyCall(args) {

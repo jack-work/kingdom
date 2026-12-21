@@ -22,6 +22,7 @@ const (
 	writerOK        = "ok"
 	writerOther     = "mismatch"
 	writerRewrote   = "rewritten"
+	writerUnknown   = "unverifiable"
 	logReadsPerTick = 32
 	roleSeatsV      = 1
 	roleSeatsSource = "role-seats"
@@ -345,6 +346,10 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 
 func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receiptRecord, mem *receiptMemory) string {
 	if v, ok := mem.Writers[rn]; ok {
+		if v == writerUnknown {
+			j.pending++
+			return ""
+		}
 		return v
 	}
 	if j.budget <= 0 {
@@ -374,7 +379,12 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 		}
 		writers = append(writers, rec.By)
 	}
-	if sc.Err() != nil || len(writers) == 0 || writers[0].Aria == "" {
+	if sc.Err() != nil {
+		j.pending++
+		return ""
+	}
+	if len(writers) == 0 || writers[0].Aria == "" {
+		mem.Writers[rn] = writerUnknown
 		j.pending++
 		return ""
 	}
@@ -385,6 +395,7 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 	case writers[0].Aria != r.By.Aria:
 		verdict = writerOther
 	case writers[0].Roles == nil:
+		mem.Writers[rn] = writerUnknown
 		j.pending++
 		return ""
 	case !held:
