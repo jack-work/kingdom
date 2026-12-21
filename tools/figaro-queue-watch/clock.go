@@ -53,6 +53,8 @@ type transition struct {
 	Condition  string    `json:"condition"`
 	Transition string    `json:"transition"`
 	At         time.Time `json:"at"`
+	KeySHA256  string    `json:"key_sha256,omitempty"`
+	Truncated  bool      `json:"truncated,omitempty"`
 }
 
 type clock struct {

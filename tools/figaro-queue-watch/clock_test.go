@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +18,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 type rosterFixture struct {
@@ -225,6 +228,7 @@ type fakeSink struct {
 	lostReply bool
 	reset     bool
 	got       []string
+	sent      []transition
 	snaps     []int64
 	last      *snapshot
 	stored    map[string]map[int64]string
@@ -254,6 +258,7 @@ func (s *fakeSink) Send(_ context.Context, snap *snapshot, batch []transition) (
 	for _, t := range batch {
 		s.got = append(s.got, t.Key+" "+t.Transition)
 	}
+	s.sent = append(s.sent, batch...)
 	if s.stored == nil || s.reset {
 		s.stored, s.applied = map[string]map[int64]string{}, map[string]int64{}
 	}
@@ -775,6 +780,93 @@ func TestARequestStaysInsideFigscopesLimits(t *testing.T) {
 			}
 			if got, _ := post.acked(head.Epoch); got.Seq != int64(row.events) {
 				t.Fatalf("acked %d, want %d", got.Seq, row.events)
+			}
+		})
+	}
+}
+
+func TestTheFakeSinkRefusesARecordOverFigscopesLimitOnly(t *testing.T) {
+	epoch := strings.Repeat("e", 32)
+	snap := &snapshot{Host: "merlin", Epoch: epoch, Seq: 1, Sources: map[string]string{}, Open: []openCondition{}}
+	event := func(n int) transition {
+		return transition{Epoch: epoch, Seq: 1, Tick: 1, Key: "work/pad/malformed_claim", Queue: "work", Entry: strings.Repeat("x", n), Condition: "malformed_claim", Transition: opened}
+	}
+	n := 0
+	for otlpRecordSize(epoch, 1, "event", event(n)) < recordByteMax {
+		n++
+	}
+	if got := otlpRecordSize(epoch, 1, "event", event(n)); got != recordByteMax {
+		t.Fatalf("no entry length gives a record of exactly %d bytes (%d at %d)", recordByteMax, got, n)
+	}
+	if _, err := (&fakeSink{}).Send(context.Background(), snap, []transition{event(n)}); err != nil {
+		t.Fatalf("a record of exactly %d bytes: %v", recordByteMax, err)
+	}
+	if _, err := (&fakeSink{}).Send(context.Background(), snap, []transition{event(n + 1)}); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("400 event record of %d bytes", recordByteMax+1)) {
+		t.Fatalf("a record of %d bytes: %v", recordByteMax+1, err)
+	}
+}
+
+func TestAnEventOfAnyEntryIdFitsOneRecord(t *testing.T) {
+	full := 0
+	for otlpRecordSize(strings.Repeat("e", 32), 1, "event", transition{Epoch: strings.Repeat("e", 32), Seq: 1, Tick: 1, Key: "work/" + strings.Repeat("x", full) + "/malformed_claim", Queue: "work", Entry: strings.Repeat("x", full), Condition: "malformed_claim", Transition: opened}) < recordByteMax {
+		full++
+	}
+	for _, row := range []struct {
+		name  string
+		entry string
+		whole bool
+	}{
+		{name: "a short id goes whole", entry: "amber", whole: true},
+		{name: "a 300-character id is cut, with the digest of its whole key", entry: strings.Repeat("y", 300)},
+		{name: "an id whose whole record would just reach 1024 B is cut", entry: strings.Repeat("x", full)},
+		{name: "an id of 300 quotes, each escaped twice, is cut", entry: strings.Repeat(`"`, 300)},
+		{name: "an id of 300 control characters is cut", entry: strings.Repeat("\x01", 300)},
+		{name: "an id of 4000 multibyte runes is cut on a rune boundary", entry: strings.Repeat("é", 4000)},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			box := outbox{dir: filepath.Join(dir, "outbox")}
+			now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
+			key := "work/" + row.entry + "/malformed_claim"
+			move := transition{Key: key, Queue: "work", Entry: row.entry, Condition: "malformed_claim"}
+			opens, resolves := move, move
+			opens.Transition, resolves.Transition = opened, resolved
+			if _, err := box.append([]transition{opens}, 1, now); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := box.append([]transition{resolves}, 2, now.Add(5*time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+			head, err := box.head()
+			if err != nil {
+				t.Fatal(err)
+			}
+			st := status{Schema: statusSchema, Host: "merlin", CompletedAt: now, Seq: 2, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: map[string]string{"manifest": "ok"}}
+			if err := writeJSONAtomic(filepath.Join(dir, "status.json"), st); err != nil {
+				t.Fatal(err)
+			}
+			snk := &fakeSink{}
+			post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
+			if err := post.flush(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := post.acked(head.Epoch); got.Seq != 2 || len(snk.sent) != 2 {
+				t.Fatalf("acked %d with %d events sent, want both", got.Seq, len(snk.sent))
+			}
+			sum := sha256.Sum256([]byte(key))
+			for _, e := range snk.sent {
+				if n := otlpRecordSize(e.Epoch, e.Seq, "event", e); n > recordByteMax {
+					t.Fatalf("event record of %d bytes", n)
+				}
+				switch {
+				case row.whole && (e.Truncated || e.KeySHA256 != "" || e.Key != key || e.Entry != row.entry):
+					t.Fatalf("a short event was changed: %+v", e)
+				case !row.whole && (!e.Truncated || e.KeySHA256 != hex.EncodeToString(sum[:]) || !utf8.ValidString(e.Entry) || !strings.HasPrefix(row.entry, e.Entry) || e.Key != e.Queue+"/"+e.Entry+"/"+e.Condition || e.Condition != "malformed_claim"):
+					t.Fatalf("a long event is not cut with its digest: %+v", e)
+				}
+			}
+			if a, b := snk.sent[0], snk.sent[1]; a.Key != b.Key || a.KeySHA256 != b.KeySHA256 || a.Transition != opened || b.Transition != resolved {
+				t.Fatalf("open and resolve no longer pair: %+v %+v", a, b)
 			}
 		})
 	}

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -22,6 +23,7 @@ const (
 	requestRecordMax = 2000
 	recordByteMax    = 1024
 	snapshotBodyMax  = recordByteMax - 256
+	eventBodyMax     = recordByteMax - 256
 )
 
 type outbox struct {
@@ -359,6 +361,34 @@ func (s *snapshot) fit(open []openCondition) {
 	}
 }
 
+func (t transition) bounded() transition {
+	if raw, _ := json.Marshal(t); quotedLen(raw) <= eventBodyMax {
+		return t
+	}
+	full := t
+	sum := sha256.Sum256([]byte(full.Key))
+	t.KeySHA256, t.Truncated = hex.EncodeToString(sum[:]), true
+	t.Condition = cut(full.Condition, 64)
+	for limit := 64; ; limit /= 2 {
+		t.Queue, t.Entry = cut(full.Queue, limit), cut(full.Entry, limit)
+		t.Key = t.Queue + "/" + t.Entry + "/" + t.Condition
+		if raw, _ := json.Marshal(t); quotedLen(raw) <= eventBodyMax || limit == 0 {
+			return t
+		}
+	}
+}
+
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	for !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
 func bodySize(s *snapshot) int {
 	raw, _ := json.Marshal(s)
 	return quotedLen(raw)
@@ -458,7 +488,7 @@ func (c courier) flush(ctx context.Context) error {
 		if t.Seq != cur.Seq+int64(len(batch))+1 || t.Epoch != epoch {
 			return fmt.Errorf("outbox holds %s %d where %d of epoch %s is next: refusing to send a hole", t.Epoch, t.Seq, cur.Seq+int64(len(batch))+1, epoch)
 		}
-		batch = append(batch, t)
+		batch = append(batch, t.bounded())
 	}
 	stillHeld := fmt.Errorf("epoch %s: the receiver acked below %d and the events it lost are pruned here; events above %d are still sent so the receiver holds a gap, until a new epoch", epoch, cur.Seq, cur.Seq)
 	if len(batch) == 0 && snap == nil {
