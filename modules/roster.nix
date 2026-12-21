@@ -58,6 +58,13 @@ in
         verifier = "backend-knight";
       };
     };
+    my.roles.ordinaryKinds = [
+      "work"
+      "fix"
+      "design"
+      "bug"
+      "integrate"
+    ];
     my.roles.queueContract = "https://keel.kelliher.info/_keel/jack-captains-log-entries/blob/3201b21b3bc6f65758d653e45544d11969136ecd/2026/11/25/work-orders-contract.md";
     my.charter = {
       centralCommand = {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -39,6 +40,9 @@ type authorityFixture struct {
 	Rows  []struct {
 		Name       string          `json:"name"`
 		EntryOwner string          `json:"entry_owner"`
+		Queue      string          `json:"queue"`
+		Kind       string          `json:"kind"`
+		Target     bool            `json:"target"`
 		History    []authorityStep `json:"history"`
 		Write      authorityStep   `json:"write"`
 		Want       string          `json:"want"`
@@ -77,9 +81,10 @@ func TestReceiptAuthorityRows(t *testing.T) {
 					By: writer{Role: s.Role, Aria: s.Aria}, Owner: s.Owner, designation: s.designation, At: fmt.Sprintf("2026-12-20T19:%02d:00Z", i+1), Due: &due, Evidence: []string{}})
 			}
 			due := time.Date(2026, 12, 21, len(recs)+1, 0, 0, 0, time.UTC)
-			req := request{form: "@000000b1", entry: "order", stage: row.Write.Stage, event: "ev-new", owner: row.Write.Owner,
-				by: writer{Role: row.Write.Role, Aria: row.Write.Aria}, designation: row.Write.designation, due: &due}
-			_, err := decide(pol, seats, row.EntryOwner, req, recs, now)
+			req := request{form: cmp.Or(row.Queue, "@000000b1"), entry: "order", stage: row.Write.Stage, event: "ev-new", owner: row.Write.Owner,
+				by: writer{Role: row.Write.Role, Aria: row.Write.Aria}, designation: row.Write.designation, due: &due,
+				evidence: []string{"2026/12/20/x-row.md"}}
+			_, err := decide(pol, seats, order{owner: row.EntryOwner, kind: row.Kind, targeted: row.Target}, req, recs, now)
 			if (err == nil) != (row.Want == "ok") {
 				t.Fatalf("decide: %v, want %s", err, row.Want)
 			}

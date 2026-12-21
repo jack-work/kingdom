@@ -196,6 +196,22 @@
               "@563062e9582afc2589b4379f9ee8ad63"
             ])
             "inspector, central-command, edge-engineer and every designated executor and verifier may take a hand-off across regiments";
+          assert lib.assertMsg (
+            seats.ordinary == {
+              kinds = [
+                "work"
+                "fix"
+                "design"
+                "bug"
+                "integrate"
+              ];
+              queues = {
+                "@b209cbd770c316f06f4ca504fcad3d7b" = "backend";
+                "@3a187137300c27daac0e2f8c3a3cf0cd" = "frontend";
+                "@3f92d344e95b342ed9e42ced7b71e817" = "figaro";
+              };
+            }
+          ) "ordinary work is the five live kinds on each regiment's own handoff queue; the deploy and inspector queues are not ordinary";
           assert lib.assertMsg (builtins.length manifest.roles == 18)
             "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 18";
           assert lib.assertMsg (
@@ -593,7 +609,8 @@
                   "@89abcdef": {"name": "clerk", "seat": "lead", "regiment": "figaro", "title": "Clerk"},
                   "@fedcba98": {"name": "inspector", "seat": "inspector", "regiment": None, "title": "Inspector"},
                   "@aaaaaaaa": {"name": "crown", "seat": "king", "regiment": None, "title": "Crown"}},
-                  "cross_regiment": ["@0123456789abcdef0123456789abcdef", "@aaaaaaaa", "@fedcba98"], "targets": {}}, "role-seats.json gives each minted role its seat, regiment, name and title; queue forms and unminted seats have none"
+                  "cross_regiment": ["@0123456789abcdef0123456789abcdef", "@aaaaaaaa", "@fedcba98"], "targets": {},
+                  "ordinary": {"kinds": [], "queues": {}}}, "role-seats.json gives each minted role its seat, regiment, name and title; queue forms and unminted seats have none"
               assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "outfits": ["role-lead"],
                   "managed": ["charter"] + chartered + ["lanes.gate", "name", "orchestration.policy", "role-name", "standing.patrol",
                   "system.fanout.max_children", "system.fanout.min_children", "system.fanout.quota", "system.grants.outfits"]}, roles["lead"]

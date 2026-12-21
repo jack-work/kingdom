@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,6 +47,9 @@ type authorityFixture struct {
 	Rows  []struct {
 		Name       string          `json:"name"`
 		EntryOwner string          `json:"entry_owner"`
+		Queue      string          `json:"queue"`
+		Kind       string          `json:"kind"`
+		Target     bool            `json:"target"`
 		History    []authorityStep `json:"history"`
 		Write      authorityStep   `json:"write"`
 		Want       string          `json:"want"`
@@ -99,15 +104,21 @@ func TestReceiptAuthorityRows(t *testing.T) {
 			for k, v := range map[string]any{"state": "posted", "owner": row.EntryOwner, "receipts": history, "receipt": recs[len(recs)-1]} {
 				e[k], _ = json.Marshal(v)
 			}
+			if row.Kind != "" {
+				e["kind"], _ = json.Marshal(row.Kind)
+			}
+			if row.Target {
+				e["target"], _ = json.Marshal("spain-switch")
+			}
 			j := &receiptJudge{seats: seats, now: time.Date(2026, 12, 20, 19, 30, 0, 0, time.UTC)}
 			mem := receiptMemory{Digests: map[string]string{}, Writers: map[string]string{}}
 			var got []string
-			for _, c := range j.entry(context.Background(), "@000000b1", "order", e, &mem) {
+			for _, c := range j.entry(context.Background(), cmp.Or(row.Queue, "@000000b1"), "order", e, &mem) {
 				if slices.Contains(classJudged, c) {
 					got = append(got, c)
 				}
 			}
-			want := []string{row.Want}
+			want := strings.Split(row.Want, ",")
 			if row.Want == "ok" {
 				want = nil
 			}

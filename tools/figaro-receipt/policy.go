@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 )
 
 const (
@@ -54,7 +56,7 @@ var handOffs = map[string][]string{
 	stagePosted:     {stageClaimed, stageClosed},
 	stageClaimed:    {stageBuilding, stagePosted, stageClosed},
 	stageBuilding:   {stageReview, stageClosed},
-	stageReview:     {stageFrozen, stageBuilding, stageClosed},
+	stageReview:     {stageFrozen, stageBuilding, stageVerified, stageClosed},
 	stageFrozen:     {stageAuthorized, stageBuilding, stageClosed},
 	stageAuthorized: {stageOrdered, stageClosed},
 	stageOrdered:    {stageRunning, stageClosed},
@@ -88,6 +90,17 @@ type seating struct {
 	cross    map[string]bool
 	alias    map[string]string
 	targets  map[string]designation
+	ordinary ordinaryWork
+}
+
+type ordinaryWork struct {
+	Kinds  []string          `json:"kinds"`
+	Queues map[string]string `json:"queues"`
+}
+
+type order struct {
+	owner, kind string
+	targeted    bool
 }
 
 type designation struct {
@@ -96,9 +109,12 @@ type designation struct {
 	Verifier string `json:"verifier_role,omitempty"`
 }
 
-var deployStages = []string{stageOrdered, stageRunning, stageLive, stageVerified}
+var (
+	deployStages      = []string{stageOrdered, stageRunning, stageLive, stageVerified}
+	enteredDeployment = []string{stageAuthorized, stageOrdered, stageRunning, stageLive}
+)
 
-func (s *seating) designate(req request, rec record, recs []record) (designation, error) {
+func (s *seating) designate(req request, rec record, recs []record, ordinary bool) (designation, error) {
 	d := req.designation
 	if rec.Stage == stageAuthorized && rec.Type == typeMove {
 		want, ok := s.targets[d.Target]
@@ -126,7 +142,7 @@ func (s *seating) designate(req request, rec record, recs []record) (designation
 		if d != (designation{}) {
 			return d, fmt.Errorf("a designation is recorded only at stage %s", stageAuthorized)
 		}
-		if slices.Contains(deployStages, rec.Stage) {
+		if slices.Contains(deployStages, rec.Stage) && !ordinary {
 			return d, fmt.Errorf("stage %s needs the designation an authorized receipt records; attempt %d has none", rec.Stage, rec.Attempt)
 		}
 		return d, nil
@@ -147,6 +163,43 @@ func (s *seating) designate(req request, rec record, recs []record) (designation
 	return fixed, nil
 }
 
+func (s *seating) ordinaryQueueRegiment(form string) string {
+	if r, ok := s.ordinary.Queues[form]; ok {
+		return r
+	}
+	hit, n := "", 0
+	for id, r := range s.ordinary.Queues {
+		if len(form) == 9 && strings.HasPrefix(id, form) {
+			hit, n = r, n+1
+		}
+	}
+	if n != 1 {
+		return ""
+	}
+	return hit
+}
+
+func (s *seating) verifyOrdinary(form string, o order, assigned, by string, recs []record) error {
+	regiment := s.regiment[assigned]
+	switch {
+	case regiment == "" || s.ordinaryQueueRegiment(form) != regiment:
+		return fmt.Errorf("ordinary work is verified only on its owner regiment's handoff queue, and %s is not that queue", form)
+	case !slices.Contains(s.ordinary.Kinds, o.kind):
+		return fmt.Errorf("ordinary work is verified only for an ordinary kind (%s), not kind %q", strings.Join(s.ordinary.Kinds, "|"), o.kind)
+	case o.targeted:
+		return errors.New("an entry with a target is deployment work, verified only by its designated verifier")
+	}
+	for _, r := range recs {
+		if r.designation != (designation{}) || slices.Contains(enteredDeployment, r.Stage) {
+			return fmt.Errorf("r%d at %s put this entry on the deployment path; only its designated verifier verifies it", r.Rev, r.Stage)
+		}
+	}
+	if s.class[by] != classKnight || s.regiment[by] != regiment {
+		return fmt.Errorf("ordinary work is verified by the knight of regiment %s; role %s is not", regiment, by)
+	}
+	return nil
+}
+
 func loadRoleSeats(path string) (*seating, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -160,8 +213,9 @@ func loadRoleSeats(path string) (*seating, error) {
 			Name     string `json:"name"`
 			Title    string `json:"title"`
 		} `json:"roles"`
-		Cross   []string `json:"cross_regiment"`
-		Targets map[string]struct {
+		Cross    []string     `json:"cross_regiment"`
+		Ordinary ordinaryWork `json:"ordinary"`
+		Targets  map[string]struct {
 			Executor string `json:"executor"`
 			Verifier string `json:"verifier"`
 		} `json:"targets"`
@@ -172,7 +226,7 @@ func loadRoleSeats(path string) (*seating, error) {
 	if f.V != roleSeatsV || f.Roles == nil {
 		return nil, fmt.Errorf("role seats %s: not a v%d role seats file", path, roleSeatsV)
 	}
-	s := &seating{class: roleClasses{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}, targets: map[string]designation{}}
+	s := &seating{class: roleClasses{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}, targets: map[string]designation{}, ordinary: f.Ordinary}
 	for name, t := range f.Targets {
 		s.targets[name] = designation{Target: name, Executor: t.Executor, Verifier: t.Verifier}
 	}

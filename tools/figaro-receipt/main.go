@@ -228,9 +228,7 @@ func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req re
 				return "", err
 			}
 		}
-		var owner string
-		json.Unmarshal(entry["owner"], &owner)
-		rec, err := decide(pol, seats, owner, req, recs, now().UTC())
+		rec, err := decide(pol, seats, orderOf(entry), req, recs, now().UTC())
 		if err != nil {
 			return "", err
 		}
@@ -366,14 +364,22 @@ func decodeRecord(raw json.RawMessage) (record, error) {
 	return rec, nil
 }
 
-func decide(pol policy, seats *seating, entryOwner string, req request, recs []record, now time.Time) (record, error) {
+func orderOf(entry map[string]json.RawMessage) order {
+	var o order
+	json.Unmarshal(entry["owner"], &o.owner)
+	json.Unmarshal(entry["kind"], &o.kind)
+	_, o.targeted = entry["target"]
+	return o
+}
+
+func decide(pol policy, seats *seating, o order, req request, recs []record, now time.Time) (record, error) {
 	rec := record{
 		V: recordV, Rev: len(recs) + 1, Event: req.event, Type: typeMove, Stage: req.stage,
 		Attempt: 1, By: req.by, Owner: req.owner, At: now.Format(time.RFC3339), Evidence: slices.Clip(append([]string{}, req.evidence...)),
 	}
-	assigned, ok := seats.resolve(entryOwner)
+	assigned, ok := seats.resolve(o.owner)
 	if !ok {
-		return record{}, fmt.Errorf("entry owner %q is no role in the role seats file", entryOwner)
+		return record{}, fmt.Errorf("entry owner %q is no role in the role seats file", o.owner)
 	}
 	from, responsible := "", assigned
 	if len(recs) > 0 {
@@ -414,7 +420,13 @@ func decide(pol policy, seats *seating, entryOwner string, req request, recs []r
 	} else if !seats.mayOwnNext(assigned, req.owner) {
 		return record{}, fmt.Errorf("next owner %s is outside the order's regiment and not a cross-regiment role", req.owner)
 	}
-	d, err := seats.designate(req, rec, recs)
+	ordinary := rec.Stage == stageVerified && rec.Type == typeMove && from == stageReview
+	if ordinary {
+		if err := seats.verifyOrdinary(req.form, o, assigned, req.by.Role, recs); err != nil {
+			return record{}, err
+		}
+	}
+	d, err := seats.designate(req, rec, recs, ordinary)
 	if err != nil {
 		return record{}, err
 	}

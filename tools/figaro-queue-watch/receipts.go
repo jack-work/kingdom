@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -29,17 +30,18 @@ const (
 )
 
 var (
-	revKey         = regexp.MustCompile(`^r([1-9][0-9]*)$`)
-	fullAriaID     = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	evidenceStages = []string{"live", "verified", "stopped", "rolled_back", stageClosed}
-	classJudged    = []string{"owner_unknown", "bad_handoff", "bad_renewal", "bad_designation"}
-	deployStages   = []string{"ordered", "running", "live", "verified"}
-	handOffs       = map[string][]string{
+	revKey            = regexp.MustCompile(`^r([1-9][0-9]*)$`)
+	fullAriaID        = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	evidenceStages    = []string{"live", "verified", "stopped", "rolled_back", stageClosed}
+	classJudged       = []string{"owner_unknown", "bad_handoff", "bad_renewal", "bad_designation"}
+	deployStages      = []string{"ordered", "running", "live", "verified"}
+	enteredDeployment = []string{"authorized", "ordered", "running", "live"}
+	handOffs          = map[string][]string{
 		"":            {"posted", "claimed"},
 		"posted":      {"claimed", stageClosed},
 		"claimed":     {"building", "posted", stageClosed},
 		"building":    {"review", stageClosed},
-		"review":      {"frozen", "building", stageClosed},
+		"review":      {"frozen", "building", "verified", stageClosed},
 		"frozen":      {"authorized", "building", stageClosed},
 		"authorized":  {"ordered", stageClosed},
 		"ordered":     {"running", stageClosed},
@@ -106,13 +108,13 @@ type designation struct {
 
 func (d designation) empty() bool { return d == designation{} }
 
-func (s *seating) designationFault(r receiptRecord, authorized *receiptRecord) bool {
+func (s *seating) designationFault(r receiptRecord, authorized *receiptRecord, ordinary bool) bool {
 	if r.Stage == "authorized" && r.Type == "move" {
 		want, ok := s.targets[r.Target]
 		return !ok || r.Target == "" || r.Executor != want.Executor || r.Verifier != want.Verifier || r.Executor == r.By.Role || r.Verifier == r.By.Role
 	}
 	if authorized == nil {
-		return !r.designation.empty() || slices.Contains(deployStages, r.Stage)
+		return !r.designation.empty() || slices.Contains(deployStages, r.Stage) && !ordinary
 	}
 	d := authorized.designation
 	switch {
@@ -155,6 +157,34 @@ type seating struct {
 	cross    map[string]bool
 	alias    map[string]string
 	targets  map[string]designation
+	ordinary ordinaryWork
+}
+
+type ordinaryWork struct {
+	Kinds  []string          `json:"kinds"`
+	Queues map[string]string `json:"queues"`
+}
+
+func (s *seating) ordinaryQueueRegiment(form string) string {
+	if r, ok := s.ordinary.Queues[form]; ok {
+		return r
+	}
+	hit, n := "", 0
+	for id, r := range s.ordinary.Queues {
+		if len(form) == 9 && strings.HasPrefix(id, form) {
+			hit, n = r, n+1
+		}
+	}
+	if n != 1 {
+		return ""
+	}
+	return hit
+}
+
+func (s *seating) ordinaryVerifier(form, kind string, targeted, deployed bool, assigned, by string) bool {
+	regiment := s.regiment[assigned]
+	return regiment != "" && s.ordinaryQueueRegiment(form) == regiment && slices.Contains(s.ordinary.Kinds, kind) &&
+		!targeted && !deployed && s.class[by] == "knight" && s.regiment[by] == regiment
 }
 
 func loadRoleSeats(path string) (*seating, error) {
@@ -170,8 +200,9 @@ func loadRoleSeats(path string) (*seating, error) {
 			Name     string `json:"name"`
 			Title    string `json:"title"`
 		} `json:"roles"`
-		Cross   []string `json:"cross_regiment"`
-		Targets map[string]struct {
+		Cross    []string     `json:"cross_regiment"`
+		Ordinary ordinaryWork `json:"ordinary"`
+		Targets  map[string]struct {
 			Executor string `json:"executor"`
 			Verifier string `json:"verifier"`
 		} `json:"targets"`
@@ -182,7 +213,7 @@ func loadRoleSeats(path string) (*seating, error) {
 	if f.V != roleSeatsV || f.Roles == nil {
 		return nil, fmt.Errorf("role seats %s: not a v%d role seats file", path, roleSeatsV)
 	}
-	s := &seating{class: map[string]string{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}, targets: map[string]designation{}}
+	s := &seating{class: map[string]string{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}, targets: map[string]designation{}, ordinary: f.Ordinary}
 	for name, t := range f.Targets {
 		s.targets[name] = designation{Target: name, Executor: t.Executor, Verifier: t.Verifier}
 	}
@@ -305,6 +336,10 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 			found["owner_unknown"] = true
 		}
 	}
+	var kind string
+	json.Unmarshal(e["kind"], &kind)
+	_, targeted := e["target"]
+	deployed := false
 	var before, authorized *receiptRecord
 	for n := 1; n <= top; n++ {
 		r, ok := recs[n]
@@ -343,9 +378,14 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 			if authorized != nil && authorized.Attempt != r.Attempt {
 				authorized = nil
 			}
-			if j.seats.designationFault(r, authorized) {
+			ordinary := r.Stage == "verified" && r.Type == "move" && before != nil && before.Stage == "review"
+			if j.seats.designationFault(r, authorized, ordinary) {
 				found["bad_designation"] = true
 			}
+			if ordinary && !j.seats.ordinaryVerifier(form, kind, targeted, deployed, assigned, r.By.Role) {
+				hands = false
+			}
+			deployed = deployed || !r.designation.empty() || slices.Contains(enteredDeployment, r.Stage)
 			if r.Stage == "authorized" && r.Type == "move" {
 				authorized = &r
 			}

@@ -237,9 +237,22 @@
         executor = targetForm target t.executor;
         verifier = targetForm target t.verifier;
       }) cfg.handoffTargets;
+      ordinaryQueues = lib.mapAttrs' (_: f: lib.nameValuePair f.form cfg.roles.${f.under}.regiment) (
+        lib.filterAttrs (
+          _: f:
+          cfg.roles ? ${f.under}
+          && cfg.roles.${f.under}.seat == "lead"
+          && cfg.roles.${f.under}.regiment != null
+          && lib.elem "work" f.kinds
+        ) mintedForms
+      );
       roleSeats = {
         v = 1;
         inherit targets;
+        ordinary = {
+          kinds = cfg.ordinaryKinds;
+          queues = ordinaryQueues;
+        };
         roles = lib.mapAttrs' (
           name: r:
           lib.nameValuePair r.form {
@@ -417,6 +430,11 @@
           type = lib.types.nullOr lib.types.str;
           default = null;
           description = "orchestration.policy on every role.";
+        };
+        ordinaryKinds = lib.mkOption {
+          type = lib.types.listOf (lib.types.strMatching "[a-z][a-z0-9-]*");
+          default = [ ];
+          description = "Entry kinds that are ordinary work: on its owner regiment's handoff queue such an entry may go from review to verified, verified by that regiment's knight. Any other kind, or none, is not ordinary.";
         };
         handoffTargets = lib.mkOption {
           default = { };
