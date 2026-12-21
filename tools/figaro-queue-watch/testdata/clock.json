@@ -259,6 +259,18 @@
       ]
     },
     {
+      "name": "snapshot seq never goes backwards when status is rebuilt after idle ticks",
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}}}, "want": {"open": ["work/amber/malformed_claim"]}},
+        {"at": "2026-03-01T02:05:00Z", "want": {}},
+        {"at": "2026-03-01T02:10:00Z", "want": {}},
+        {"at": "2026-03-01T02:15:00Z", "want": {}},
+        {"at": "2026-03-01T02:20:00Z", "lose_status": true, "want": {"exit": 1, "rebuilt": true, "conditions": ["work/amber/malformed_claim"]}},
+        {"at": "2026-03-01T02:25:00Z", "corrupt_status": "{", "want": {"exit": 1, "rebuilt": true, "conditions": ["work/amber/malformed_claim"]}},
+        {"at": "2026-03-01T02:30:00Z", "want": {"conditions": ["work/amber/malformed_claim"]}}
+      ]
+    },
+    {
       "name": "every read failing still completes with every source unknown and nothing spooled",
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "fail": ["roster", "provider", "work", "side"],

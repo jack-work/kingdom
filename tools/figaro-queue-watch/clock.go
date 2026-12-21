@@ -114,7 +114,12 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		seen.issue("ack_regressed", "outbox", "ack")
 	}
 	conds, moves := reconcile(prev.Conditions, seen, now)
-	tick := prev.Seq + 1
+	recorded, err := box.lastTick()
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	tick := max(prev.Seq, recorded) + 1
 	written, err := box.append(moves, tick, now)
 	if err != nil {
 		c.log.Printf("outbox: %v; status kept at seq %d so the next tick retries", err, prev.Seq)
@@ -126,6 +131,10 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	head, err := box.head()
 	if err != nil {
 		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	if err := box.recordTick(tick); err != nil {
+		c.log.Printf("outbox: %v; status kept at seq %d so the next tick retries", err, prev.Seq)
 		return exitFault
 	}
 	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory}
@@ -166,7 +175,17 @@ func (c *clock) rebuild(box outbox, m manifest, now time.Time) int {
 		c.log.Printf("outbox: %v", err)
 		return exitFault
 	}
-	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: lastTick + 1, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: map[string]receiptMemory{}}
+	recorded, err := box.lastTick()
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	tick := max(lastTick, recorded) + 1
+	if err := box.recordTick(tick); err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: map[string]receiptMemory{}}
 	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
 		c.log.Printf("status: %v", err)
 	}

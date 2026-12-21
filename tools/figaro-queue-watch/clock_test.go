@@ -405,7 +405,7 @@ func TestClockFixtures(t *testing.T) {
 						t.Fatalf("%s: count %s is %d, want %d (%v)", where, name, st.Counts[name], want, st.Counts)
 					}
 				}
-				if st.Schema != statusSchema || st.Host != "testhost" || !st.CompletedAt.Equal(step.At) || st.Seq != prevSeq+1 && !step.Want.Rebuilt || st.Seq < 1 {
+				if st.Schema != statusSchema || st.Host != "testhost" || !st.CompletedAt.Equal(step.At) || st.Seq != prevSeq+1 {
 					t.Fatalf("%s: status header %+v after seq %d", where, st, prevSeq)
 				}
 				prevSeq = st.Seq

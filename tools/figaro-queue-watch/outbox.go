@@ -30,6 +30,7 @@ type position struct {
 func (o outbox) eventsDir() string     { return filepath.Join(o.dir, "events") }
 func (o outbox) epochPath() string     { return filepath.Join(o.dir, "epoch") }
 func (o outbox) ackedPath() string     { return filepath.Join(o.dir, "acked.json") }
+func (o outbox) tickPath() string      { return filepath.Join(o.dir, "tick") }
 func (o outbox) regressedPath() string { return filepath.Join(o.dir, "ack-regressed.json") }
 func (o outbox) eventPath(seq int64) string {
 	return filepath.Join(o.eventsDir(), fmt.Sprintf("%012d.json", seq))
@@ -63,6 +64,21 @@ func (o outbox) ensureEpoch() (string, error) {
 	rand.Read(id)
 	epoch = hex.EncodeToString(id)
 	return epoch, writeFileAtomic(o.epochPath(), []byte(epoch+"\n"))
+}
+
+func (o outbox) lastTick() (int64, error) {
+	raw, err := os.ReadFile(o.tickPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+}
+
+func (o outbox) recordTick(tick int64) error {
+	return writeFileAtomic(o.tickPath(), []byte(strconv.FormatInt(tick, 10)+"\n"))
 }
 
 func (o outbox) seqs() ([]int64, error) {
