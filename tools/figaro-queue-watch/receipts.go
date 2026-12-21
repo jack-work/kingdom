@@ -205,12 +205,16 @@ func (j *receiptJudge) judge(ctx context.Context, seen *summary, prev map[string
 			if json.Unmarshal(q.entries[id], &e) != nil || e == nil {
 				continue
 			}
+			key := name + "/" + id
 			_, hasHead := e["receipt"]
 			_, hasHistory := e["receipts"]
 			if !hasHead && !hasHistory {
+				if mem, had := prev[key]; had && mem.MaxRev > 0 {
+					next[key] = mem
+					seen.issue("rev_regressed", name, id)
+				}
 				continue
 			}
-			key := name + "/" + id
 			mem := prev[key]
 			mem.Queue, mem.Entry = name, id
 			mem.Digests, mem.Writers = cloneOrNew(mem.Digests), cloneOrNew(mem.Writers)
