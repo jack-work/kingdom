@@ -49,6 +49,7 @@ type fixtureCase struct {
 		Err      string         `json:"err"`
 		Sets     int            `json:"sets"`
 		Added    map[string]any `json:"added"`
+		Archive  map[string]any `json:"archive"`
 	} `json:"want"`
 }
 
@@ -169,6 +170,13 @@ func TestEveryFixtureCase(t *testing.T) {
 			committed, _ := exec.Command("git", "-C", f.archive, "log", "--format=%s", "--", name).Output()
 			if got := strings.Count(string(committed), "queue archive:"); got != map[bool]int{true: 1}[c.Want.Archived] && c.Archive != "other" {
 				t.Fatalf("%d archive commits of %s, want archived %v", got, name, c.Want.Archived)
+			}
+			if c.Want.Archived {
+				shown, err := exec.Command("git", "-C", f.archive, "show", "HEAD:"+filepath.ToSlash(name)).Output()
+				var got map[string]any
+				if err != nil || json.Unmarshal(shown, &got) != nil || c.Want.Archive == nil || !sameJSON(got, c.Want.Archive) {
+					t.Fatalf("archived %s at HEAD:\n%s\nwant %v (%v)", name, shown, c.Want.Archive, err)
+				}
 			}
 			if !c.Want.Archived && !snapshotArchive(t, f.archive).same(kept) {
 				t.Fatal("nothing was to be archived, yet the archive changed")

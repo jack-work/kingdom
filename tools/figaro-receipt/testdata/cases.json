@@ -2816,7 +2816,67 @@
      "state": "done",
      "state_at": "2026-12-20T19:30:00Z"
     },
-    "archived": true
+    "archived": true,
+    "archive": {
+     "v": 1,
+     "form": "@0b209cbd",
+     "entry": "clock-watch",
+     "receipts": [
+      {
+       "v": 1,
+       "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      {
+       "v": 1,
+       "rev": 2,
+       "event": "verify-1",
+       "type": "move",
+       "stage": "verified",
+       "attempt": 1,
+       "by": {
+        "role": "@66666666666666666666666666666666",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [
+        "2026/12/20/x-verified.md"
+       ]
+      }
+     ],
+     "closing": {
+      "event": "e2",
+      "stage": "closed",
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@11111111111111111111111111111111",
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ],
+      "state": "done"
+     }
+    }
    }
   },
   {
@@ -3027,7 +3087,67 @@
      "state": "cancelled",
      "state_at": "2026-12-20T19:30:00Z"
     },
-    "archived": true
+    "archived": true,
+    "archive": {
+     "v": 1,
+     "form": "@0b209cbd",
+     "entry": "clock-watch",
+     "receipts": [
+      {
+       "v": 1,
+       "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      {
+       "v": 1,
+       "rev": 2,
+       "event": "verify-1",
+       "type": "move",
+       "stage": "verified",
+       "attempt": 1,
+       "by": {
+        "role": "@66666666666666666666666666666666",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [
+        "2026/12/20/x-verified.md"
+       ]
+      }
+     ],
+     "closing": {
+      "event": "e2",
+      "stage": "closed",
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@11111111111111111111111111111111",
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ],
+      "state": "cancelled"
+     }
+    }
    }
   },
   {
@@ -3140,7 +3260,67 @@
      "state": "done",
      "state_at": "2026-12-20T19:30:00Z"
     },
-    "archived": true
+    "archived": true,
+    "archive": {
+     "v": 1,
+     "form": "@0b209cbd",
+     "entry": "clock-watch",
+     "receipts": [
+      {
+       "v": 1,
+       "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      {
+       "v": 1,
+       "rev": 2,
+       "event": "verify-1",
+       "type": "move",
+       "stage": "verified",
+       "attempt": 1,
+       "by": {
+        "role": "@66666666666666666666666666666666",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [
+        "2026/12/20/x-verified.md"
+       ]
+      }
+     ],
+     "closing": {
+      "event": "e2",
+      "stage": "closed",
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@11111111111111111111111111111111",
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ],
+      "state": "done"
+     }
+    }
    },
    "archive": "retried"
   },
