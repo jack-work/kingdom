@@ -6,10 +6,13 @@ import (
 	"io/fs"
 	"log"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -149,5 +152,95 @@ func TestARefusalRecordsABoundedRetryAndError(t *testing.T) {
 		if (d.Conflict != "") != row.conflict {
 			t.Fatalf("%s: conflict %q", row.name, d.Conflict)
 		}
+	}
+}
+
+func TestAnAckIsExactlyOneEpochAndSeq(t *testing.T) {
+	for _, row := range []struct {
+		vals []string
+		ok   bool
+	}{
+		{[]string{"c0ffee 7"}, true},
+		{[]string{"c0ffee 0"}, true},
+		{nil, false},
+		{[]string{"c0ffee 7", "c0ffee 7"}, false},
+		{[]string{"c0ffee"}, false},
+		{[]string{" 7"}, false},
+		{[]string{"c0ffee -1"}, false},
+		{[]string{"c0ffee 07"}, false},
+		{[]string{"c0ffee 7 8"}, false},
+		{[]string{"c0ffee 7, c0ffee 8"}, false},
+	} {
+		if _, err := parseAck(row.vals); (err == nil) != row.ok {
+			t.Fatalf("%q: %v, valid wanted %v", row.vals, err, row.ok)
+		}
+	}
+}
+
+func TestTheSinkGoesOnlyToScopeIngestDirectly(t *testing.T) {
+	if ingestURL != "https://scope-ingest.kelliher.info/v1/logs" {
+		t.Fatalf("ingest URL %q", ingestURL)
+	}
+	s := newHTTPSink(ingestURL, "merlin", nil)
+	if tr := s.client.Transport.(*http.Transport); tr.Proxy != nil {
+		t.Fatal("the sink honours proxy settings")
+	}
+	var hops atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hops.Add(1)
+		http.Redirect(w, r, "/elsewhere", http.StatusFound)
+	}))
+	defer srv.Close()
+	s.url = srv.URL + "/v1/logs"
+	s.token = func(context.Context) (string, error) { return "t", nil }
+	snap := &snapshot{Epoch: "e", Seq: 1, CompletedAt: time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)}
+	_, err := s.Send(context.Background(), snap, nil)
+	var r *refusal
+	if !errors.As(err, &r) || r.status != http.StatusFound || hops.Load() != 1 {
+		t.Fatalf("a redirect gave %v after %d hops, want a refusal and no second hop", err, hops.Load())
+	}
+}
+
+func TestAnOversizedRecordIsRefusedBeforeTheTokenRuns(t *testing.T) {
+	ran := false
+	s := newHTTPSink("http://127.0.0.1:1/v1/logs", "merlin", func(context.Context) (string, error) { ran = true; return "t", nil })
+	big := transition{Epoch: "e", Seq: 1, Key: strings.Repeat("k", recordByteMax)}
+	if _, err := s.Send(context.Background(), nil, []transition{big}); err == nil || ran {
+		t.Fatalf("oversized event: %v, token run %v", err, ran)
+	}
+}
+
+func TestRetryAfterTakesSecondsOrADate(t *testing.T) {
+	now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
+	for v, want := range map[string]time.Duration{"60": time.Minute, "Mon, 21 Dec 2026 07:10:00 GMT": 10 * time.Minute, "": 0, "soon": 0, "-5": 0, "Mon, 21 Dec 2026 06:00:00 GMT": 0} {
+		if got := retryAfter(v, now); got != want {
+			t.Fatalf("Retry-After %q: %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestDeliverModeFlagsAndNoFigaroCalls(t *testing.T) {
+	s := newStubFigaro(t)
+	clockDir := t.TempDir()
+	for _, args := range [][]string{
+		{"--deliver", "--clock", "--token-command", "exit 1"},
+		{"--deliver", "--health", "--token-command", "exit 1"},
+		{"--deliver", "--delivery", t.TempDir(), "--token-command", "exit 1"},
+		{"--clock", "--token-command", "exit 1"},
+		{"--clock", "--clock-state", clockDir},
+		{"--delivery", t.TempDir()},
+	} {
+		if code, out := s.run(args...); code != exitUsage {
+			t.Fatalf("%v exited %d: %s", args, code, out)
+		}
+	}
+	if code, out := s.run("--deliver", "--clock-state", clockDir, "--token-command", "exit 1"); code != exitClean {
+		t.Fatalf("--deliver with no outbox yet exited %d: %s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, "calls.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("--deliver called figaro")
+	}
+	if entries, _ := os.ReadDir(clockDir); len(entries) != 0 {
+		t.Fatalf("--deliver wrote into the clock's directory: %v", entries)
 	}
 }

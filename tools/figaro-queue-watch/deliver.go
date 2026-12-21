@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +25,7 @@ type delivery struct {
 	Regressed  *regression `json:"regressed,omitempty"`
 	Conflict   string      `json:"conflict,omitempty"`
 	RetryAfter time.Time   `json:"retry_after,omitzero"`
+	BatchMax   int         `json:"batch_max,omitempty"`
 	Failures   int         `json:"failures"`
 	LastError  string      `json:"last_error,omitempty"`
 }
@@ -95,6 +97,41 @@ type courier struct {
 	now    func() time.Time
 }
 
+func deliverOnce(clockDir, stateDir string, snk sink, logger *log.Logger) int {
+	unlock, err := lock(stateDir)
+	if errors.Is(err, errBusy) {
+		logger.Print(err)
+		return exitClean
+	}
+	if err != nil {
+		logger.Print(err)
+		return exitFault
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), deliverTimeout)
+	defer cancel()
+	post := courier{box: outbox{dir: filepath.Join(clockDir, "outbox")}, status: filepath.Join(clockDir, "status.json"), state: stateDir, sink: snk, now: time.Now}
+	return deliver(ctx, post, logger)
+}
+
+func deliver(ctx context.Context, post courier, logger *log.Logger) int {
+	err := post.flush(ctx)
+	switch {
+	case errors.Is(err, errWaiting):
+		logger.Print(err)
+		return exitClean
+	case err != nil:
+		logger.Printf("deliver: %v", err)
+		return exitFault
+	}
+	if epoch, err := post.box.epoch(); err == nil {
+		if d, err := loadDelivery(post.state, epoch); err == nil {
+			logger.Printf("delivered: epoch %s acked through %d", epoch, d.Acked)
+		}
+	}
+	return exitClean
+}
+
 func (c courier) snapshot(epoch string) (*snapshot, error) {
 	st, found, err := loadStatus(c.status)
 	if err != nil || !found || st.Epoch != epoch {
@@ -160,6 +197,9 @@ func (c courier) flush(ctx context.Context) error {
 	if snap != nil {
 		room--
 	}
+	if d.BatchMax > 0 {
+		room = min(room, d.BatchMax)
+	}
 	var batch []transition
 	seqs, err := c.box.seqs()
 	if err != nil {
@@ -169,8 +209,16 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	size := 0
+	if snap != nil {
+		size = snapshotRecord(snap).rowBytes()
+	}
 	for _, t := range events {
 		if t.Seq <= cur.Seq || len(batch) == room {
+			continue
+		}
+		if size += eventRecord(t.bounded()).rowBytes(); size > requestByteMax {
+			room = len(batch)
 			continue
 		}
 		if t.Seq != cur.Seq+int64(len(batch))+1 || t.Epoch != epoch {
@@ -186,6 +234,9 @@ func (c courier) flush(ctx context.Context) error {
 		return nil
 	}
 	ack, err := c.sink.Send(ctx, snap, batch)
+	if r := (*refusal)(nil); errors.As(err, &r) && r.status == http.StatusRequestEntityTooLarge && len(batch) > 0 {
+		d.BatchMax = max(1, len(batch)/2)
+	}
 	if err != nil {
 		return fail(err)
 	}

@@ -25,16 +25,18 @@ import (
 )
 
 const (
-	exitClean      = 0
-	exitFault      = 1
-	exitUsage      = 2
-	callerLabel    = "figaro-queue-watch"
-	noSelfSpawn    = "FIGARO_NO_SELF_SPAWN"
-	callTimeout    = 30 * time.Second
-	checkTimeout   = 45 * time.Second
-	stateName      = "figaro-queue-watch"
-	clockStateName = "figaro-clock-watch"
-	landedTurns    = "20"
+	exitClean        = 0
+	exitFault        = 1
+	exitUsage        = 2
+	callerLabel      = "figaro-queue-watch"
+	noSelfSpawn      = "FIGARO_NO_SELF_SPAWN"
+	callTimeout      = 30 * time.Second
+	checkTimeout     = 45 * time.Second
+	stateName        = "figaro-queue-watch"
+	clockStateName   = "figaro-clock-watch"
+	deliverStateName = "figaro-clock-deliver"
+	deliverTimeout   = 90 * time.Second
+	landedTurns      = "20"
 )
 
 var (
@@ -105,6 +107,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run | --health | --clock] [--manifest <roles.json>] [--seats <role-seats.json>] [--state <dir>] [--delivery <dir>]")
+		fmt.Fprintln(stderr, "       figaro-queue-watch --deliver --token-command <cmd> [--clock-state <dir>] [--state <dir>]")
 		fmt.Fprintln(stderr, "\nTell each queue form's owner and studiers when its open entries change. Exit 0 ran, 1 fault, 2 usage.")
 		fmt.Fprintln(stderr)
 		fs.PrintDefaults()
@@ -113,6 +116,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	seats := fs.String("seats", "", "role seats file written by the kingdom, giving each role form its class for --clock (default role-seats.json beside --manifest)")
 	dir := fs.String("state", "", "where state is kept (default "+defaultState(stateName)+", or "+defaultState(clockStateName)+" with --clock)")
 	deliveryDir := fs.String("delivery", "", "with --clock: the delivery agent's state directory; the clock prunes the outbox through the agent's ack and judges ack_missing (unset: agent off, nothing read)")
+	deliver := fs.Bool("deliver", false, "send the clock's snapshot and unacked events to "+ingestURL+" once and record the ack under --state; never calls figaro; exit 1 if nothing was acknowledged")
+	clockState := fs.String("clock-state", "", "with --deliver: the clock's state directory, read only (default "+defaultState(clockStateName)+")")
+	tokenCmd := fs.String("token-command", "", "with --deliver: shell command printing the bearer token for scope-ingest")
 	health := fs.Bool("health", false, "report current fleet and lease status as JSON without messages or changes; exit 1 if incomplete")
 	dryRun := fs.Bool("dry-run", false, "print what a tick would send; send nothing, record nothing")
 	clockCheck := fs.Bool("clock", false, "judge leases and sources with read-only figaro calls; keep status.json and an alert spool under --state; never send; exit 1 if any source is unknown")
@@ -128,6 +134,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	logger := log.New(stderr, "figaro-queue-watch: ", 0)
+	if *deliver {
+		if *clockCheck || *health || *dryRun || *deliveryDir != "" {
+			fmt.Fprintln(stderr, "figaro-queue-watch: --deliver excludes --clock, --health, --dry-run and --delivery")
+			return exitUsage
+		}
+		host, _ := os.Hostname()
+		return deliverOnce(cmp.Or(*clockState, defaultState(clockStateName)), cmp.Or(*dir, defaultState(deliverStateName)), newHTTPSink(ingestURL, host, tokenCommand(*tokenCmd)), logger)
+	}
+	if *clockState != "" || *tokenCmd != "" {
+		fmt.Fprintln(stderr, "figaro-queue-watch: --clock-state and --token-command go with --deliver")
+		return exitUsage
+	}
 	m, problems, err := loadManifest(*path)
 	if err != nil {
 		logger.Print(err)
