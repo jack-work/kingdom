@@ -45,6 +45,7 @@ type clockStep struct {
 	SinkDown   bool                       `json:"sink_down"`
 	LoseStatus bool                       `json:"lose_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
+	Moves      int                        `json:"version_moves"`
 	Want       clockWant                  `json:"want"`
 }
 
@@ -66,6 +67,23 @@ type fixtureReader struct {
 	roster rosterFixture
 	queues map[string]json.RawMessage
 	fail   []string
+	moves  int
+	clock  uint64
+}
+
+func (f *fixtureReader) Version(_ context.Context, id string) (uint64, error) {
+	for _, q := range f.m.Queues {
+		if q.Form == id {
+			if err := f.failing(q.Name); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if f.moves > 0 {
+		f.moves--
+		f.clock++
+	}
+	return f.clock, nil
 }
 
 func (f *fixtureReader) failing(source string) error {
@@ -158,7 +176,7 @@ func TestClockFixtures(t *testing.T) {
 				if step.Roster != nil {
 					reader.roster = *step.Roster
 				}
-				reader.fail = step.Fail
+				reader.fail, reader.moves = step.Fail, step.Moves
 				if step.LoseStatus {
 					os.Remove(filepath.Join(dir, "status.json"))
 				}
@@ -369,12 +387,17 @@ func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
 		t.Fatalf("outbox after the restart: %v", got)
 	}
 	calls := s.calls(t)
-	if len(calls) != 10 {
-		t.Fatalf("%d calls over two runs, want 10: %v", len(calls), calls)
+	if len(calls) != 18 {
+		t.Fatalf("%d calls over two runs, want 18: %v", len(calls), calls)
 	}
-	for _, args := range calls {
+	for i, args := range calls {
 		if !readOnlyCall(args) {
 			t.Fatalf("the clock ran figaro %v", args)
+		}
+		if slices.Equal(args[:2], []string{"form", "show"}) && !slices.Contains(args, "--version") {
+			if i == 0 || i+1 == len(calls) || !slices.Equal(calls[i-1], append(slices.Clone(args[:4]), "--version", "-j")) || !slices.Equal(calls[i+1], calls[i-1]) {
+				t.Fatalf("state read %v is not between two version reads", args)
+			}
 		}
 	}
 	st, err := loadStatus(filepath.Join(s.state, "status.json"))

@@ -131,6 +131,17 @@
       ]
     },
     {
+      "name": "a form that moves between its version reads is re-read, and one that keeps moving is unknown",
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "version_moves": 2, "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim"], "sources": {"work": "ok", "side": "ok"}}},
+        {"at": "2026-03-01T02:05:00Z", "version_moves": 6, "queues": {"work": {}},
+         "want": {"exit": 1, "conditions": ["work/amber/malformed_claim"], "sources": {"work": "unknown", "side": "ok"}}},
+        {"at": "2026-03-01T02:10:00Z",
+         "want": {"resolve": ["work/amber/malformed_claim"], "sources": {"work": "ok", "side": "ok"}}}
+      ]
+    },
+    {
       "name": "every read failing still completes with every source unknown and nothing spooled",
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "fail": ["roster", "provider", "work", "side"],

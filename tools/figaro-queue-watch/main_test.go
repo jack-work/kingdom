@@ -455,6 +455,10 @@ func fakeFigaroCLI(dir string) int {
 			return 0
 		}
 	}
+	if slices.Equal(call.Args[:2], []string{"form", "show"}) && slices.Contains(call.Args, "--version") {
+		fmt.Println(7)
+		return 0
+	}
 	if slices.Equal(call.Args[:2], []string{"form", "show"}) {
 		body, err := os.ReadFile(filepath.Join(dir, call.Args[3]+".json"))
 		if err != nil {

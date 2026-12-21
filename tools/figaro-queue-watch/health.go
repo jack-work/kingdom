@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -19,6 +21,7 @@ type fleetReader interface {
 	Arias(ctx context.Context) ([]byte, error)
 	Provider(ctx context.Context) ([]byte, error)
 	Form(ctx context.Context, id string) ([]byte, error)
+	Version(ctx context.Context, id string) (uint64, error)
 }
 
 type readCLI struct{ cli }
@@ -37,6 +40,37 @@ func (c readCLI) Provider(ctx context.Context) ([]byte, error) {
 
 func (c readCLI) Form(ctx context.Context, id string) ([]byte, error) {
 	return c.cli.Read(ctx, id)
+}
+
+func (c readCLI) Version(ctx context.Context, id string) (uint64, error) {
+	raw, err := c.call(ctx, "form show --version", "form", "show", "--id", id, "--version", "-j")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 64)
+}
+
+const consistentReads = 3
+
+func readQueue(ctx context.Context, fr fleetReader, id string) (map[string]json.RawMessage, bool) {
+	for range consistentReads {
+		before, err := fr.Version(ctx, id)
+		if err != nil {
+			return nil, false
+		}
+		var f struct{ Queue map[string]json.RawMessage }
+		if !decoded(&f)(fr.Form(ctx, id)) || f.Queue == nil {
+			return nil, false
+		}
+		after, err := fr.Version(ctx, id)
+		if err != nil {
+			return nil, false
+		}
+		if after == before {
+			return f.Queue, true
+		}
+	}
+	return nil, false
 }
 
 type seat struct {
@@ -239,14 +273,14 @@ func observe(ctx context.Context, fr fleetReader, m manifest, problems int, now 
 		r.Missing = append(r.Missing, manifestSource)
 	}
 	for _, q := range m.Queues {
-		var f struct{ Queue map[string]json.RawMessage }
 		r.known[q.Name] = false
-		if !decoded(&f)(fr.Form(ctx, q.Form)) || f.Queue == nil {
+		entries, ok := readQueue(ctx, fr, q.Form)
+		if !ok {
 			r.Missing = append(r.Missing, q.Name)
 			continue
 		}
 		r.known[q.Name] = true
-		r.leases(q.Name, f.Queue)
+		r.leases(q.Name, entries)
 	}
 	for _, v := range r.Issues {
 		slices.Sort(v)
