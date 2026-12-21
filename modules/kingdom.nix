@@ -565,9 +565,10 @@
             ReadWritePaths = [ "${hm.config.xdg.stateHome}/figaro" ];
             NoNewPrivileges = true;
             PrivateTmp = true;
+            PrivateNetwork = true;
             LockPersonality = true;
             RestrictSUIDSGID = true;
-            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+            RestrictAddressFamilies = "AF_UNIX";
             SystemCallArchitectures = "native";
           };
         };

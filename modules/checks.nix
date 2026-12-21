@@ -433,6 +433,7 @@
                 "ReadWritePaths"
                 "NoNewPrivileges"
                 "PrivateTmp"
+                "PrivateNetwork"
                 "LockPersonality"
                 "RestrictSUIDSGID"
                 "RestrictAddressFamilies"
@@ -446,9 +447,10 @@
               ReadWritePaths = [ "/home/operator/.local/state/figaro" ];
               NoNewPrivileges = true;
               PrivateTmp = true;
+              PrivateNetwork = true;
               LockPersonality = true;
               RestrictSUIDSGID = true;
-              RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+              RestrictAddressFamilies = "AF_UNIX";
               SystemCallArchitectures = "native";
             };
           assert sampleHm.systemd.user.timers.figaro-clock-watch.Timer.OnUnitActiveSec == "5min";
