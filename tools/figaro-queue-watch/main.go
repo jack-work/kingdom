@@ -25,12 +25,14 @@ import (
 )
 
 const (
-	exitClean    = 0
-	exitFault    = 1
-	exitUsage    = 2
-	callerLabel  = "figaro-queue-watch"
-	callTimeout  = 30 * time.Second
-	checkTimeout = 45 * time.Second
+	exitClean      = 0
+	exitFault      = 1
+	exitUsage      = 2
+	callerLabel    = "figaro-queue-watch"
+	callTimeout    = 30 * time.Second
+	checkTimeout   = 45 * time.Second
+	stateName      = "figaro-queue-watch"
+	clockStateName = "figaro-clock-watch"
 )
 
 var (
@@ -93,15 +95,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("figaro-queue-watch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run | --health] [--manifest <roles.json>] [--state <dir>]")
+		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run | --health | --clock] [--manifest <roles.json>] [--state <dir>]")
 		fmt.Fprintln(stderr, "\nTell each queue form's owner and studiers when its open entries change. Exit 0 ran, 1 fault, 2 usage.")
 		fmt.Fprintln(stderr)
 		fs.PrintDefaults()
 	}
 	path := fs.String("manifest", defaultManifest(), "role manifest written by the kingdom")
-	dir := fs.String("state", defaultState(), "where each queue form's last watermark is kept")
+	dir := fs.String("state", "", "where state is kept (default "+defaultState(stateName)+", or "+defaultState(clockStateName)+" with --clock)")
 	health := fs.Bool("health", false, "report current fleet and lease status as JSON without messages or changes; exit 1 if incomplete")
 	dryRun := fs.Bool("dry-run", false, "print what a tick would send; send nothing, record nothing")
+	clockCheck := fs.Bool("clock", false, "judge leases and sources with read-only figaro calls; keep status.json and an alert spool under --state; never send; exit 1 if any source is unknown")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitClean
@@ -122,14 +125,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, p := range problems {
 		logger.Print(p)
 	}
+	if *health && *dryRun || *clockCheck && (*health || *dryRun) {
+		fmt.Fprintln(stderr, "figaro-queue-watch: --dry-run, --health and --clock exclude each other")
+		return exitUsage
+	}
+	if *clockCheck {
+		return clockTick(m, len(problems), cmp.Or(*dir, defaultState(clockStateName)), logger)
+	}
 	if *health {
-		if *dryRun {
-			return exitUsage
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 		defer cancel()
 		return audit(ctx, readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, m, len(problems), time.Now(), stdout)
 	}
+	*dir = cmp.Or(*dir, defaultState(stateName))
 	if !*dryRun {
 		unlock, err := lock(*dir)
 		if errors.Is(err, errBusy) {
@@ -155,15 +163,15 @@ func defaultManifest() string {
 	return filepath.Join(dir, "figaro", "roles.json")
 }
 
-func defaultState() string {
+func defaultState(name string) string {
 	if dir := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(dir) {
-		return filepath.Join(dir, "figaro-queue-watch")
+		return filepath.Join(dir, name)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".local", "state", "figaro-queue-watch")
+	return filepath.Join(home, ".local", "state", name)
 }
 
 func loadManifest(path string) (manifest, []string, error) {

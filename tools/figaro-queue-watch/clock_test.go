@@ -1,0 +1,421 @@
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+type rosterFixture struct {
+	Forms  json.RawMessage `json:"forms"`
+	People json.RawMessage `json:"people"`
+	Rounds json.RawMessage `json:"rounds"`
+}
+
+type clockWant struct {
+	Exit          int               `json:"exit"`
+	Open          []string          `json:"open"`
+	Resolve       []string          `json:"resolve"`
+	Conditions    *[]string         `json:"conditions"`
+	Sources       map[string]string `json:"sources"`
+	Counts        map[string]int    `json:"counts"`
+	Delivered     *[]string         `json:"delivered"`
+	SinkError     bool              `json:"sink_error"`
+	NewEpoch      bool              `json:"new_epoch"`
+	EventsThrough *int64            `json:"events_through"`
+}
+
+type clockStep struct {
+	At         time.Time                  `json:"at"`
+	Queues     map[string]json.RawMessage `json:"queues"`
+	Roster     *rosterFixture             `json:"roster"`
+	Fail       []string                   `json:"fail"`
+	SinkDown   bool                       `json:"sink_down"`
+	LoseStatus bool                       `json:"lose_status"`
+	LoseOutbox bool                       `json:"lose_outbox"`
+	Want       clockWant                  `json:"want"`
+}
+
+type clockScenario struct {
+	Name  string      `json:"name"`
+	Sink  bool        `json:"sink"`
+	Keep  int         `json:"keep"`
+	Ticks []clockStep `json:"ticks"`
+}
+
+type clockFixture struct {
+	Manifest  manifest        `json:"manifest"`
+	Roster    rosterFixture   `json:"roster"`
+	Scenarios []clockScenario `json:"scenarios"`
+}
+
+type fixtureReader struct {
+	m      manifest
+	roster rosterFixture
+	queues map[string]json.RawMessage
+	fail   []string
+}
+
+func (f *fixtureReader) failing(source string) error {
+	if slices.Contains(f.fail, source) {
+		return errors.New("figaro: daemon unreachable")
+	}
+	return nil
+}
+
+func (f *fixtureReader) Forms(context.Context) ([]byte, error) {
+	return f.roster.Forms, f.failing(rosterSource)
+}
+
+func (f *fixtureReader) Arias(context.Context) ([]byte, error) {
+	return f.roster.People, f.failing(rosterSource)
+}
+
+func (f *fixtureReader) Provider(context.Context) ([]byte, error) {
+	return []byte(`{"rounds":` + string(f.roster.Rounds) + `}`), f.failing(providerSource)
+}
+
+func (f *fixtureReader) Form(_ context.Context, id string) ([]byte, error) {
+	for _, q := range f.m.Queues {
+		if q.Form != id {
+			continue
+		}
+		if err := f.failing(q.Name); err != nil {
+			return nil, err
+		}
+		body, ok := f.queues[q.Name]
+		if !ok {
+			return nil, fmt.Errorf("figaro: form %s not found", id)
+		}
+		return []byte(`{"queue":` + string(body) + `}`), nil
+	}
+	return nil, fmt.Errorf("figaro: form %s not found", id)
+}
+
+type fakeSink struct {
+	down bool
+	got  []string
+}
+
+func (s *fakeSink) Deliver(_ context.Context, t transition) error {
+	if s.down {
+		return errors.New("sink down")
+	}
+	s.got = append(s.got, t.Key+" "+t.Transition)
+	return nil
+}
+
+func loadClockFixture(t *testing.T) clockFixture {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "clock.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f clockFixture
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func sortedOrEmpty(v []string) []string {
+	out := slices.Clone(v)
+	slices.Sort(out)
+	if out == nil {
+		out = []string{}
+	}
+	return out
+}
+
+func TestClockFixtures(t *testing.T) {
+	f := loadClockFixture(t)
+	for _, sc := range f.Scenarios {
+		t.Run(sc.Name, func(t *testing.T) {
+			dir := t.TempDir()
+			reader := &fixtureReader{m: f.Manifest, roster: f.Roster, queues: map[string]json.RawMessage{}}
+			snk := &fakeSink{}
+			keep := cmp.Or(sc.Keep, outboxKeep)
+			box := outbox{dir: filepath.Join(dir, "outbox"), keep: keep}
+			post := courier{box: box, cursor: filepath.Join(dir, "courier", "cursor.json"), sink: snk}
+			var lastEpoch string
+			var prevThrough int64
+			for i, step := range sc.Ticks {
+				maps.Copy(reader.queues, step.Queues)
+				if step.Roster != nil {
+					reader.roster = *step.Roster
+				}
+				reader.fail = step.Fail
+				if step.LoseStatus {
+					os.Remove(filepath.Join(dir, "status.json"))
+				}
+				if step.LoseOutbox {
+					os.RemoveAll(box.dir)
+				}
+				before, _ := box.seqs()
+				var logs bytes.Buffer
+				c := &clock{read: reader, dir: dir, host: "testhost", keep: keep, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
+				code := c.tick(context.Background(), f.Manifest, 0)
+				where := fmt.Sprintf("tick %d (%s)", i, step.At.Format(time.TimeOnly))
+				if code != step.Want.Exit {
+					t.Fatalf("%s: exit %d, want %d; log %q", where, code, step.Want.Exit, logs.String())
+				}
+				st, err := loadStatus(filepath.Join(dir, "status.json"))
+				if err != nil {
+					t.Fatalf("%s: %v", where, err)
+				}
+				var opens, resolves []string
+				for _, line := range strings.Split(logs.String(), "\n") {
+					rest, ok := strings.CutPrefix(line, "would alert: ")
+					if !ok {
+						continue
+					}
+					key, kind, _ := strings.Cut(rest, " ")
+					if kind == opened {
+						opens = append(opens, key)
+					} else {
+						resolves = append(resolves, key)
+					}
+				}
+				after, _ := box.seqs()
+				for _, seq := range after {
+					if slices.Contains(before, seq) {
+						continue
+					}
+					ev, err := box.event(seq)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if ev.Epoch != st.Epoch || ev.Tick != st.Seq || !ev.At.Equal(step.At) || !strings.Contains(logs.String(), "would alert: "+ev.Key+" "+ev.Transition+"\n") {
+						t.Fatalf("%s: event %d %+v does not match tick %d of epoch %s or the log %q", where, seq, ev, st.Seq, st.Epoch, logs.String())
+					}
+				}
+				for i := 1; i < len(after); i++ {
+					if after[i] != after[i-1]+1 {
+						t.Fatalf("%s: outbox seqs %v are not contiguous", where, after)
+					}
+				}
+				if !slices.Equal(sortedOrEmpty(opens), sortedOrEmpty(step.Want.Open)) || !slices.Equal(sortedOrEmpty(resolves), sortedOrEmpty(step.Want.Resolve)) {
+					t.Fatalf("%s: opened %v resolved %v, want %v and %v", where, opens, resolves, step.Want.Open, step.Want.Resolve)
+				}
+				if w := step.Want.Conditions; w != nil {
+					var keys []string
+					for _, c := range st.Conditions {
+						keys = append(keys, c.Key)
+					}
+					if !slices.Equal(sortedOrEmpty(keys), sortedOrEmpty(*w)) {
+						t.Fatalf("%s: conditions %v, want %v", where, keys, *w)
+					}
+				}
+				for name, want := range step.Want.Sources {
+					if st.Sources[name] != want {
+						t.Fatalf("%s: source %s is %q, want %q", where, name, st.Sources[name], want)
+					}
+				}
+				for name, want := range step.Want.Counts {
+					if st.Counts[name] != want {
+						t.Fatalf("%s: count %s is %d, want %d (%v)", where, name, st.Counts[name], want, st.Counts)
+					}
+				}
+				if st.Schema != statusSchema || st.Host != "testhost" || !st.CompletedAt.Equal(step.At) || st.Seq != int64(i+1) && !step.LoseStatus {
+					t.Fatalf("%s: status header %+v", where, st)
+				}
+				if !step.Want.NewEpoch && st.EventsThrough-prevThrough != int64(len(opens)+len(resolves)) {
+					t.Fatalf("%s: events_through moved %d -> %d for %d events", where, prevThrough, st.EventsThrough, len(opens)+len(resolves))
+				}
+				prevThrough = st.EventsThrough
+				if w := step.Want.EventsThrough; w != nil && st.EventsThrough != *w {
+					t.Fatalf("%s: events_through %d, want %d", where, st.EventsThrough, *w)
+				}
+				if i > 0 && (st.Epoch != lastEpoch) != step.Want.NewEpoch {
+					t.Fatalf("%s: epoch %s after %s, new epoch wanted: %v", where, st.Epoch, lastEpoch, step.Want.NewEpoch)
+				}
+				lastEpoch = st.Epoch
+				if !sc.Sink {
+					continue
+				}
+				snk.down, snk.got = step.SinkDown, nil
+				if err := post.flush(context.Background()); (err != nil) != step.Want.SinkError {
+					t.Fatalf("%s: courier %v, error wanted: %v", where, err, step.Want.SinkError)
+				}
+				if w := step.Want.Delivered; w != nil && !reflect.DeepEqual(append([]string{}, snk.got...), append([]string{}, *w...)) {
+					t.Fatalf("%s: delivered %v, want %v", where, snk.got, *w)
+				}
+			}
+		})
+	}
+}
+
+var clockReadVerbs = [][]string{{"form", "show"}, {"form", "ls"}, {"list"}, {"doctor", "provider"}, {"form", "log"}}
+
+func readOnlyCall(args []string) bool {
+	if !slices.Contains(args, "-j") {
+		return false
+	}
+	for _, verb := range clockReadVerbs {
+		if len(args) >= len(verb) && slices.Equal(args[:len(verb)], verb) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestReadOnlyCallRefusesEveryOtherVerb(t *testing.T) {
+	for _, args := range [][]string{{"send", "-f", "--id", "@0000000a", "--", "hi"}, {"set", "--id", "@0000000a", "k", "v"}, {"new", "-j", "--", "hi"}, {"decide", "-j", "--", "q"}, {"form", "show", "--id", "@000000b1"}, {"form", "set", "-j"}, {"state", "set", "k", "v"}} {
+		if readOnlyCall(args) {
+			t.Fatalf("%v passed the allowlist", args)
+		}
+	}
+	for _, args := range [][]string{{"form", "show", "--id", "@000000b1", "-j"}, {"form", "ls", "-j"}, {"list", "-j"}, {"doctor", "provider", "-j", "-c", "200"}, {"form", "log", "--id", "@000000b1", "-j"}} {
+		if !readOnlyCall(args) {
+			t.Fatalf("%v failed the allowlist", args)
+		}
+	}
+}
+
+type stubFigaro struct {
+	dir, manifest, state string
+}
+
+func newStubFigaro(t *testing.T) stubFigaro {
+	t.Helper()
+	dir := t.TempDir()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(exe, filepath.Join(dir, "figaro")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_FIGARO_DIR", dir)
+	f := loadClockFixture(t)
+	m, _ := json.Marshal(f.Manifest)
+	files := map[string]string{
+		"roles.json":     string(m),
+		"form-ls.json":   string(f.Roster.Forms),
+		"list.json":      string(f.Roster.People),
+		"provider.json":  `{"rounds":[]}`,
+		"@000000b1.json": `{"queue":{"amber":{"state":"claimed","claimed_by":"Pilot"},"birch":{"state":"claimed","claimed_by":{"role":"Pilot","aria":"a1","lease_until":"2020-01-01T00:00:00Z"}}}}`,
+		"@000000b2.json": `{"queue":{}}`,
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return stubFigaro{dir: dir, manifest: filepath.Join(dir, "roles.json"), state: filepath.Join(dir, "state")}
+}
+
+func (s stubFigaro) run(args ...string) (int, string) {
+	var stdout, stderr bytes.Buffer
+	code := run(append([]string{"--manifest", s.manifest, "--state", s.state}, args...), &stdout, &stderr)
+	return code, stdout.String() + stderr.String()
+}
+
+func (s stubFigaro) calls(t *testing.T) [][]string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(s.dir, "calls.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out [][]string
+	for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
+		var c fakeCall
+		if err := json.Unmarshal([]byte(line), &c); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, c.Args)
+	}
+	return out
+}
+
+func (s stubFigaro) outboxEvents(t *testing.T) []int64 {
+	t.Helper()
+	seqs, err := outbox{dir: filepath.Join(s.state, "outbox")}.seqs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return seqs
+}
+
+func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
+	s := newStubFigaro(t)
+	code, out := s.run("--clock")
+	if code != exitClean || !strings.Contains(out, "would alert: work/amber/malformed_claim open") || !strings.Contains(out, "would alert: work/birch/expired_lease open") {
+		t.Fatalf("first run: %d %q", code, out)
+	}
+	if got := s.outboxEvents(t); !slices.Equal(got, []int64{1, 2}) {
+		t.Fatalf("outbox after the first run: %v", got)
+	}
+	code, out = s.run("--clock")
+	if code != exitClean || strings.Contains(out, "would alert") {
+		t.Fatalf("second run, a new process on the same state: %d %q", code, out)
+	}
+	if got := s.outboxEvents(t); !slices.Equal(got, []int64{1, 2}) {
+		t.Fatalf("outbox after the restart: %v", got)
+	}
+	calls := s.calls(t)
+	if len(calls) != 10 {
+		t.Fatalf("%d calls over two runs, want 10: %v", len(calls), calls)
+	}
+	for _, args := range calls {
+		if !readOnlyCall(args) {
+			t.Fatalf("the clock ran figaro %v", args)
+		}
+	}
+	st, err := loadStatus(filepath.Join(s.state, "status.json"))
+	if err != nil || st.Seq != 2 || st.EventsThrough != 2 || len(st.Conditions) != 2 {
+		t.Fatalf("status %+v %v", st, err)
+	}
+}
+
+func TestClockSurvivesADeadModelRoute(t *testing.T) {
+	s := newStubFigaro(t)
+	t.Setenv("FAKE_FIGARO_FAIL", "1")
+	code, out := s.run("--clock")
+	if code != exitFault || strings.Contains(out, "would alert") {
+		t.Fatalf("%d %q", code, out)
+	}
+	st, err := loadStatus(filepath.Join(s.state, "status.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"roster": "unknown", "provider": "unknown", "manifest": "ok", "work": "unknown", "side": "unknown"}
+	if !maps.Equal(st.Sources, want) || len(st.Conditions) != 0 || st.Seq != 1 {
+		t.Fatalf("status %+v", st)
+	}
+	for _, args := range s.calls(t) {
+		if !readOnlyCall(args) {
+			t.Fatalf("with the route down the clock ran figaro %v", args)
+		}
+	}
+	if got := s.outboxEvents(t); len(got) != 0 {
+		t.Fatalf("outbox %v", got)
+	}
+}
+
+func TestClockFlagsExcludeTheOtherModes(t *testing.T) {
+	s := newStubFigaro(t)
+	for _, extra := range []string{"--health", "--dry-run"} {
+		if code, _ := s.run("--clock", extra); code != exitUsage {
+			t.Fatalf("--clock %s exited %d", extra, code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, "calls.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a refused flag set still called figaro")
+	}
+}

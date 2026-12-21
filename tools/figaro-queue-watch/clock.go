@@ -1,0 +1,222 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	statusSchema = 1
+	opened       = "open"
+	resolved     = "resolve"
+)
+
+type condition struct {
+	Key       string    `json:"key"`
+	Condition string    `json:"condition"`
+	Queue     string    `json:"queue"`
+	Entry     string    `json:"entry"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+}
+
+type status struct {
+	Schema        int               `json:"schema"`
+	CompletedAt   time.Time         `json:"completed_at"`
+	Seq           int64             `json:"seq"`
+	Host          string            `json:"host"`
+	Epoch         string            `json:"epoch"`
+	EventsThrough int64             `json:"events_through"`
+	Sources       map[string]string `json:"sources"`
+	Counts        map[string]int    `json:"counts"`
+	Conditions    []condition       `json:"conditions"`
+}
+
+type transition struct {
+	Epoch      string    `json:"epoch"`
+	Seq        int64     `json:"seq"`
+	Tick       int64     `json:"tick"`
+	Key        string    `json:"key"`
+	Queue      string    `json:"queue"`
+	Entry      string    `json:"entry"`
+	Condition  string    `json:"condition"`
+	Transition string    `json:"transition"`
+	At         time.Time `json:"at"`
+}
+
+type clock struct {
+	read fleetReader
+	dir  string
+	host string
+	keep int
+	now  func() time.Time
+	log  *log.Logger
+}
+
+func (c *clock) statusPath() string { return filepath.Join(c.dir, "status.json") }
+
+func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
+	prev, err := loadStatus(c.statusPath())
+	if err != nil {
+		c.log.Printf("status unreadable, starting afresh: %v", err)
+	}
+	now := c.now().UTC()
+	seen := observe(ctx, c.read, m, problems, now)
+	conds, moves := reconcile(prev.Conditions, seen, now)
+	box := outbox{dir: filepath.Join(c.dir, "outbox"), keep: c.keep}
+	tick := prev.Seq + 1
+	written, err := box.append(moves, tick, now)
+	if err != nil {
+		c.log.Printf("outbox: %v; status kept at seq %d so the next tick retries", err, prev.Seq)
+		return exitFault
+	}
+	for _, t := range written {
+		c.log.Printf("would alert: %s %s", t.Key, t.Transition)
+	}
+	head, err := box.head()
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds}
+	code := exitClean
+	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
+		c.log.Printf("status: %v", err)
+		code = exitFault
+	}
+	for _, name := range slices.Sorted(maps.Keys(next.Sources)) {
+		if next.Sources[name] != "ok" {
+			c.log.Printf("source %s unknown", name)
+			code = exitFault
+		}
+	}
+	return code
+}
+
+func reconcile(prev []condition, seen summary, now time.Time) ([]condition, []transition) {
+	current := map[string]finding{}
+	for _, f := range seen.findings {
+		current[f.key()] = f
+	}
+	var next []condition
+	var moves []transition
+	for _, c := range prev {
+		ok, tracked := seen.known[c.Queue]
+		switch _, still := current[c.Key]; {
+		case tracked && !ok:
+			next = append(next, c)
+		case still:
+			c.LastSeen = now
+			next = append(next, c)
+		default:
+			moves = append(moves, transition{Key: c.Key, Queue: c.Queue, Entry: c.Entry, Condition: c.Condition, Transition: resolved, At: now})
+		}
+		delete(current, c.Key)
+	}
+	for key, f := range current {
+		next = append(next, condition{Key: key, Condition: f.Condition, Queue: f.Queue, Entry: f.Entry, FirstSeen: now, LastSeen: now})
+		moves = append(moves, transition{Key: key, Queue: f.Queue, Entry: f.Entry, Condition: f.Condition, Transition: opened, At: now})
+	}
+	slices.SortFunc(next, func(a, b condition) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortFunc(moves, func(a, b transition) int { return strings.Compare(a.Key, b.Key) })
+	return next, moves
+}
+
+func sources(seen summary) map[string]string {
+	out := map[string]string{}
+	for name, ok := range seen.known {
+		out[name] = "unknown"
+		if ok {
+			out[name] = "ok"
+		}
+	}
+	return out
+}
+
+func counts(seen summary, conds []condition) map[string]int {
+	out := map[string]int{"seats": seen.Seats, "conditions": len(conds)}
+	for q, n := range seen.Open {
+		out["open."+q] = n
+	}
+	for k, n := range seen.Traffic {
+		out["requests."+k] = n
+	}
+	return out
+}
+
+func loadStatus(path string) (status, error) {
+	var s status
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return s, err
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return status{}, err
+	}
+	if s.Schema != statusSchema {
+		return status{}, fmt.Errorf("schema %d, want %d", s.Schema, statusSchema)
+	}
+	return s, nil
+}
+
+func writeJSONAtomic(path string, v any) error {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, append(raw, '\n'))
+}
+
+func writeFileAtomic(path string, raw []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(raw); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func clockTick(m manifest, problems int, dir string, logger *log.Logger) int {
+	unlock, err := lock(dir)
+	if errors.Is(err, errBusy) {
+		logger.Print(err)
+		return exitClean
+	}
+	if err != nil {
+		logger.Print(err)
+		return exitFault
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
+	defer cancel()
+	host, _ := os.Hostname()
+	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, host: host, keep: outboxKeep, now: time.Now, log: logger}
+	return c.tick(ctx, m, problems)
+}

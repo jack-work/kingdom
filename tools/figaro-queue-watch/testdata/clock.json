@@ -1,0 +1,141 @@
+{
+  "manifest": {
+    "roles": [{"name": "pilot", "form": "@0000000a", "managed": ["chartered.seat"]}],
+    "queues": [
+      {"name": "work", "form": "@000000b1", "owner": "@0000000a", "studiers": []},
+      {"name": "side", "form": "@000000b2", "owner": "@0000000a", "studiers": []}
+    ]
+  },
+  "roster": {
+    "forms": [{"id": "@0000000a", "target_aria": "a1"}],
+    "people": [{"id": "a1", "provider": "p", "model": "m"}],
+    "rounds": []
+  },
+  "scenarios": [
+    {
+      "name": "a lease passing with no mutation opens once and a restart does not re-open",
+      "ticks": [
+        {"at": "2026-03-01T00:00:00Z", "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}, "side": {}},
+         "want": {"conditions": [], "sources": {"roster": "ok", "provider": "ok", "manifest": "ok", "work": "ok", "side": "ok"}}},
+        {"at": "2026-03-01T01:00:00Z", "want": {"open": ["work/amber/expired_lease"], "conditions": ["work/amber/expired_lease"]}},
+        {"at": "2026-03-01T01:05:00Z", "want": {"conditions": ["work/amber/expired_lease"]}},
+        {"at": "2026-03-01T01:10:00Z", "want": {"conditions": ["work/amber/expired_lease"]}}
+      ]
+    },
+    {
+      "name": "an incident opens once and resolves once across many ticks",
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}, "side": {}},
+         "want": {"open": ["work/amber/expired_lease"]}},
+        {"at": "2026-03-01T02:05:00Z", "want": {}},
+        {"at": "2026-03-01T02:10:00Z", "want": {}},
+        {"at": "2026-03-01T02:15:00Z", "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-02T01:00:00Z"}}}},
+         "want": {"resolve": ["work/amber/expired_lease"], "conditions": []}},
+        {"at": "2026-03-01T02:20:00Z", "want": {"conditions": []}},
+        {"at": "2026-03-01T02:25:00Z", "want": {"conditions": []}}
+      ]
+    },
+    {
+      "name": "an unreadable queue is unknown: it neither opens nor resolves its entries",
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}, "side": {}},
+         "want": {"open": ["work/amber/expired_lease"]}},
+        {"at": "2026-03-01T02:05:00Z", "fail": ["work"], "queues": {"work": {"amber": {"state": "done"}, "late": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T00:00:00Z"}}}},
+         "want": {"exit": 1, "conditions": ["work/amber/expired_lease"], "sources": {"work": "unknown", "side": "ok"}}},
+        {"at": "2026-03-01T02:10:00Z", "fail": ["work"], "want": {"exit": 1, "conditions": ["work/amber/expired_lease"]}},
+        {"at": "2026-03-01T02:15:00Z", "want": {"open": ["work/late/expired_lease"], "resolve": ["work/amber/expired_lease"], "sources": {"work": "ok"}}}
+      ]
+    },
+    {
+      "name": "an unreadable roster holds seat incidents and unknowns the provider",
+      "ticks": [
+        {"at": "2026-03-01T00:00:00Z", "queues": {"work": {}, "side": {}}, "roster": {"forms": [{"id": "@0000000a", "target_aria": "gone"}], "people": [{"id": "a1", "provider": "p", "model": "m"}], "rounds": []},
+         "want": {"open": ["roster/pilot/unavailable"]}},
+        {"at": "2026-03-01T00:05:00Z", "fail": ["roster"], "roster": {"forms": [{"id": "@0000000a", "target_aria": "a1"}], "people": [{"id": "a1", "provider": "p", "model": "m"}], "rounds": []},
+         "want": {"exit": 1, "conditions": ["roster/pilot/unavailable"], "sources": {"roster": "unknown", "provider": "unknown"}}},
+        {"at": "2026-03-01T00:10:00Z", "want": {"resolve": ["roster/pilot/unavailable"], "sources": {"roster": "ok", "provider": "ok"}}}
+      ]
+    },
+    {
+      "name": "one string claimed_by among valid entries is malformed_claim and the rest still count",
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {
+          "amber": {"state": "claimed", "claimed_by": "Pilot"},
+          "birch": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}},
+          "cedar": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-02T01:00:00Z"}},
+          "dune": "posted",
+          "elm": {"state": "done", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim", "work/birch/expired_lease", "work/dune/malformed_entry"], "counts": {"open.work": 4, "conditions": 3}, "sources": {"work": "ok"}}}
+      ]
+    },
+    {
+      "name": "two entries racing to expire stay separate incidents",
+      "ticks": [
+        {"at": "2026-03-01T00:30:00Z", "queues": {"side": {}, "work": {
+          "amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}},
+          "birch": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a2", "lease_until": "2026-03-01T01:00:00Z"}}}},
+         "want": {}},
+        {"at": "2026-03-01T01:00:00Z", "want": {"open": ["work/amber/expired_lease", "work/birch/expired_lease"]}},
+        {"at": "2026-03-01T01:05:00Z", "queues": {"work": {
+          "amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}},
+          "birch": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a2", "lease_until": "2026-03-01T09:00:00Z"}}}},
+         "want": {"resolve": ["work/birch/expired_lease"], "conditions": ["work/amber/expired_lease"]}}
+      ]
+    },
+    {
+      "name": "a crash after spooling but before status does not spool the open twice",
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}, "side": {}},
+         "want": {"open": ["work/amber/expired_lease"]}},
+        {"at": "2026-03-01T02:05:00Z", "lose_status": true, "want": {"conditions": ["work/amber/expired_lease"]}}
+      ]
+    },
+    {
+      "name": "a failing sink leaves the cursor, so the transition is retried and delivered once",
+      "sink": true,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "sink_down": true, "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}, "side": {}},
+         "want": {"open": ["work/amber/expired_lease"], "delivered": [], "sink_error": true}},
+        {"at": "2026-03-01T02:05:00Z", "sink_down": true, "want": {"delivered": [], "sink_error": true}},
+        {"at": "2026-03-01T02:10:00Z", "want": {"delivered": ["work/amber/expired_lease open"]}},
+        {"at": "2026-03-01T02:15:00Z", "want": {"delivered": []}},
+        {"at": "2026-03-01T02:20:00Z", "queues": {"work": {"amber": {"state": "done"}}}, "want": {"resolve": ["work/amber/expired_lease"], "delivered": ["work/amber/expired_lease resolve"]}}
+      ]
+    },
+    {
+      "name": "seq stays contiguous; a lost outbox starts a new epoch at seq 1 and the courier follows",
+      "sink": true,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {
+          "amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}},
+          "birch": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/expired_lease", "work/birch/malformed_claim"], "events_through": 2, "delivered": ["work/amber/expired_lease open", "work/birch/malformed_claim open"]}},
+        {"at": "2026-03-01T02:05:00Z", "queues": {"work": {"amber": {"state": "done"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"resolve": ["work/amber/expired_lease"], "events_through": 3, "delivered": ["work/amber/expired_lease resolve"]}},
+        {"at": "2026-03-01T02:10:00Z", "lose_outbox": true, "queues": {"work": {"birch": {"state": "done"}}},
+         "want": {"resolve": ["work/birch/malformed_claim"], "new_epoch": true, "events_through": 1, "delivered": ["work/birch/malformed_claim resolve"]}}
+      ]
+    },
+    {
+      "name": "a trimmed outbox reports the gap to the courier before the kept events",
+      "sink": true,
+      "keep": 2,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "sink_down": true, "queues": {"side": {}, "work": {
+          "amber": {"state": "claimed", "claimed_by": "Pilot"},
+          "birch": {"state": "claimed", "claimed_by": "Pilot"},
+          "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 3, "delivered": [], "sink_error": true}},
+        {"at": "2026-03-01T02:05:00Z",
+         "want": {"events_through": 3, "delivered": ["outbox/1-1/trimmed gap", "work/birch/malformed_claim open", "work/cedar/malformed_claim open"]}}
+      ]
+    },
+    {
+      "name": "every read failing still completes with every source unknown and nothing spooled",
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "fail": ["roster", "provider", "work", "side"],
+         "want": {"exit": 1, "conditions": [], "sources": {"roster": "unknown", "provider": "unknown", "manifest": "ok", "work": "unknown", "side": "unknown"}}}
+      ]
+    }
+  ]
+}

@@ -438,6 +438,23 @@ func fakeFigaroCLI(dir string) int {
 	}
 	fmt.Fprintf(f, "%s\n", line)
 	f.Close()
+	if os.Getenv("FAKE_FIGARO_FAIL") != "" {
+		fmt.Fprintln(os.Stderr, "error: provider route down")
+		return 1
+	}
+	for _, served := range []struct {
+		args []string
+		file string
+	}{{[]string{"form", "ls", "-j"}, "form-ls.json"}, {[]string{"list", "-j"}, "list.json"}, {[]string{"doctor", "provider", "-j", "-c", "200"}, "provider.json"}} {
+		if slices.Equal(call.Args, served.args) {
+			body, err := os.ReadFile(filepath.Join(dir, served.file))
+			if err != nil {
+				return 1
+			}
+			os.Stdout.Write(body)
+			return 0
+		}
+	}
 	if slices.Equal(call.Args[:2], []string{"form", "show"}) {
 		body, err := os.ReadFile(filepath.Join(dir, call.Args[3]+".json"))
 		if err != nil {
