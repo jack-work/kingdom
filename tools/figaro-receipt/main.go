@@ -206,6 +206,9 @@ func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req re
 			if recs[i].Stage != req.stage {
 				return "", fmt.Errorf("event %s is r%d at stage %s, not %s", req.event, i+1, recs[i].Stage, req.stage)
 			}
+			if !sameRequest(recs[i], entry, req) {
+				return "", fmt.Errorf("event %s is r%d with other content", req.event, i+1)
+			}
 			return fmt.Sprintf("already recorded r%d", i+1), nil
 		}
 		var owner string
@@ -380,6 +383,17 @@ func decide(pol policy, seats *seating, entryOwner string, req request, recs []r
 		return record{}, fmt.Errorf("role %s is not the responsible role %s", req.by.Role, responsible)
 	}
 	return rec, nil
+}
+
+func sameRequest(rec record, entry map[string]json.RawMessage, req request) bool {
+	due := ""
+	if req.due != nil {
+		due = req.due.UTC().Format(time.RFC3339)
+	}
+	var state string
+	json.Unmarshal(entry["state"], &state)
+	return rec.By == req.by && rec.Owner == req.owner && deref(rec.Due) == due &&
+		slices.Equal(rec.Evidence, req.evidence) && (req.state == "" || req.state == state)
 }
 
 func deref(s *string) string {

@@ -663,6 +663,69 @@
    }
   },
   {
+   "name": "the same event with another due, state and evidence is a conflict",
+   "form": "claimed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "claim-1",
+    "--due",
+    "2026-12-20T23:00:00Z",
+    "--state",
+    "done",
+    "--evidence",
+    "x"
+   ],
+   "want": {
+    "code": 1,
+    "err": "event claim-1 is r1 with other content"
+   }
+  },
+  {
+   "name": "the same event from another role is a conflict",
+   "form": "claimed",
+   "writer": "stranger",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "claim-1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "event claim-1 is r1 with other content"
+   }
+  },
+  {
+   "name": "the same event naming another next owner is a conflict",
+   "form": "claimed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "claim-1",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--owner",
+    "@22222222222222222222222222222222"
+   ],
+   "want": {
+    "code": 1,
+    "err": "event claim-1 is r1 with other content"
+   }
+  },
+  {
    "name": "the same event at another stage is a fault",
    "form": "claimed",
    "writer": "lead",
