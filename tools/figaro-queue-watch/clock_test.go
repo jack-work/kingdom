@@ -35,6 +35,8 @@ type clockWant struct {
 	SinkError     bool              `json:"sink_error"`
 	NewEpoch      bool              `json:"new_epoch"`
 	EventsThrough *int64            `json:"events_through"`
+	Acked         *int64            `json:"acked"`
+	Kept          *[]int64          `json:"kept"`
 }
 
 type clockStep struct {
@@ -43,6 +45,9 @@ type clockStep struct {
 	Roster     *rosterFixture             `json:"roster"`
 	Fail       []string                   `json:"fail"`
 	SinkDown   bool                       `json:"sink_down"`
+	AckLag     int64                      `json:"ack_lag"`
+	AckEpoch   string                     `json:"ack_epoch"`
+	AckOver    bool                       `json:"ack_over"`
 	LoseStatus bool                       `json:"lose_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
 	Moves      int                        `json:"version_moves"`
@@ -123,16 +128,26 @@ func (f *fixtureReader) Form(_ context.Context, id string) ([]byte, error) {
 }
 
 type fakeSink struct {
-	down bool
-	got  []string
+	down     bool
+	lag      int64
+	epoch    string
+	overshot bool
+	got      []string
 }
 
-func (s *fakeSink) Deliver(_ context.Context, t transition) error {
+func (s *fakeSink) Send(_ context.Context, batch []transition) (position, error) {
 	if s.down {
-		return errors.New("sink down")
+		return position{}, errors.New("sink down")
 	}
-	s.got = append(s.got, t.Key+" "+t.Transition)
-	return nil
+	for _, t := range batch {
+		s.got = append(s.got, t.Key+" "+t.Transition)
+	}
+	last := batch[len(batch)-1]
+	ack := position{Epoch: cmp.Or(s.epoch, last.Epoch), Seq: last.Seq - s.lag}
+	if s.overshot {
+		ack.Seq = last.Seq + 1
+	}
+	return ack, nil
 }
 
 func loadClockFixture(t *testing.T) clockFixture {
@@ -168,7 +183,7 @@ func TestClockFixtures(t *testing.T) {
 			snk := &fakeSink{}
 			keep := cmp.Or(sc.Keep, outboxKeep)
 			box := outbox{dir: filepath.Join(dir, "outbox"), keep: keep}
-			post := courier{box: box, cursor: filepath.Join(dir, "courier", "cursor.json"), sink: snk}
+			post := courier{box: box, sink: snk}
 			var lastEpoch string
 			var prevThrough int64
 			for i, step := range sc.Ticks {
@@ -265,12 +280,22 @@ func TestClockFixtures(t *testing.T) {
 				if !sc.Sink {
 					continue
 				}
-				snk.down, snk.got = step.SinkDown, nil
+				snk.down, snk.lag, snk.epoch, snk.overshot, snk.got = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, nil
 				if err := post.flush(context.Background()); (err != nil) != step.Want.SinkError {
 					t.Fatalf("%s: courier %v, error wanted: %v", where, err, step.Want.SinkError)
 				}
 				if w := step.Want.Delivered; w != nil && !reflect.DeepEqual(append([]string{}, snk.got...), append([]string{}, *w...)) {
 					t.Fatalf("%s: delivered %v, want %v", where, snk.got, *w)
+				}
+				if w := step.Want.Acked; w != nil {
+					if got, _ := post.acked(st.Epoch); got.Seq != *w {
+						t.Fatalf("%s: acked through %d, want %d", where, got.Seq, *w)
+					}
+				}
+				if w := step.Want.Kept; w != nil {
+					if got, _ := box.seqs(); !slices.Equal(append([]int64{}, got...), *w) {
+						t.Fatalf("%s: outbox keeps %v, want %v", where, got, *w)
+					}
 				}
 			}
 		})

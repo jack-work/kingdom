@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -35,6 +36,7 @@ type trimmed struct {
 func (o outbox) eventsDir() string   { return filepath.Join(o.dir, "events") }
 func (o outbox) epochPath() string   { return filepath.Join(o.dir, "epoch") }
 func (o outbox) trimmedPath() string { return filepath.Join(o.dir, "trimmed.json") }
+func (o outbox) ackedPath() string   { return filepath.Join(o.dir, "acked.json") }
 func (o outbox) eventPath(seq int64) string {
 	return filepath.Join(o.eventsDir(), fmt.Sprintf("%012d.json", seq))
 }
@@ -58,8 +60,10 @@ func (o outbox) ensureEpoch() (string, error) {
 	if err := os.RemoveAll(o.eventsDir()); err != nil {
 		return "", err
 	}
-	if err := os.Remove(o.trimmedPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
+	for _, stale := range []string{o.trimmedPath(), o.ackedPath()} {
+		if err := os.Remove(stale); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
 	}
 	id := make([]byte, 16)
 	rand.Read(id)
@@ -130,6 +134,11 @@ func (o outbox) head() (position, error) {
 	if len(seqs) > 0 {
 		p.Seq = max(p.Seq, seqs[len(seqs)-1])
 	}
+	acked, err := courier{box: o}.acked(epoch)
+	if err != nil {
+		return position{}, err
+	}
+	p.Seq = max(p.Seq, acked.Seq)
 	return p, nil
 }
 
@@ -188,13 +197,32 @@ func (o outbox) trim(epoch string, seqs []int64) error {
 }
 
 type sink interface {
-	Deliver(ctx context.Context, t transition) error
+	Send(ctx context.Context, batch []transition) (position, error)
 }
 
 type courier struct {
-	box    outbox
-	cursor string
-	sink   sink
+	box   outbox
+	sink  sink
+	batch int
+}
+
+func (c courier) acked(epoch string) (position, error) {
+	cur := position{Epoch: epoch}
+	raw, err := os.ReadFile(c.box.ackedPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return cur, nil
+	}
+	if err != nil {
+		return cur, err
+	}
+	var held position
+	if err := json.Unmarshal(raw, &held); err != nil {
+		return cur, fmt.Errorf("cursor: %w", err)
+	}
+	if held.Epoch == epoch {
+		cur = held
+	}
+	return cur, nil
 }
 
 func (c courier) flush(ctx context.Context) error {
@@ -205,47 +233,55 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var cur position
-	if raw, err := os.ReadFile(c.cursor); err == nil {
-		if err := json.Unmarshal(raw, &cur); err != nil {
-			return fmt.Errorf("cursor: %w", err)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	cur, err := c.acked(epoch)
+	if err != nil {
 		return err
 	}
-	if cur.Epoch != epoch {
-		cur = position{Epoch: epoch}
-	}
-	advance := func(t transition) error {
-		if err := c.sink.Deliver(ctx, t); err != nil {
-			return fmt.Errorf("%s %s: %w", t.Key, t.Transition, err)
-		}
-		cur.Seq = t.Seq
-		return writeJSONAtomic(c.cursor, cur)
-	}
+	var batch []transition
 	cut, err := c.box.trimmed()
 	if err != nil {
 		return err
 	}
 	if cut.Epoch == epoch && cur.Seq < cut.Through {
 		key := fmt.Sprintf("outbox/%d-%d/trimmed", cur.Seq+1, cut.Through)
-		if err := advance(transition{Epoch: epoch, Seq: cut.Through, Key: key, Queue: "outbox", Condition: "trimmed", Transition: "gap"}); err != nil {
-			return err
-		}
+		batch = append(batch, transition{Epoch: epoch, Seq: cut.Through, Key: key, Queue: "outbox", Condition: "trimmed", Transition: "gap"})
 	}
 	seqs, err := c.box.seqs()
 	if err != nil {
 		return err
 	}
 	for _, seq := range seqs {
-		if seq <= cur.Seq {
+		if seq <= cur.Seq || len(batch) >= cmp.Or(c.batch, 2000) {
 			continue
 		}
 		t, err := c.box.event(seq)
 		if err != nil {
 			return err
 		}
-		if err := advance(t); err != nil {
+		batch = append(batch, t)
+	}
+	if len(batch) == 0 {
+		return nil
+	}
+	ack, err := c.sink.Send(ctx, batch)
+	if err != nil {
+		return err
+	}
+	sent := batch[len(batch)-1].Seq
+	if ack.Epoch != epoch || ack.Seq > sent {
+		return fmt.Errorf("ack %s %d refused: sent epoch %s through %d", ack.Epoch, ack.Seq, epoch, sent)
+	}
+	if ack.Seq <= cur.Seq {
+		return nil
+	}
+	if err := writeJSONAtomic(c.box.ackedPath(), ack); err != nil {
+		return err
+	}
+	for _, seq := range seqs {
+		if seq > ack.Seq {
+			break
+		}
+		if err := os.Remove(c.box.eventPath(seq)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
