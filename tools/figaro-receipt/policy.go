@@ -87,6 +87,64 @@ type seating struct {
 	regiment map[string]string
 	cross    map[string]bool
 	alias    map[string]string
+	targets  map[string]designation
+}
+
+type designation struct {
+	Target   string `json:"target,omitempty"`
+	Executor string `json:"executor_role,omitempty"`
+	Verifier string `json:"verifier_role,omitempty"`
+}
+
+var deployStages = []string{stageOrdered, stageRunning, stageLive, stageVerified}
+
+func (s *seating) designate(req request, rec record, recs []record) (designation, error) {
+	d := req.designation
+	if rec.Stage == stageAuthorized && rec.Type == typeMove {
+		want, ok := s.targets[d.Target]
+		switch {
+		case d.Target == "" || d.Executor == "" || d.Verifier == "":
+			return d, fmt.Errorf("stage %s needs --target, --executor and --verifier", stageAuthorized)
+		case !ok:
+			return d, fmt.Errorf("target %q has no declared policy in the role seats file", d.Target)
+		case d.Executor == req.by.Role || d.Verifier == req.by.Role:
+			return d, fmt.Errorf("role %s may not designate itself", req.by.Role)
+		case d != want:
+			return d, fmt.Errorf("target %s designates executor %s and verifier %s", d.Target, want.Executor, want.Verifier)
+		}
+		return d, nil
+	}
+	var authorized *record
+	for i := range recs {
+		if r := recs[i]; r.Attempt != rec.Attempt {
+			authorized = nil
+		} else if r.Stage == stageAuthorized && r.Type == typeMove {
+			authorized = &recs[i]
+		}
+	}
+	if authorized == nil {
+		if d != (designation{}) {
+			return d, fmt.Errorf("a designation is recorded only at stage %s", stageAuthorized)
+		}
+		if slices.Contains(deployStages, rec.Stage) {
+			return d, fmt.Errorf("stage %s needs the designation an authorized receipt records; attempt %d has none", rec.Stage, rec.Attempt)
+		}
+		return d, nil
+	}
+	fixed := authorized.designation
+	switch {
+	case d != (designation{}) && d != fixed:
+		return d, fmt.Errorf("the designation is fixed at r%d: target %s, executor %s, verifier %s", authorized.Rev, fixed.Target, fixed.Executor, fixed.Verifier)
+	case rec.Stage == stageOrdered && rec.Owner != fixed.Executor:
+		return d, fmt.Errorf("stage %s hands to the designated executor %s", stageOrdered, fixed.Executor)
+	case rec.Stage == stageLive && rec.Owner != fixed.Verifier:
+		return d, fmt.Errorf("stage %s hands to the designated verifier %s", stageLive, fixed.Verifier)
+	case rec.Stage == stageRunning && rec.Type == typeMove && req.by.Role != fixed.Executor:
+		return d, fmt.Errorf("only the designated executor %s moves to %s", fixed.Executor, stageRunning)
+	case rec.Stage == stageVerified && rec.Type == typeMove && req.by.Role != fixed.Verifier:
+		return d, fmt.Errorf("only the designated verifier %s moves to %s", fixed.Verifier, stageVerified)
+	}
+	return fixed, nil
 }
 
 func loadRoleSeats(path string) (*seating, error) {
@@ -102,7 +160,11 @@ func loadRoleSeats(path string) (*seating, error) {
 			Name     string `json:"name"`
 			Title    string `json:"title"`
 		} `json:"roles"`
-		Cross []string `json:"cross_regiment"`
+		Cross   []string `json:"cross_regiment"`
+		Targets map[string]struct {
+			Executor string `json:"executor"`
+			Verifier string `json:"verifier"`
+		} `json:"targets"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, fmt.Errorf("role seats %s: %w", path, err)
@@ -110,7 +172,10 @@ func loadRoleSeats(path string) (*seating, error) {
 	if f.V != roleSeatsV || f.Roles == nil {
 		return nil, fmt.Errorf("role seats %s: not a v%d role seats file", path, roleSeatsV)
 	}
-	s := &seating{class: roleClasses{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}}
+	s := &seating{class: roleClasses{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}, targets: map[string]designation{}}
+	for name, t := range f.Targets {
+		s.targets[name] = designation{Target: name, Executor: t.Executor, Verifier: t.Verifier}
+	}
 	taken := map[string]bool{}
 	for id, r := range f.Roles {
 		if !formID.MatchString(id) {

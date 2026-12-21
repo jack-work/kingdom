@@ -32,7 +32,8 @@ var (
 	revKey         = regexp.MustCompile(`^r([1-9][0-9]*)$`)
 	fullAriaID     = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	evidenceStages = []string{"live", "verified", "stopped", "rolled_back", stageClosed}
-	classJudged    = []string{"owner_unknown", "bad_handoff", "bad_renewal"}
+	classJudged    = []string{"owner_unknown", "bad_handoff", "bad_renewal", "bad_designation"}
+	deployStages   = []string{"ordered", "running", "live", "verified"}
 	handOffs       = map[string][]string{
 		"":            {"posted", "claimed"},
 		"posted":      {"claimed", stageClosed},
@@ -71,7 +72,8 @@ type receiptRecord struct {
 		Role string `json:"role"`
 		Aria string `json:"aria"`
 	} `json:"by"`
-	Owner    string   `json:"owner"`
+	Owner string `json:"owner"`
+	designation
 	At       string   `json:"at"`
 	Due      *string  `json:"due"`
 	Evidence []string `json:"evidence"`
@@ -94,6 +96,34 @@ func (r receiptRecord) valid() bool {
 		}
 	}
 	return !slices.Contains(r.Evidence, "")
+}
+
+type designation struct {
+	Target   string `json:"target,omitempty"`
+	Executor string `json:"executor_role,omitempty"`
+	Verifier string `json:"verifier_role,omitempty"`
+}
+
+func (d designation) empty() bool { return d == designation{} }
+
+func (s *seating) designationFault(r receiptRecord, authorized *receiptRecord) bool {
+	if r.Stage == "authorized" && r.Type == "move" {
+		want, ok := s.targets[r.Target]
+		return !ok || r.Target == "" || r.Executor != want.Executor || r.Verifier != want.Verifier || r.Executor == r.By.Role || r.Verifier == r.By.Role
+	}
+	if authorized == nil {
+		return !r.designation.empty() || slices.Contains(deployStages, r.Stage)
+	}
+	d := authorized.designation
+	switch {
+	case r.designation != d:
+		return true
+	case r.Stage == "ordered" && r.Owner != d.Executor, r.Stage == "live" && r.Owner != d.Verifier:
+		return true
+	case r.Stage == "running" && r.Type == "move" && r.By.Role != d.Executor, r.Stage == "verified" && r.Type == "move" && r.By.Role != d.Verifier:
+		return true
+	}
+	return false
 }
 
 type receiptMemory struct {
@@ -124,6 +154,7 @@ type seating struct {
 	regiment map[string]string
 	cross    map[string]bool
 	alias    map[string]string
+	targets  map[string]designation
 }
 
 func loadRoleSeats(path string) (*seating, error) {
@@ -139,7 +170,11 @@ func loadRoleSeats(path string) (*seating, error) {
 			Name     string `json:"name"`
 			Title    string `json:"title"`
 		} `json:"roles"`
-		Cross []string `json:"cross_regiment"`
+		Cross   []string `json:"cross_regiment"`
+		Targets map[string]struct {
+			Executor string `json:"executor"`
+			Verifier string `json:"verifier"`
+		} `json:"targets"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, fmt.Errorf("role seats %s: %w", path, err)
@@ -147,7 +182,10 @@ func loadRoleSeats(path string) (*seating, error) {
 	if f.V != roleSeatsV || f.Roles == nil {
 		return nil, fmt.Errorf("role seats %s: not a v%d role seats file", path, roleSeatsV)
 	}
-	s := &seating{class: map[string]string{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}}
+	s := &seating{class: map[string]string{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}, targets: map[string]designation{}}
+	for name, t := range f.Targets {
+		s.targets[name] = designation{Target: name, Executor: t.Executor, Verifier: t.Verifier}
+	}
 	taken := map[string]bool{}
 	for id, r := range f.Roles {
 		if !exactFormID.MatchString(id) {
@@ -267,7 +305,7 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 			found["owner_unknown"] = true
 		}
 	}
-	var before *receiptRecord
+	var before, authorized *receiptRecord
 	for n := 1; n <= top; n++ {
 		r, ok := recs[n]
 		if !ok {
@@ -302,6 +340,15 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 				answers = r.By.Role == before.Owner
 			}
 			hands = !placed || !nextKnown || j.seats.mayOwnNext(assigned, r.Owner)
+			if authorized != nil && authorized.Attempt != r.Attempt {
+				authorized = nil
+			}
+			if j.seats.designationFault(r, authorized) {
+				found["bad_designation"] = true
+			}
+			if r.Stage == "authorized" && r.Type == "move" {
+				authorized = &r
+			}
 		}
 		if before != nil && r.Attempt < before.Attempt {
 			found["stale_attempt"] = true

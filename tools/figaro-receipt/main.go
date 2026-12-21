@@ -49,14 +49,15 @@ type writer struct {
 }
 
 type record struct {
-	V        int      `json:"v"`
-	Rev      int      `json:"rev"`
-	Event    string   `json:"event"`
-	Type     string   `json:"type"`
-	Stage    string   `json:"stage"`
-	Attempt  int      `json:"attempt"`
-	By       writer   `json:"by"`
-	Owner    string   `json:"owner"`
+	V       int    `json:"v"`
+	Rev     int    `json:"rev"`
+	Event   string `json:"event"`
+	Type    string `json:"type"`
+	Stage   string `json:"stage"`
+	Attempt int    `json:"attempt"`
+	By      writer `json:"by"`
+	Owner   string `json:"owner"`
+	designation
 	At       string   `json:"at"`
 	Due      *string  `json:"due"`
 	Evidence []string `json:"evidence"`
@@ -65,6 +66,7 @@ type record struct {
 type request struct {
 	form, entry, stage, event, state string
 	owner                            string
+	designation                      designation
 	due                              *time.Time
 	evidence                         []string
 	by                               writer
@@ -110,6 +112,9 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 	fs.Var(&evidence, "evidence", "evidence reference (repeatable)")
 	fs.StringVar(&req.state, "state", "", "also set the entry's state (and state_at)")
 	fs.StringVar(&req.owner, "owner", "", "role form that owns the next step (default the writer's role)")
+	fs.StringVar(&req.designation.Target, "target", "", "at stage authorized: the declared target whose policy names the executor and verifier")
+	fs.StringVar(&req.designation.Executor, "executor", "", "at stage authorized: the designated executor role form")
+	fs.StringVar(&req.designation.Verifier, "verifier", "", "at stage authorized: the designated verifier role form")
 	fs.StringVar(&bin, "figaro", "figaro", "figaro binary")
 	fs.StringVar(&roles, "seats", defaultSeats(), "role seats file written by the kingdom, giving each role form its class")
 	if err := fs.Parse(args); err != nil {
@@ -397,6 +402,11 @@ func decide(pol policy, seats *seating, entryOwner string, req request, recs []r
 	} else if !seats.mayOwnNext(assigned, req.owner) {
 		return record{}, fmt.Errorf("next owner %s is outside the order's regiment and not a cross-regiment role", req.owner)
 	}
+	d, err := seats.designate(req, rec, recs)
+	if err != nil {
+		return record{}, err
+	}
+	rec.designation = d
 	if len(rec.Evidence) == 0 && slices.Contains(stagesNeedEvidence, req.stage) {
 		return record{}, fmt.Errorf("stage %s needs --evidence", req.stage)
 	}

@@ -123,6 +123,7 @@
             ) rendered.xdg.configFile;
             zapador = rendered.my.roles.roles.backend-executor or null;
             zapadorRow = lib.findFirst (r: r.name == "backend-executor") null manifest.roles;
+            seats = builtins.fromJSON rendered.xdg.configFile."figaro/role-seats.json".text;
             maxOrKic2 = [
               "opus5-max"
               "sonn5-max"
@@ -171,6 +172,30 @@
             );
           in
           assert lib.assertMsg (faults == [ ]) (lib.concatStringsSep "\n" faults);
+          assert lib.assertMsg
+            (
+              seats.targets == {
+                spain-switch = {
+                  executor = "@f2b4123533d8e69c386112f5c89ffb25";
+                  verifier = "@4f6f262b6205e70f7e27a38440872c40";
+                };
+                merlin-figaro-take = {
+                  executor = "@563062e9582afc2589b4379f9ee8ad63";
+                  verifier = "@4f6f262b6205e70f7e27a38440872c40";
+                };
+              }
+            )
+            "role-seats.json designates backend-executor and backend-knight for a Spain switch, figaro-knight and backend-knight for a Merlin Figaro take";
+          assert lib.assertMsg
+            (lib.all (id: lib.elem id seats.cross_regiment) [
+              "@a9243cc34e95162e82f0f51c06ef7eb4"
+              "@96447061"
+              "@460d7227d652f5af0603f96290376b01"
+              "@f2b4123533d8e69c386112f5c89ffb25"
+              "@4f6f262b6205e70f7e27a38440872c40"
+              "@563062e9582afc2589b4379f9ee8ad63"
+            ])
+            "inspector, central-command, edge-engineer and every designated executor and verifier may take a hand-off across regiments";
           assert lib.assertMsg (builtins.length manifest.roles == 18)
             "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 18";
           assert lib.assertMsg (
@@ -562,7 +587,7 @@
                   "@89abcdef": {"name": "clerk", "seat": "lead", "regiment": "figaro", "title": "Clerk"},
                   "@fedcba98": {"name": "inspector", "seat": "inspector", "regiment": None, "title": "Inspector"},
                   "@aaaaaaaa": {"name": "crown", "seat": "king", "regiment": None, "title": "Crown"}},
-                  "cross_regiment": ["@0123456789abcdef0123456789abcdef", "@aaaaaaaa", "@fedcba98"]}, "role-seats.json gives each minted role its seat, regiment, name and title; queue forms and unminted seats have none"
+                  "cross_regiment": ["@0123456789abcdef0123456789abcdef", "@aaaaaaaa", "@fedcba98"], "targets": {}}, "role-seats.json gives each minted role its seat, regiment, name and title; queue forms and unminted seats have none"
               assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "outfits": ["role-lead"],
                   "managed": ["charter"] + chartered + ["lanes.gate", "name", "orchestration.policy", "role-name", "standing.patrol",
                   "system.fanout.max_children", "system.fanout.min_children", "system.fanout.quota", "system.grants.outfits"]}, roles["lead"]

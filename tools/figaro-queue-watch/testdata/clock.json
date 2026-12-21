@@ -18,8 +18,11 @@
     "@0000000c": {"seat": "strategist", "regiment": "north", "name": "planner", "title": "Planner"},
     "@96447061": {"seat": "king", "name": "crown", "title": "Crown"},
     "@0000000d": {"seat": "inspector", "name": "inspector", "title": "Inspector"},
-    "@0000000e": {"seat": "clerk", "regiment": "north", "name": "clerk", "title": "Clerk"}
-  }, "cross_regiment": ["@0000000d", "@96447061"]},
+    "@0000000e": {"seat": "clerk", "regiment": "north", "name": "clerk", "title": "Clerk"},
+    "@00000010": {"seat": "executor", "regiment": "north", "name": "north-executor", "title": "Sapper"},
+    "@00000011": {"seat": "knight", "regiment": "north", "name": "north-knight", "title": "North Knight"}
+  }, "cross_regiment": ["@0000000d", "@96447061", "@00000010", "@00000011"],
+  "targets": {"north-switch": {"executor": "@00000010", "verifier": "@00000011"}}},
   "roster": {
     "forms": [{"id": "@0000000a", "target_aria": "a1"}],
     "people": [{"id": "a1", "provider": "p", "model": "m"}],

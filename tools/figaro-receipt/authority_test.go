@@ -14,6 +14,24 @@ type authorityStep struct {
 	Stage string `json:"stage"`
 	Owner string `json:"owner"`
 	Aria  string `json:"aria"`
+	designation
+}
+
+func (s *authorityStep) UnmarshalJSON(raw []byte) error {
+	var plain struct {
+		Role     string `json:"role"`
+		Stage    string `json:"stage"`
+		Owner    string `json:"owner"`
+		Aria     string `json:"aria"`
+		Target   string `json:"target"`
+		Executor string `json:"executor"`
+		Verifier string `json:"verifier"`
+	}
+	if err := json.Unmarshal(raw, &plain); err != nil {
+		return err
+	}
+	*s = authorityStep{Role: plain.Role, Stage: plain.Stage, Owner: plain.Owner, Aria: plain.Aria, designation: designation{plain.Target, plain.Executor, plain.Verifier}}
+	return nil
 }
 
 type authorityFixture struct {
@@ -56,11 +74,11 @@ func TestReceiptAuthorityRows(t *testing.T) {
 				}
 				due := fmt.Sprintf("2026-12-21T%02d:00:00Z", i+1)
 				recs = append(recs, record{V: recordV, Rev: i + 1, Event: fmt.Sprintf("ev-%d", i+1), Type: kind, Stage: s.Stage, Attempt: 1,
-					By: writer{Role: s.Role, Aria: s.Aria}, Owner: s.Owner, At: fmt.Sprintf("2026-12-20T19:%02d:00Z", i+1), Due: &due, Evidence: []string{}})
+					By: writer{Role: s.Role, Aria: s.Aria}, Owner: s.Owner, designation: s.designation, At: fmt.Sprintf("2026-12-20T19:%02d:00Z", i+1), Due: &due, Evidence: []string{}})
 			}
 			due := time.Date(2026, 12, 21, len(recs)+1, 0, 0, 0, time.UTC)
 			req := request{form: "@000000b1", entry: "order", stage: row.Write.Stage, event: "ev-new", owner: row.Write.Owner,
-				by: writer{Role: row.Write.Role, Aria: row.Write.Aria}, due: &due}
+				by: writer{Role: row.Write.Role, Aria: row.Write.Aria}, designation: row.Write.designation, due: &due}
 			_, err := decide(pol, seats, row.EntryOwner, req, recs, now)
 			if (err == nil) != (row.Want == "ok") {
 				t.Fatalf("decide: %v, want %s", err, row.Want)

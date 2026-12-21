@@ -16,6 +16,28 @@ type authorityStep struct {
 	Stage string `json:"stage"`
 	Owner string `json:"owner"`
 	Aria  string `json:"aria"`
+	designation
+}
+
+type designationFields struct {
+	Target   string `json:"target"`
+	Executor string `json:"executor"`
+	Verifier string `json:"verifier"`
+}
+
+func (s *authorityStep) UnmarshalJSON(raw []byte) error {
+	var plain struct {
+		Role  string `json:"role"`
+		Stage string `json:"stage"`
+		Owner string `json:"owner"`
+		Aria  string `json:"aria"`
+		designationFields
+	}
+	if err := json.Unmarshal(raw, &plain); err != nil {
+		return err
+	}
+	*s = authorityStep{Role: plain.Role, Stage: plain.Stage, Owner: plain.Owner, Aria: plain.Aria, designation: designation(plain.designationFields)}
+	return nil
 }
 
 type authorityFixture struct {
@@ -36,11 +58,15 @@ func authorityRecords(steps []authorityStep) []map[string]any {
 		if i > 0 && steps[i-1].Stage == s.Stage {
 			kind = "renew"
 		}
-		out = append(out, map[string]any{
+		rec := map[string]any{
 			"v": 1, "rev": i + 1, "event": fmt.Sprintf("ev-%d", i+1), "type": kind, "stage": s.Stage, "attempt": 1,
 			"by": map[string]string{"role": s.Role, "aria": s.Aria}, "owner": s.Owner,
 			"at": fmt.Sprintf("2026-12-20T19:%02d:00Z", i+1), "due": fmt.Sprintf("2026-12-21T%02d:00:00Z", i+1), "evidence": []string{},
-		})
+		}
+		if !s.designation.empty() {
+			rec["target"], rec["executor_role"], rec["verifier_role"] = s.Target, s.Executor, s.Verifier
+		}
+		out = append(out, rec)
 	}
 	return out
 }

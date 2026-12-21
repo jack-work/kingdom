@@ -183,6 +183,25 @@
      "r1": {
       "v": 1,
       "rev": 1,
+      "event": "authorize-1",
+      "type": "move",
+      "stage": "authorized",
+      "attempt": 1,
+      "by": {
+       "role": "@96447061",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@44444444444444444444444444444444",
+      "at": "2026-12-20T18:00:00Z",
+      "due": "2026-12-20T20:00:00Z",
+      "evidence": [],
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666"
+     },
+     "r2": {
+      "v": 1,
+      "rev": 2,
       "event": "run-1",
       "type": "move",
       "stage": "running",
@@ -192,6 +211,9 @@
        "aria": "0123456789abcdef0123456789abcdef"
       },
       "owner": "@55555555555555555555555555555555",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
       "at": "2026-12-20T19:00:00Z",
       "due": "2026-12-20T20:00:00Z",
       "evidence": []
@@ -199,7 +221,7 @@
     },
     "receipt": {
      "v": 1,
-     "rev": 1,
+     "rev": 2,
      "event": "run-1",
      "type": "move",
      "stage": "running",
@@ -209,6 +231,9 @@
       "aria": "0123456789abcdef0123456789abcdef"
      },
      "owner": "@55555555555555555555555555555555",
+     "target": "spain-switch",
+     "executor_role": "@55555555555555555555555555555555",
+     "verifier_role": "@66666666666666666666666666666666",
      "at": "2026-12-20T19:00:00Z",
      "due": "2026-12-20T20:00:00Z",
      "evidence": []
@@ -227,6 +252,25 @@
      "r1": {
       "v": 1,
       "rev": 1,
+      "event": "authorize-1",
+      "type": "move",
+      "stage": "authorized",
+      "attempt": 1,
+      "by": {
+       "role": "@96447061",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@44444444444444444444444444444444",
+      "at": "2026-12-20T18:00:00Z",
+      "due": "2026-12-20T20:00:00Z",
+      "evidence": [],
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666"
+     },
+     "r2": {
+      "v": 1,
+      "rev": 2,
       "event": "live-1",
       "type": "move",
       "stage": "live",
@@ -235,7 +279,10 @@
        "role": "@55555555555555555555555555555555",
        "aria": "0123456789abcdef0123456789abcdef"
       },
-      "owner": "@55555555555555555555555555555555",
+      "owner": "@66666666666666666666666666666666",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
       "at": "2026-12-20T19:00:00Z",
       "due": "2026-12-20T20:00:00Z",
       "evidence": [
@@ -245,7 +292,7 @@
     },
     "receipt": {
      "v": 1,
-     "rev": 1,
+     "rev": 2,
      "event": "live-1",
      "type": "move",
      "stage": "live",
@@ -254,7 +301,10 @@
       "role": "@55555555555555555555555555555555",
       "aria": "0123456789abcdef0123456789abcdef"
      },
-     "owner": "@55555555555555555555555555555555",
+     "owner": "@66666666666666666666666666666666",
+     "target": "spain-switch",
+     "executor_role": "@55555555555555555555555555555555",
+     "verifier_role": "@66666666666666666666666666666666",
      "at": "2026-12-20T19:00:00Z",
      "due": "2026-12-20T20:00:00Z",
      "evidence": [
@@ -275,6 +325,25 @@
      "r1": {
       "v": 1,
       "rev": 1,
+      "event": "authorize-1",
+      "type": "move",
+      "stage": "authorized",
+      "attempt": 1,
+      "by": {
+       "role": "@96447061",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@44444444444444444444444444444444",
+      "at": "2026-12-20T18:00:00Z",
+      "due": "2026-12-20T20:00:00Z",
+      "evidence": [],
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666"
+     },
+     "r2": {
+      "v": 1,
+      "rev": 2,
       "event": "verify-1",
       "type": "move",
       "stage": "verified",
@@ -284,6 +353,9 @@
        "aria": "0123456789abcdef0123456789abcdef"
       },
       "owner": "@11111111111111111111111111111111",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
       "at": "2026-12-20T19:00:00Z",
       "due": "2026-12-20T20:00:00Z",
       "evidence": [
@@ -293,7 +365,7 @@
     },
     "receipt": {
      "v": 1,
-     "rev": 1,
+     "rev": 2,
      "event": "verify-1",
      "type": "move",
      "stage": "verified",
@@ -303,6 +375,9 @@
       "aria": "0123456789abcdef0123456789abcdef"
      },
      "owner": "@11111111111111111111111111111111",
+     "target": "spain-switch",
+     "executor_role": "@55555555555555555555555555555555",
+     "verifier_role": "@66666666666666666666666666666666",
      "at": "2026-12-20T19:00:00Z",
      "due": "2026-12-20T20:00:00Z",
      "evidence": [
@@ -859,7 +934,13 @@
     "--event",
     "e2",
     "--due",
-    "2026-12-20T23:00:00Z"
+    "2026-12-20T23:00:00Z",
+    "--target",
+    "spain-switch",
+    "--executor",
+    "@55555555555555555555555555555555",
+    "--verifier",
+    "@66666666666666666666666666666666"
    ],
    "want": {
     "code": 0,
@@ -895,6 +976,9 @@
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@96447061",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
        "at": "2026-12-20T19:30:00Z",
        "due": "2026-12-20T23:00:00Z",
        "evidence": []
@@ -912,6 +996,9 @@
        "aria": "0123456789abcdef0123456789abcdef"
       },
       "owner": "@96447061",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
       "at": "2026-12-20T19:30:00Z",
       "due": "2026-12-20T23:00:00Z",
       "evidence": []
@@ -1059,13 +1146,32 @@
    ],
    "want": {
     "code": 0,
-    "out": "recorded r2 move closed at version 8",
+    "out": "recorded r3 move closed at version 8",
     "sets": 1,
     "added": {
      "receipts": {
       "r1": {
        "v": 1,
        "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
        "event": "verify-1",
        "type": "move",
        "stage": "verified",
@@ -1075,15 +1181,18 @@
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
        "at": "2026-12-20T19:00:00Z",
        "due": "2026-12-20T20:00:00Z",
        "evidence": [
         "2026/12/20/x-verified.md"
        ]
       },
-      "r2": {
+      "r3": {
        "v": 1,
-       "rev": 2,
+       "rev": 3,
        "event": "e2",
        "type": "move",
        "stage": "closed",
@@ -1093,6 +1202,9 @@
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
        "at": "2026-12-20T19:30:00Z",
        "due": null,
        "evidence": [
@@ -1102,7 +1214,7 @@
      },
      "receipt": {
       "v": 1,
-      "rev": 2,
+      "rev": 3,
       "event": "e2",
       "type": "move",
       "stage": "closed",
@@ -1112,6 +1224,9 @@
        "aria": "0123456789abcdef0123456789abcdef"
       },
       "owner": "@11111111111111111111111111111111",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
       "at": "2026-12-20T19:30:00Z",
       "due": null,
       "evidence": [
@@ -1137,13 +1252,32 @@
    ],
    "want": {
     "code": 0,
-    "out": "recorded r2 move closed at version 8",
+    "out": "recorded r3 move closed at version 8",
     "sets": 1,
     "added": {
      "receipts": {
       "r1": {
        "v": 1,
        "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
        "event": "verify-1",
        "type": "move",
        "stage": "verified",
@@ -1153,15 +1287,18 @@
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
        "at": "2026-12-20T19:00:00Z",
        "due": "2026-12-20T20:00:00Z",
        "evidence": [
         "2026/12/20/x-verified.md"
        ]
       },
-      "r2": {
+      "r3": {
        "v": 1,
-       "rev": 2,
+       "rev": 3,
        "event": "e2",
        "type": "move",
        "stage": "closed",
@@ -1171,6 +1308,9 @@
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
        "at": "2026-12-20T19:30:00Z",
        "due": null,
        "evidence": [
@@ -1180,7 +1320,7 @@
      },
      "receipt": {
       "v": 1,
-      "rev": 2,
+      "rev": 3,
       "event": "e2",
       "type": "move",
       "stage": "closed",
@@ -1190,6 +1330,9 @@
        "aria": "0123456789abcdef0123456789abcdef"
       },
       "owner": "@11111111111111111111111111111111",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
       "at": "2026-12-20T19:30:00Z",
       "due": null,
       "evidence": [
@@ -1347,7 +1490,9 @@
     "--event",
     "e2",
     "--due",
-    "2026-12-20T21:00:00Z"
+    "2026-12-20T21:00:00Z",
+    "--owner",
+    "@66666666666666666666666666666666"
    ],
    "want": {
     "code": 1,
@@ -1491,17 +1636,38 @@
     "--evidence",
     "keel:refs/scratch/x@abc1234",
     "--evidence",
-    "/var/log/x.log"
+    "/var/log/x.log",
+    "--owner",
+    "@66666666666666666666666666666666"
    ],
    "want": {
     "code": 0,
-    "out": "recorded r2 move live at version 8",
+    "out": "recorded r3 move live at version 8",
     "sets": 1,
     "added": {
      "receipts": {
       "r1": {
        "v": 1,
        "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
        "event": "run-1",
        "type": "move",
        "stage": "running",
@@ -1511,13 +1677,16 @@
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@55555555555555555555555555555555",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
        "at": "2026-12-20T19:00:00Z",
        "due": "2026-12-20T20:00:00Z",
        "evidence": []
       },
-      "r2": {
+      "r3": {
        "v": 1,
-       "rev": 2,
+       "rev": 3,
        "event": "e2",
        "type": "move",
        "stage": "live",
@@ -1526,7 +1695,10 @@
         "role": "@55555555555555555555555555555555",
         "aria": "0123456789abcdef0123456789abcdef"
        },
-       "owner": "@55555555555555555555555555555555",
+       "owner": "@66666666666666666666666666666666",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
        "at": "2026-12-20T19:30:00Z",
        "due": "2026-12-20T21:00:00Z",
        "evidence": [
@@ -1537,7 +1709,7 @@
      },
      "receipt": {
       "v": 1,
-      "rev": 2,
+      "rev": 3,
       "event": "e2",
       "type": "move",
       "stage": "live",
@@ -1546,7 +1718,10 @@
        "role": "@55555555555555555555555555555555",
        "aria": "0123456789abcdef0123456789abcdef"
       },
-      "owner": "@55555555555555555555555555555555",
+      "owner": "@66666666666666666666666666666666",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
       "at": "2026-12-20T19:30:00Z",
       "due": "2026-12-20T21:00:00Z",
       "evidence": [
@@ -2526,6 +2701,52 @@
     "code": 2,
     "err": "--state done goes only with --stage closed"
    }
+  },
+  {
+   "name": "authorized without a designation is refused",
+   "form": "frozen",
+   "writer": "king",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "authorized",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "stage authorized needs --target, --executor and --verifier",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a designation off the target's declared policy is refused",
+   "form": "frozen",
+   "writer": "king",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "authorized",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T23:00:00Z",
+    "--target",
+    "spain-switch",
+    "--executor",
+    "@66666666666666666666666666666666",
+    "--verifier",
+    "@55555555555555555555555555555555"
+   ],
+   "want": {
+    "code": 1,
+    "err": "target spain-switch designates executor @55555555555555555555555555555555",
+    "sets": 0
+   }
   }
  ],
  "tops": {
@@ -2540,6 +2761,12 @@
      "state_at": "2026-12-20T19:00:00-05:00"
     }
    }
+  }
+ },
+ "targets": {
+  "spain-switch": {
+   "executor": "@55555555555555555555555555555555",
+   "verifier": "@66666666666666666666666666666666"
   }
  }
 }

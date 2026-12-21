@@ -27,6 +27,7 @@ type fixture struct {
 	Forms   map[string]map[string]any `json:"forms"`
 	Tops    map[string]map[string]any `json:"tops"`
 	Cases   []fixtureCase             `json:"cases"`
+	Targets map[string]any            `json:"targets"`
 	roles   string
 }
 
@@ -69,7 +70,7 @@ func loadFixture(t *testing.T) fixture {
 			seats[form] = map[string]string{"seat": class, "regiment": "backend"}
 		}
 	}
-	raw, _ = json.Marshal(map[string]any{"v": 1, "roles": seats, "cross_regiment": cross})
+	raw, _ = json.Marshal(map[string]any{"v": 1, "roles": seats, "cross_regiment": cross, "targets": f.Targets})
 	f.roles = filepath.Join(t.TempDir(), "role-seats.json")
 	if err := os.WriteFile(f.roles, raw, 0o600); err != nil {
 		t.Fatal(err)

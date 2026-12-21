@@ -227,8 +227,19 @@
         }) mintedForms;
       };
 
+      targetForm =
+        target: name:
+        if minted ? ${name} then
+          minted.${name}.form
+        else
+          throw "handoffTargets.${target} names ${name}, which is no minted role";
+      targets = lib.mapAttrs (target: t: {
+        executor = targetForm target t.executor;
+        verifier = targetForm target t.verifier;
+      }) cfg.handoffTargets;
       roleSeats = {
         v = 1;
+        inherit targets;
         roles = lib.mapAttrs' (
           name: r:
           lib.nameValuePair r.form {
@@ -237,16 +248,22 @@
           }
         ) minted;
         cross_regiment = lib.sort lib.lessThan (
-          lib.mapAttrsToList (_: r: r.form) (
-            lib.filterAttrs (
-              _: r:
-              lib.elem r.seat [
-                "king"
-                "inspector"
-                "edge"
-              ]
-              || r.crossRegiment
-            ) minted
+          lib.unique (
+            lib.mapAttrsToList (_: r: r.form) (
+              lib.filterAttrs (
+                _: r:
+                lib.elem r.seat [
+                  "king"
+                  "inspector"
+                  "edge"
+                ]
+                || r.crossRegiment
+              ) minted
+            )
+            ++ lib.concatMap (t: [
+              t.executor
+              t.verifier
+            ]) (lib.attrValues targets)
           )
         );
       };
@@ -400,6 +417,18 @@
           type = lib.types.nullOr lib.types.str;
           default = null;
           description = "orchestration.policy on every role.";
+        };
+        handoffTargets = lib.mkOption {
+          default = { };
+          description = "Each declared deployment target's designated executor and verifier, by role name; an authorized receipt must name exactly this pair. Rendered into role-seats.json as role forms.";
+          type = lib.types.attrsOf (
+            lib.types.submodule {
+              options = {
+                executor = lib.mkOption { type = lib.types.str; };
+                verifier = lib.mkOption { type = lib.types.str; };
+              };
+            }
+          );
         };
         queueContract = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
