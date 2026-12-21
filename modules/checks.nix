@@ -103,6 +103,7 @@
       checks = {
         figaro-apply = self'.packages.figaro-apply;
         figaro-queue-watch = self'.packages.figaro-queue-watch;
+        figaro-receipt = self'.packages.figaro-receipt;
 
         roster-renders =
           let

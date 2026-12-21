@@ -1,0 +1,2140 @@
+{
+ "now": "2026-12-20T19:30:00Z",
+ "form_id": "@0b209cbd",
+ "version": 7,
+ "aria": "0123456789abcdef0123456789abcdef",
+ "roles": {
+  "lead": "@11111111111111111111111111111111",
+  "strategist": "@22222222222222222222222222222222",
+  "king": "@96447061",
+  "edge": "@44444444444444444444444444444444",
+  "zapador": "@55555555555555555555555555555555",
+  "knight": "@66666666666666666666666666666666",
+  "stranger": "@77777777777777777777777777777777"
+ },
+ "common": {
+  "name": "Backend Handoff",
+  "mantra": "SECRET mantra",
+  "queue": {
+   "neighbour": {
+    "state": "posted",
+    "title": "SECRET neighbour",
+    "plan": "SECRET plan",
+    "claimed_by": {
+     "role": "@11111111111111111111111111111111",
+     "at": "2026-12-20T19:00:00Z"
+    }
+   }
+  }
+ },
+ "forms": {
+  "legacy": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00"
+   }
+  },
+  "posted": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "post-1",
+      "type": "move",
+      "stage": "posted",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T20:00:00Z",
+      "evidence": []
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "post-1",
+     "type": "move",
+     "stage": "posted",
+     "attempt": 1,
+     "by": {
+      "role": "@11111111111111111111111111111111",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T20:00:00Z",
+     "evidence": []
+    }
+   }
+  },
+  "claimed": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "claim-1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "claim-1",
+     "type": "move",
+     "stage": "claimed",
+     "attempt": 1,
+     "by": {
+      "role": "@11111111111111111111111111111111",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T21:00:00Z",
+     "evidence": []
+    }
+   }
+  },
+  "frozen": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "freeze-1",
+      "type": "move",
+      "stage": "frozen",
+      "attempt": 1,
+      "by": {
+       "role": "@22222222222222222222222222222222",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T22:00:00Z",
+      "evidence": []
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "freeze-1",
+     "type": "move",
+     "stage": "frozen",
+     "attempt": 1,
+     "by": {
+      "role": "@22222222222222222222222222222222",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T22:00:00Z",
+     "evidence": []
+    }
+   }
+  },
+  "running": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "run-1",
+      "type": "move",
+      "stage": "running",
+      "attempt": 1,
+      "by": {
+       "role": "@55555555555555555555555555555555",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T20:00:00Z",
+      "evidence": []
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "run-1",
+     "type": "move",
+     "stage": "running",
+     "attempt": 1,
+     "by": {
+      "role": "@55555555555555555555555555555555",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T20:00:00Z",
+     "evidence": []
+    }
+   }
+  },
+  "live": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "live-1",
+      "type": "move",
+      "stage": "live",
+      "attempt": 1,
+      "by": {
+       "role": "@55555555555555555555555555555555",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T20:00:00Z",
+      "evidence": [
+       "keel:refs/scratch/x@abc1234"
+      ]
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "live-1",
+     "type": "move",
+     "stage": "live",
+     "attempt": 1,
+     "by": {
+      "role": "@55555555555555555555555555555555",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T20:00:00Z",
+     "evidence": [
+      "keel:refs/scratch/x@abc1234"
+     ]
+    }
+   }
+  },
+  "verified": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "verify-1",
+      "type": "move",
+      "stage": "verified",
+      "attempt": 1,
+      "by": {
+       "role": "@66666666666666666666666666666666",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T20:00:00Z",
+      "evidence": [
+       "2026/12/20/x-verified.md"
+      ]
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "verify-1",
+     "type": "move",
+     "stage": "verified",
+     "attempt": 1,
+     "by": {
+      "role": "@66666666666666666666666666666666",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T20:00:00Z",
+     "evidence": [
+      "2026/12/20/x-verified.md"
+     ]
+    }
+   }
+  },
+  "closed": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "close-1",
+      "type": "move",
+      "stage": "closed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": null,
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ]
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "close-1",
+     "type": "move",
+     "stage": "closed",
+     "attempt": 1,
+     "by": {
+      "role": "@11111111111111111111111111111111",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": null,
+     "evidence": [
+      "2026/12/20/x-closed.md"
+     ]
+    }
+   }
+  },
+  "head-without-history": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "claim-1",
+     "type": "move",
+     "stage": "claimed",
+     "attempt": 1,
+     "by": {
+      "role": "@11111111111111111111111111111111",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T21:00:00Z",
+     "evidence": []
+    }
+   }
+  },
+  "history-gap": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "claim-1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     },
+     "r3": {
+      "v": 1,
+      "rev": 3,
+      "event": "claim-3",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 3,
+     "event": "claim-3",
+     "type": "move",
+     "stage": "claimed",
+     "attempt": 1,
+     "by": {
+      "role": "@11111111111111111111111111111111",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T21:00:00Z",
+     "evidence": []
+    }
+   }
+  },
+  "head-not-last": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "claim-1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "other",
+     "type": "move",
+     "stage": "claimed",
+     "attempt": 1,
+     "by": {
+      "role": "@11111111111111111111111111111111",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T21:00:00Z",
+     "evidence": []
+    }
+   }
+  },
+  "unknown-record-field": {
+   "clock-watch": {
+    "state": "claimed",
+    "title": "SECRET title",
+    "plan": "SECRET plan",
+    "claimed_by": "cd2639aa",
+    "state_at": "2026-12-20T19:00:00-05:00",
+    "receipts": {
+     "r1": {
+      "v": 1,
+      "rev": 1,
+      "event": "claim-1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:00:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": [],
+      "note": "x"
+     }
+    },
+    "receipt": {
+     "v": 1,
+     "rev": 1,
+     "event": "claim-1",
+     "type": "move",
+     "stage": "claimed",
+     "attempt": 1,
+     "by": {
+      "role": "@11111111111111111111111111111111",
+      "aria": "0123456789abcdef0123456789abcdef"
+     },
+     "at": "2026-12-20T19:00:00Z",
+     "due": "2026-12-20T21:00:00Z",
+     "evidence": [],
+     "note": "x"
+    }
+   }
+  },
+  "entry-not-object": {
+   "clock-watch": "SECRET flat text"
+  },
+  "no-entry": {}
+ },
+ "cases": [
+  {
+   "name": "first receipt on a legacy entry adds only receipt keys",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r1 move claimed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "e1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 1,
+      "event": "e1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     }
+    }
+   }
+  },
+  {
+   "name": "the same event again is a no-op",
+   "form": "claimed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "claim-1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "already recorded r1",
+    "sets": 0,
+    "added": null
+   }
+  },
+  {
+   "name": "the same event at another stage is a fault",
+   "form": "claimed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "claim-1",
+    "--evidence",
+    "x"
+   ],
+   "want": {
+    "code": 1,
+    "err": "event claim-1 is r1 at stage claimed, not closed",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a strategist moves claimed to building",
+   "form": "claimed",
+   "writer": "strategist",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "building",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r2 move building at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "claim-1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "e2",
+       "type": "move",
+       "stage": "building",
+       "attempt": 1,
+       "by": {
+        "role": "@22222222222222222222222222222222",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T23:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 2,
+      "event": "e2",
+      "type": "move",
+      "stage": "building",
+      "attempt": 1,
+      "by": {
+       "role": "@22222222222222222222222222222222",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T23:00:00Z",
+      "evidence": []
+     }
+    }
+   }
+  },
+  {
+   "name": "the legacy King id authorizes a frozen order",
+   "form": "frozen",
+   "writer": "king",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "authorized",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r2 move authorized at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "freeze-1",
+       "type": "move",
+       "stage": "frozen",
+       "attempt": 1,
+       "by": {
+        "role": "@22222222222222222222222222222222",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T22:00:00Z",
+       "evidence": []
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "e2",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T23:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 2,
+      "event": "e2",
+      "type": "move",
+      "stage": "authorized",
+      "attempt": 1,
+      "by": {
+       "role": "@96447061",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T23:00:00Z",
+      "evidence": []
+     }
+    }
+   }
+  },
+  {
+   "name": "a first receipt cannot skip to building",
+   "form": "legacy",
+   "writer": "strategist",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "building",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @22222222222222222222222222222222 may not move (no receipt) to building",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a knight may not claim",
+   "form": "legacy",
+   "writer": "knight",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @66666666666666666666666666666666 may not move (no receipt) to claimed",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a role outside the table may not write",
+   "form": "legacy",
+   "writer": "stranger",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @77777777777777777777777777777777 may not move (no receipt) to claimed",
+    "sets": 0
+   }
+  },
+  {
+   "name": "posted cannot jump to live",
+   "form": "posted",
+   "writer": "zapador",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "live",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--evidence",
+    "x"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @55555555555555555555555555555555 may not move posted to live",
+    "sets": 0
+   }
+  },
+  {
+   "name": "nothing follows closed",
+   "form": "closed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "posted",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @11111111111111111111111111111111 may not move closed to posted",
+    "sets": 0
+   }
+  },
+  {
+   "name": "closing writes due null and the state",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r2 move closed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "verify-1",
+       "type": "move",
+       "stage": "verified",
+       "attempt": 1,
+       "by": {
+        "role": "@66666666666666666666666666666666",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [
+        "2026/12/20/x-verified.md"
+       ]
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "e2",
+       "type": "move",
+       "stage": "closed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": null,
+       "evidence": [
+        "2026/12/20/x-closed.md"
+       ]
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 2,
+      "event": "e2",
+      "type": "move",
+      "stage": "closed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": null,
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ]
+     },
+     "state": "done",
+     "state_at": "2026-12-20T19:30:00Z"
+    }
+   }
+  },
+  {
+   "name": "closing without --due also writes due null",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--evidence",
+    "2026/12/20/x-closed.md"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r2 move closed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "verify-1",
+       "type": "move",
+       "stage": "verified",
+       "attempt": 1,
+       "by": {
+        "role": "@66666666666666666666666666666666",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [
+        "2026/12/20/x-verified.md"
+       ]
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "e2",
+       "type": "move",
+       "stage": "closed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": null,
+       "evidence": [
+        "2026/12/20/x-closed.md"
+       ]
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 2,
+      "event": "e2",
+      "type": "move",
+      "stage": "closed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": null,
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "a terminal stage refuses a due",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--evidence",
+    "x"
+   ],
+   "want": {
+    "code": 1,
+    "err": "terminal stage closed takes no due",
+    "sets": 0
+   }
+  },
+  {
+   "name": "an actionable stage needs a due",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1"
+   ],
+   "want": {
+    "code": 1,
+    "err": "stage claimed needs --due",
+    "sets": 0
+   }
+  },
+  {
+   "name": "none is no due on an actionable stage",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "none"
+   ],
+   "want": {
+    "code": 1,
+    "err": "stage claimed needs --due",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a due in the past is refused",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T19:29:59Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "--due is not in the future",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a due is stored in UTC",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T16:00:00-05:00"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r1 move claimed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "e1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 1,
+      "event": "e1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     }
+    }
+   }
+  },
+  {
+   "name": "live needs evidence",
+   "form": "running",
+   "writer": "zapador",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "live",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "stage live needs --evidence",
+    "sets": 0
+   }
+  },
+  {
+   "name": "stopped needs evidence",
+   "form": "running",
+   "writer": "zapador",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "stopped",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "stage stopped needs --evidence",
+    "sets": 0
+   }
+  },
+  {
+   "name": "rolled_back needs evidence",
+   "form": "live",
+   "writer": "zapador",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "rolled_back",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "stage rolled_back needs --evidence",
+    "sets": 0
+   }
+  },
+  {
+   "name": "verified needs evidence",
+   "form": "live",
+   "writer": "knight",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "verified",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "stage verified needs --evidence",
+    "sets": 0
+   }
+  },
+  {
+   "name": "closed needs evidence",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2"
+   ],
+   "want": {
+    "code": 1,
+    "err": "stage closed needs --evidence",
+    "sets": 0
+   }
+  },
+  {
+   "name": "state done needs evidence",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 1,
+    "err": "state done needs --evidence",
+    "sets": 0
+   }
+  },
+  {
+   "name": "state cancelled needs evidence",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--state",
+    "cancelled"
+   ],
+   "want": {
+    "code": 1,
+    "err": "state cancelled needs --evidence",
+    "sets": 0
+   }
+  },
+  {
+   "name": "live with evidence",
+   "form": "running",
+   "writer": "zapador",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "live",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z",
+    "--evidence",
+    "keel:refs/scratch/x@abc1234",
+    "--evidence",
+    "/var/log/x.log"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r2 move live at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "run-1",
+       "type": "move",
+       "stage": "running",
+       "attempt": 1,
+       "by": {
+        "role": "@55555555555555555555555555555555",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": []
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "e2",
+       "type": "move",
+       "stage": "live",
+       "attempt": 1,
+       "by": {
+        "role": "@55555555555555555555555555555555",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": [
+        "keel:refs/scratch/x@abc1234",
+        "/var/log/x.log"
+       ]
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 2,
+      "event": "e2",
+      "type": "move",
+      "stage": "live",
+      "attempt": 1,
+      "by": {
+       "role": "@55555555555555555555555555555555",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": [
+       "keel:refs/scratch/x@abc1234",
+       "/var/log/x.log"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "a renewal extends due and keeps stage and attempt",
+   "form": "claimed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "renew-1",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r2 renew claimed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "claim-1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "renew-1",
+       "type": "renew",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T23:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 2,
+      "event": "renew-1",
+      "type": "renew",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T23:00:00Z",
+      "evidence": []
+     }
+    }
+   }
+  },
+  {
+   "name": "a renewal must move due later",
+   "form": "claimed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "renew-1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "a renewal must move due later than r1's",
+    "sets": 0
+   }
+  },
+  {
+   "name": "only the stage's owner renews",
+   "form": "claimed",
+   "writer": "strategist",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "renew-1",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @22222222222222222222222222222222 may not renew stage claimed",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a terminal stage is never renewed",
+   "form": "closed",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--evidence",
+    "x"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @11111111111111111111111111111111 may not renew stage closed",
+    "sets": 0
+   }
+  },
+  {
+   "name": "malformed history is refused: head-without-history",
+   "form": "head-without-history",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e9",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "malformed receipts",
+    "sets": 0
+   }
+  },
+  {
+   "name": "malformed history is refused: history-gap",
+   "form": "history-gap",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e9",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "malformed receipts",
+    "sets": 0
+   }
+  },
+  {
+   "name": "malformed history is refused: head-not-last",
+   "form": "head-not-last",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e9",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "malformed receipts",
+    "sets": 0
+   }
+  },
+  {
+   "name": "malformed history is refused: unknown-record-field",
+   "form": "unknown-record-field",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e9",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "malformed receipts",
+    "sets": 0
+   }
+  },
+  {
+   "name": "an entry that is not an object is refused",
+   "form": "entry-not-object",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "entry is not an object",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a missing entry is never created",
+   "form": "no-entry",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "no such entry",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a stale version is re-read and rewritten",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r1 move claimed at version 10",
+    "sets": 3,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "e1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 1,
+      "event": "e1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     }
+    }
+   },
+   "faults": {
+    "stale": 2
+   }
+  },
+  {
+   "name": "three stale versions give up",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "gave up after 3 writes",
+    "sets": 3
+   },
+   "faults": {
+    "stale": 3
+   }
+  },
+  {
+   "name": "a write that landed but answered badly is not repeated",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "already recorded r1",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "e1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 1,
+      "event": "e1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     }
+    }
+   },
+   "faults": {
+    "land_then_fail": 1
+   }
+  },
+  {
+   "name": "a store that loses a key fails the read-back",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "read-back at version 8 differs in title",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "e1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 1,
+      "event": "e1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     },
+     "title": null
+    }
+   },
+   "faults": {
+    "lose": "title"
+   }
+  },
+  {
+   "name": "a foreign write during the read-back is not a fault",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r1 move claimed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "e1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 1,
+      "event": "e1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     },
+     "title": "SECRET retitled"
+    }
+   },
+   "faults": {
+    "foreign_write_after_set": {
+     "key": "title",
+     "value": "SECRET retitled"
+    }
+   }
+  },
+  {
+   "name": "an unchanged answer fails the read-back",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "read-back: r1 is not the record written",
+    "sets": 1
+   },
+   "faults": {
+    "unchanged": true
+   }
+  },
+  {
+   "name": "racing on one event: the loser finds it recorded",
+   "form": "legacy",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "already recorded r1",
+    "sets": 2,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "e1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 1,
+      "event": "e1",
+      "type": "move",
+      "stage": "claimed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T21:00:00Z",
+      "evidence": []
+     }
+    }
+   },
+   "faults": {
+    "interleave": {
+     "writer": "lead",
+     "args": [
+      "--entry",
+      "clock-watch",
+      "--stage",
+      "claimed",
+      "--event",
+      "e1",
+      "--due",
+      "2026-12-20T21:00:00Z"
+     ]
+    }
+   }
+  },
+  {
+   "name": "racing on two events: the loser re-decides and writes the next rev",
+   "form": "claimed",
+   "writer": "strategist",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "building",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r3 move building at version 9",
+    "sets": 3,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "claim-1",
+       "type": "move",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T21:00:00Z",
+       "evidence": []
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "renew-1",
+       "type": "renew",
+       "stage": "claimed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T23:00:00Z",
+       "evidence": []
+      },
+      "r3": {
+       "v": 1,
+       "rev": 3,
+       "event": "e2",
+       "type": "move",
+       "stage": "building",
+       "attempt": 1,
+       "by": {
+        "role": "@22222222222222222222222222222222",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": "2026-12-20T23:00:00Z",
+       "evidence": []
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 3,
+      "event": "e2",
+      "type": "move",
+      "stage": "building",
+      "attempt": 1,
+      "by": {
+       "role": "@22222222222222222222222222222222",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": "2026-12-20T23:00:00Z",
+      "evidence": []
+     }
+    }
+   },
+   "faults": {
+    "interleave": {
+     "writer": "lead",
+     "args": [
+      "--entry",
+      "clock-watch",
+      "--stage",
+      "claimed",
+      "--event",
+      "renew-1",
+      "--due",
+      "2026-12-20T23:00:00Z"
+     ]
+    }
+   }
+  },
+  {
+   "name": "racing into a closed order: the loser is refused on re-read",
+   "form": "posted",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e2",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @11111111111111111111111111111111 may not move closed to claimed",
+    "sets": 2,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "post-1",
+       "type": "move",
+       "stage": "posted",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": []
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "e3",
+       "type": "move",
+       "stage": "closed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "at": "2026-12-20T19:30:00Z",
+       "due": null,
+       "evidence": [
+        "2026/12/20/x-closed.md"
+       ]
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 2,
+      "event": "e3",
+      "type": "move",
+      "stage": "closed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "at": "2026-12-20T19:30:00Z",
+      "due": null,
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ]
+     }
+    }
+   },
+   "faults": {
+    "interleave": {
+     "writer": "lead",
+     "args": [
+      "--entry",
+      "clock-watch",
+      "--stage",
+      "closed",
+      "--event",
+      "e3",
+      "--evidence",
+      "2026/12/20/x-closed.md"
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,478 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+type fixture struct {
+	Now     time.Time                 `json:"now"`
+	FormID  string                    `json:"form_id"`
+	Version uint64                    `json:"version"`
+	Aria    string                    `json:"aria"`
+	Roles   map[string]string         `json:"roles"`
+	Common  map[string]any            `json:"common"`
+	Forms   map[string]map[string]any `json:"forms"`
+	Cases   []fixtureCase             `json:"cases"`
+}
+
+type fixtureCase struct {
+	Name   string      `json:"name"`
+	Form   string      `json:"form"`
+	Writer string      `json:"writer"`
+	Args   []string    `json:"args"`
+	Faults storeFaults `json:"faults"`
+	Want   struct {
+		Code  int            `json:"code"`
+		Out   string         `json:"out"`
+		Err   string         `json:"err"`
+		Sets  int            `json:"sets"`
+		Added map[string]any `json:"added"`
+	} `json:"want"`
+}
+
+const entry = "clock-watch"
+
+func loadFixture(t *testing.T) fixture {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f fixture
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f fixture) policy() policy {
+	classOf := map[string]string{}
+	for class, role := range f.Roles {
+		if _, ok := stageOwners[class]; ok {
+			classOf[role] = class
+		}
+	}
+	return policy{classOf: classOf, movesTo: stageOwners, next: handOffs}
+}
+
+func (f fixture) form(t *testing.T, name string) map[string]any {
+	t.Helper()
+	queue, ok := f.Forms[name]
+	if !ok {
+		t.Fatalf("no form %q in the fixture", name)
+	}
+	var form map[string]any
+	raw, _ := json.Marshal(f.Common)
+	json.Unmarshal(raw, &form)
+	raw, _ = json.Marshal(queue)
+	var entries map[string]any
+	json.Unmarshal(raw, &entries)
+	maps.Copy(form["queue"].(map[string]any), entries)
+	return form
+}
+
+func (f fixture) env(writer string) func(string) string {
+	return func(k string) string {
+		switch k {
+		case envRole:
+			return f.Roles[writer]
+		case envAria:
+			return f.Aria
+		}
+		return ""
+	}
+}
+
+func (f fixture) runAgainst(store figaro, writer string, args []string) (int, string, string) {
+	var stdout, stderr bytes.Buffer
+	full := append([]string{"--form", f.FormID}, args...)
+	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, func(string) figaro { return store })
+	return code, stdout.String(), stderr.String()
+}
+
+func TestEveryFixtureCase(t *testing.T) {
+	f := loadFixture(t)
+	for _, c := range f.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			before := f.form(t, c.Form)
+			store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, c.Form), Faults: c.Faults}
+			if in := c.Faults.Interleave; in != nil {
+				store.Faults.Interleave = nil
+				store.beforeFirstSet = func() {
+					if code, out, errs := f.runAgainst(store, in.Writer, in.Args); code != 0 {
+						t.Fatalf("interleaved writer: %d %q %q", code, out, errs)
+					}
+				}
+			}
+			code, out, errs := f.runAgainst(store, c.Writer, c.Args)
+			if strings.Contains(out+errs, "SECRET") {
+				t.Fatalf("an entry body reached the output: %q %q", out, errs)
+			}
+			if code != c.Want.Code || strings.TrimSpace(out) != c.Want.Out || !strings.Contains(errs, c.Want.Err) || (c.Want.Err == "") != (errs == "") {
+				t.Fatalf("got %d %q %q, want %d %q %q", code, out, errs, c.Want.Code, c.Want.Out, c.Want.Err)
+			}
+			if len(store.Sets) != c.Want.Sets {
+				t.Fatalf("%d set calls, want %d", len(store.Sets), c.Want.Sets)
+			}
+			for _, key := range store.Sets {
+				if key != "queue."+entry {
+					t.Fatalf("wrote %s", key)
+				}
+			}
+			want := before
+			if c.Want.Added != nil {
+				want = f.form(t, c.Form)
+				target := want["queue"].(map[string]any)[entry].(map[string]any)
+				for k, v := range c.Want.Added {
+					if v == nil {
+						delete(target, k)
+					} else {
+						target[k] = v
+					}
+				}
+			}
+			if !sameJSON(store.Form, want) {
+				got, _ := json.Marshal(walk(store.Form, []string{"queue", entry}))
+				t.Fatalf("form after:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestTheLivePolicyNamesNoRoleWhileProducerWritesAreHeld(t *testing.T) {
+	if len(livePolicy.classOf) != 0 {
+		t.Fatalf("live policy grants %v; live producer writes are held until the Lead fills roles from roles.json", livePolicy.classOf)
+	}
+	f := loadFixture(t)
+	store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, "legacy")}
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--form", f.FormID, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
+		&stdout, &stderr, f.env("lead"), livePolicy, func() time.Time { return f.Now }, func(string) figaro { return store })
+	if code != exitFault || len(store.Sets) != 0 {
+		t.Fatalf("live policy: %d, %d sets", code, len(store.Sets))
+	}
+}
+
+func TestUsageIsRefusedBeforeAnyRead(t *testing.T) {
+	f := loadFixture(t)
+	good := []string{"--form", f.FormID, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"}
+	with := func(k, v string) []string {
+		out := slices.Clone(good)
+		out[slices.Index(out, k)+1] = v
+		return out
+	}
+	cases := []struct {
+		name string
+		args []string
+		env  func(string) string
+	}{
+		{"short form id", with("--form", "@0b20"), f.env("lead")},
+		{"entry with a dot", with("--entry", "a.b"), f.env("lead")},
+		{"unknown stage", with("--stage", "done"), f.env("lead")},
+		{"event with a space", with("--event", "a b"), f.env("lead")},
+		{"due not RFC3339", with("--due", "tomorrow"), f.env("lead")},
+		{"state with a space", append(slices.Clone(good), "--state", "un blocked"), f.env("lead")},
+		{"evidence with a space", append(slices.Clone(good), "--evidence", "a b"), f.env("lead")},
+		{"evidence repeated", append(slices.Clone(good), "--evidence", "a", "--evidence", "a"), f.env("lead")},
+		{"positional argument", append(slices.Clone(good), "extra"), f.env("lead")},
+		{"no role in the environment", good, func(k string) string { return map[string]string{envAria: f.Aria}[k] }},
+		{"no aria in the environment", good, func(k string) string { return map[string]string{envRole: f.Roles["lead"]}[k] }},
+		{"a role that is not a form id", good, func(k string) string { return map[string]string{envRole: "lead", envAria: f.Aria}[k] }},
+		{"unknown flag --by", append(slices.Clone(good), "--by", f.Roles["lead"]), f.env("lead")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, "legacy")}
+			var stdout, stderr bytes.Buffer
+			reads := 0
+			code := run(c.args, &stdout, &stderr, c.env, f.policy(), func() time.Time { return f.Now }, func(string) figaro { reads++; return store })
+			if code != exitUsage || reads != 0 || stdout.Len() != 0 {
+				t.Fatalf("%d, %d connects, %q", code, reads, stdout.String())
+			}
+		})
+	}
+}
+
+type stubCall struct {
+	Args []string          `json:"args"`
+	Env  map[string]string `json:"env"`
+}
+
+func TestMain(m *testing.M) {
+	if dir := os.Getenv("STUB_FIGARO_DIR"); dir != "" && filepath.Base(os.Args[0]) == "figaro" {
+		os.Exit(stubFigaro(dir, os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func stubFigaro(dir string, args []string) int {
+	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return 3
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return 3
+	}
+	call := stubCall{Args: args, Env: map[string]string{}}
+	for _, k := range []string{envAria, envRole, "FIGARO_CALLER"} {
+		if v, ok := os.LookupEnv(k); ok {
+			call.Env[k] = v
+		}
+	}
+	line, _ := json.Marshal(call)
+	log, err := os.OpenFile(filepath.Join(dir, "calls.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 3
+	}
+	fmt.Fprintf(log, "%s\n", line)
+	log.Close()
+	statePath := filepath.Join(dir, "state.json")
+	raw, err := os.ReadFile(statePath)
+	if err != nil {
+		return 3
+	}
+	var store memForm
+	if err := json.Unmarshal(raw, &store); err != nil {
+		return 3
+	}
+	ctx := context.Background()
+	code := 0
+	switch {
+	case len(args) == 5 && args[0] == "form" && args[1] == "show" && args[2] == "--id" && args[4] == "--version":
+		v, err := store.Version(ctx, args[3])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			return 1
+		}
+		fmt.Println(v)
+	case len(args) == 5 && args[0] == "form" && args[1] == "show" && args[2] == "--id" && args[4] == "-j":
+		body, err := store.Show(ctx, args[3])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			return 1
+		}
+		os.Stdout.Write(body)
+	case len(args) == 7 && args[0] == "set" && args[1] == "--id" && args[3] == "--if-version":
+		var want uint64
+		fmt.Sscan(args[4], &want)
+		answer, err := store.Set(ctx, args[2], want, args[5], []byte(args[6]))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: set: %v\n", strings.TrimPrefix(err.Error(), "figaro set: "))
+			code = 1
+			break
+		}
+		verb := "set"
+		if answer.unchanged {
+			verb = "unchanged:"
+		}
+		fmt.Fprintf(os.Stderr, "%s %s = %s (figaro stub) @%d\n", verb, args[5], args[6], answer.version)
+	default:
+		fmt.Fprintf(os.Stderr, "error: the stub refuses %v\n", args)
+		return 9
+	}
+	raw, _ = json.Marshal(&store)
+	if err := os.WriteFile(statePath, raw, 0o600); err != nil {
+		return 3
+	}
+	return code
+}
+
+type stub struct {
+	dir, bin string
+}
+
+func newStub(t *testing.T, f fixture, form string) stub {
+	t.Helper()
+	dir := t.TempDir()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "figaro")
+	if err := os.Symlink(exe, bin); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STUB_FIGARO_DIR", dir)
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	raw, _ := json.Marshal(&memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, form)})
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return stub{dir: dir, bin: bin}
+}
+
+func (s stub) run(f fixture, writer string, args ...string) (int, string, string) {
+	var stdout, stderr bytes.Buffer
+	full := append([]string{"--form", f.FormID, "--figaro", s.bin}, args...)
+	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, dial)
+	return code, stdout.String(), stderr.String()
+}
+
+func (s stub) calls(t *testing.T) []stubCall {
+	t.Helper()
+	fh, err := os.Open(filepath.Join(s.dir, "calls.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fh.Close()
+	var out []stubCall
+	sc := bufio.NewScanner(fh)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		var c stubCall
+		if err := json.Unmarshal(sc.Bytes(), &c); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func (s stub) state(t *testing.T) *memForm {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(s.dir, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m memForm
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return &m
+}
+
+func TestTheCLIReadsTwiceAroundOneSetAndPassesTheCallerThrough(t *testing.T) {
+	f := loadFixture(t)
+	s := newStub(t, f, "legacy")
+	t.Setenv(envAria, f.Aria)
+	t.Setenv("FIGARO_CALLER", "")
+	os.Unsetenv("FIGARO_CALLER")
+	code, out, errs := s.run(f, "lead", "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z")
+	if code != 0 || out != "recorded r1 move claimed at version 8\n" || errs != "" {
+		t.Fatalf("%d %q %q", code, out, errs)
+	}
+	version := []string{"form", "show", "--id", f.FormID, "--version"}
+	show := []string{"form", "show", "--id", f.FormID, "-j"}
+	calls := s.calls(t)
+	var argv [][]string
+	for _, c := range calls {
+		if fmt.Sprint(c.Env) != fmt.Sprint(map[string]string{envAria: f.Aria}) {
+			t.Fatalf("figaro ran with %v; the writer's aria must reach figaro untouched", c.Env)
+		}
+		argv = append(argv, c.Args)
+	}
+	if len(argv) != 7 || !slices.Equal(argv[0], version) || !slices.Equal(argv[1], show) || !slices.Equal(argv[2], version) ||
+		!slices.Equal(argv[3][:6], []string{"set", "--id", f.FormID, "--if-version", "7", "queue." + entry}) ||
+		!slices.Equal(argv[4], version) || !slices.Equal(argv[5], show) || !slices.Equal(argv[6], version) {
+		t.Fatalf("argv %q", argv)
+	}
+	var written map[string]any
+	if err := json.Unmarshal([]byte(argv[3][6]), &written); err != nil || written["title"] != "SECRET title" || written["claimed_by"] != "cd2639aa" {
+		t.Fatalf("the set did not carry the whole entry: %v", err)
+	}
+	if st := s.state(t); st.Ver != 8 || walk(st.Form, []string{"queue", entry, "receipt", "event"}) != "e1" {
+		t.Fatalf("stub at %d", st.Ver)
+	}
+	code, out, _ = s.run(f, "lead", "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z")
+	if code != 0 || out != "already recorded r1\n" || len(s.calls(t)) != 10 {
+		t.Fatalf("repeat: %d %q, %d calls", code, out, len(s.calls(t)))
+	}
+}
+
+func TestAStaleRefusalFromTheCLIIsReReadNotRepeatedBlind(t *testing.T) {
+	f := loadFixture(t)
+	s := newStub(t, f, "legacy")
+	st := s.state(t)
+	st.Faults.Stale = 1
+	raw, _ := json.Marshal(st)
+	os.WriteFile(filepath.Join(s.dir, "state.json"), raw, 0o600)
+	code, out, errs := s.run(f, "lead", "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z")
+	if code != 0 || out != "recorded r1 move claimed at version 9\n" || errs != "" {
+		t.Fatalf("%d %q %q", code, out, errs)
+	}
+	var sets []string
+	for _, c := range s.calls(t) {
+		if c.Args[0] == "set" {
+			sets = append(sets, c.Args[4])
+		}
+	}
+	if !slices.Equal(sets, []string{"7", "8"}) {
+		t.Fatalf("set at versions %v, want 7 then the re-read 8", sets)
+	}
+}
+
+func TestManyProducersAtOnceLeaveOneRecordPerEventAndAnUnbrokenHistory(t *testing.T) {
+	f := loadFixture(t)
+	for _, same := range []bool{true, false} {
+		t.Run(fmt.Sprintf("same event %v", same), func(t *testing.T) {
+			s := newStub(t, f, "claimed")
+			const n = 6
+			codes := make([]int, n)
+			var wg sync.WaitGroup
+			for i := range n {
+				wg.Go(func() {
+					event, due := "renew-same", "2026-12-21T00:00:00Z"
+					if !same {
+						event, due = fmt.Sprintf("renew-%d", i), f.Now.Add(time.Duration(3+i)*time.Hour).Format(time.RFC3339)
+					}
+					codes[i], _, _ = s.run(f, "lead", "--entry", entry, "--stage", "claimed", "--event", event, "--due", due)
+				})
+			}
+			wg.Wait()
+			raw, _ := json.Marshal(walk(s.state(t).Form, []string{"queue", entry}))
+			var got map[string]json.RawMessage
+			json.Unmarshal(raw, &got)
+			recs, err := history(got)
+			if err != nil {
+				t.Fatalf("history after the race: %v", err)
+			}
+			seen := map[string]int{}
+			for _, r := range recs {
+				seen[r.Event]++
+			}
+			for i, code := range codes {
+				event := "renew-same"
+				if !same {
+					event = fmt.Sprintf("renew-%d", i)
+				}
+				if code == 0 && seen[event] != 1 {
+					t.Fatalf("producer %d exited 0 but %s is recorded %d times", i, event, seen[event])
+				}
+				if code != 0 && seen[event] != 0 {
+					t.Fatalf("producer %d failed but %s is recorded", i, event)
+				}
+			}
+			if same && (len(recs) != 2 || slices.Contains(codes, 1)) {
+				t.Fatalf("one event from %d producers: %d records, codes %v", n, len(recs), codes)
+			}
+		})
+	}
+}
+
+func TestFigaroErrorsAreRelayedWithoutBodies(t *testing.T) {
+	cases := []struct{ stderr, want string }{
+		{"error: attach \"@0b209cbd\": aria not found\nmore", "error: attach \"@0b209cbd\": aria not found"},
+		{"set queue.x = {\"title\":\"SECRET\"} (figaro x) @3", "(output withheld)"},
+		{strings.Repeat("x", 201), "(output withheld)"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := safeLine(c.stderr); got != c.want {
+			t.Fatalf("safeLine(%q) = %q, want %q", c.stderr, got, c.want)
+		}
+	}
+}
