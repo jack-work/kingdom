@@ -142,7 +142,7 @@
       ]
     },
     {
-      "name": "seq stays contiguous; a lost outbox starts a new epoch at seq 1 and the courier follows",
+      "name": "seq stays contiguous; a lost outbox starts a new epoch at seq 1, re-opens what is still open, and the courier follows",
       "sink": true,
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {
@@ -152,7 +152,7 @@
         {"at": "2026-03-01T02:05:00Z", "queues": {"work": {"amber": {"state": "done"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}}},
          "want": {"resolve": ["work/amber/expired_lease"], "events_through": 3, "delivered": ["work/amber/expired_lease resolve"]}},
         {"at": "2026-03-01T02:10:00Z", "lose_outbox": true, "queues": {"work": {"birch": {"state": "done"}}},
-         "want": {"resolve": ["work/birch/malformed_claim"], "new_epoch": true, "events_through": 1, "delivered": ["work/birch/malformed_claim resolve"]}}
+         "want": {"open": ["work/birch/malformed_claim"], "resolve": ["work/birch/malformed_claim"], "new_epoch": true, "events_through": 2, "delivered": ["work/birch/malformed_claim open", "work/birch/malformed_claim resolve"]}}
       ]
     },
     {
@@ -246,7 +246,7 @@
       ]
     },
     {
-      "name": "an ack below the recorded ack is refused and held as ack_regressed until a new epoch; events above the recorded ack are still sent, so the receiver holds a gap",
+      "name": "an ack below the recorded ack is refused and held as ack_regressed until a new epoch; events above the recorded ack are still sent, so the receiver holds a gap; the new epoch first re-opens every condition still open",
       "sink": true,
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}}},
@@ -258,7 +258,8 @@
         {"at": "2026-03-01T02:15:00Z",
          "want": {"conditions": ["outbox/ack/ack_regressed", "work/amber/malformed_claim", "work/birch/malformed_claim"], "delivered": ["work/birch/malformed_claim open", "outbox/ack/ack_regressed open"], "receiver_gap": true, "sink_error": true, "kept": [1, 2, 3]}},
         {"at": "2026-03-01T02:20:00Z", "lose_outbox": true,
-         "want": {"resolve": ["outbox/ack/ack_regressed"], "new_epoch": true, "events_through": 1, "delivered": ["outbox/ack/ack_regressed resolve"], "acked": 1}}
+         "want": {"open": ["outbox/ack/ack_regressed", "work/amber/malformed_claim", "work/birch/malformed_claim"], "resolve": ["outbox/ack/ack_regressed"], "new_epoch": true, "events_through": 4,
+                  "delivered": ["outbox/ack/ack_regressed open", "work/amber/malformed_claim open", "work/birch/malformed_claim open", "outbox/ack/ack_regressed resolve"], "receiver_gap": false, "acked": 4, "kept": [2, 3]}}
       ]
     },
     {

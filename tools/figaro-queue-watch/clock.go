@@ -135,6 +135,9 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		seen.issue("ack_regressed", "outbox", "ack")
 	}
 	conds, moves := reconcile(prev.Conditions, seen, now)
+	if found && prev.Epoch != "" && prev.Epoch != epoch {
+		moves = append(reopened(prev.Conditions, now), moves...)
+	}
 	recorded, err := box.lastTick()
 	if err != nil {
 		c.log.Printf("outbox: %v", err)
@@ -245,6 +248,15 @@ func reconcile(prev []condition, seen summary, now time.Time) ([]condition, []tr
 	slices.SortFunc(next, func(a, b condition) int { return strings.Compare(a.Key, b.Key) })
 	slices.SortFunc(moves, func(a, b transition) int { return strings.Compare(a.Key, b.Key) })
 	return next, moves
+}
+
+func reopened(conds []condition, now time.Time) []transition {
+	var out []transition
+	for _, c := range conds {
+		out = append(out, transition{Key: c.Key, Queue: c.Queue, Entry: c.Entry, Condition: c.Condition, Transition: opened, At: now})
+	}
+	slices.SortFunc(out, func(a, b transition) int { return strings.Compare(a.Key, b.Key) })
+	return out
 }
 
 func sources(seen summary) map[string]string {
