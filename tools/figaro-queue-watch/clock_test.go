@@ -53,11 +53,17 @@ type clockStep struct {
 	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
 	Moves      int                        `json:"version_moves"`
-	Writers    map[string]string          `json:"writers"`
+	Writers    map[string]fixtureWriter   `json:"writers"`
 	Seats      json.RawMessage            `json:"seats"`
 	LoseSeats  bool                       `json:"lose_seats"`
 	LogFail    bool                       `json:"log_fail"`
 	Want       clockWant                  `json:"want"`
+}
+
+type fixtureWriter struct {
+	Aria      string    `json:"aria"`
+	Roles     *[]string `json:"roles"`
+	Rewritten bool      `json:"rewritten"`
 }
 
 type clockScenario struct {
@@ -81,7 +87,7 @@ type fixtureReader struct {
 	fail    []string
 	moves   int
 	clock   uint64
-	writers map[string]string
+	writers map[string]fixtureWriter
 	logFail bool
 }
 
@@ -103,15 +109,28 @@ func (f *fixtureReader) Log(_ context.Context, id, path string) ([]byte, error) 
 		if err := json.Unmarshal(f.queues[q.Name], &form); err != nil {
 			return nil, err
 		}
-		writer := form[entry].Receipts[rn].By.Aria
-		switch w := f.writers[q.Name+"/"+entry+"/"+rn]; w {
-		case "":
-		case "rewritten":
-			return []byte(`{"version":3,"by":{"aria":"` + writer + `"},"patch":{}}` + "\n" + `{"version":9,"by":{"aria":"` + writer + `"},"patch":{}}` + "\n"), nil
-		default:
-			writer = w
+		by := form[entry].Receipts[rn].By
+		w := f.writers[q.Name+"/"+entry+"/"+rn]
+		roles := []string{by.Role}
+		if w.Roles != nil {
+			roles = *w.Roles
 		}
-		return []byte(`{"version":3,"at":"2026-03-01T00:00:00Z","by":{"principal":"user:1000","aria":"` + writer + `"},"patch":{}}` + "\n"), nil
+		var held []map[string]string
+		for _, id := range roles {
+			held = append(held, map[string]string{"id": id, "name": "role " + id})
+		}
+		rec := map[string]any{"version": 3, "at": "2026-03-01T00:00:00Z", "by": map[string]any{"principal": "user:1000", "aria": cmp.Or(w.Aria, by.Aria)}, "patch": map[string]any{}}
+		if held != nil {
+			rec["by"].(map[string]any)["roles"] = held
+		}
+		line, _ := json.Marshal(rec)
+		out := append(line, '\n')
+		if w.Rewritten {
+			rec["version"] = 9
+			again, _ := json.Marshal(rec)
+			out = append(append(out, again...), '\n')
+		}
+		return out, nil
 	}
 	return nil, fmt.Errorf("figaro: form %s not found", id)
 }

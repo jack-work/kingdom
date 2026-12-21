@@ -286,15 +286,13 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 		j.pending++
 		return ""
 	}
-	var writers []string
+	var writers []logWriter
 	sc := bufio.NewScanner(bytes.NewReader(raw))
 	sc.Buffer(nil, 1<<24)
 	for sc.Scan() {
 		var rec struct {
-			Version uint64 `json:"version"`
-			By      struct {
-				Aria string `json:"aria"`
-			} `json:"by"`
+			Version uint64    `json:"version"`
+			By      logWriter `json:"by"`
 		}
 		if len(bytes.TrimSpace(sc.Bytes())) == 0 {
 			continue
@@ -303,21 +301,35 @@ func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receip
 			j.pending++
 			return ""
 		}
-		writers = append(writers, rec.By.Aria)
+		writers = append(writers, rec.By)
 	}
-	if sc.Err() != nil || len(writers) == 0 || writers[0] == "" {
+	if sc.Err() != nil || len(writers) == 0 || writers[0].Aria == "" {
 		j.pending++
 		return ""
 	}
 	verdict := writerOK
-	switch {
+	switch held := slices.ContainsFunc(writers[0].Roles, func(h heldRole) bool { return h.ID == r.By.Role }); {
 	case len(writers) > 1:
 		verdict = writerRewrote
-	case writers[0] != r.By.Aria:
+	case writers[0].Aria != r.By.Aria:
+		verdict = writerOther
+	case writers[0].Roles == nil:
+		j.pending++
+		return ""
+	case !held:
 		verdict = writerOther
 	}
 	mem.Writers[rn] = verdict
 	return verdict
+}
+
+type logWriter struct {
+	Aria  string     `json:"aria"`
+	Roles []heldRole `json:"roles"`
+}
+
+type heldRole struct {
+	ID string `json:"id"`
 }
 
 func laterDue(before, after *string) bool {
