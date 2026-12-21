@@ -506,8 +506,18 @@
           Service = {
             Type = "oneshot";
             ExecStart = "${lib.getExe queueWatch} --clock --manifest ${hm.config.xdg.configHome}/figaro/roles.json --state ${hm.config.xdg.stateHome}/figaro-clock-watch";
-            Environment = [ "PATH=${hm.config.home.profileDirectory}/bin" ];
+            Environment = [
+              "PATH=${hm.config.home.profileDirectory}/bin"
+              "FIGARO_NO_SELF_SPAWN=1"
+            ];
             TimeoutStartSec = "2min";
+            UMask = "0077";
+            NoNewPrivileges = true;
+            PrivateTmp = true;
+            LockPersonality = true;
+            RestrictSUIDSGID = true;
+            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+            SystemCallArchitectures = "native";
           };
         };
 

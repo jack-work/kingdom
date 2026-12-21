@@ -379,6 +379,29 @@
               "${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch"
             ];
           assert sampleHm.systemd.user.services.figaro-clock-watch.Service.Type == "oneshot";
+          assert lib.elem "FIGARO_NO_SELF_SPAWN=1"
+            sampleHm.systemd.user.services.figaro-clock-watch.Service.Environment;
+          assert
+            lib.filterAttrs (
+              n: _:
+              lib.elem n [
+                "UMask"
+                "NoNewPrivileges"
+                "PrivateTmp"
+                "LockPersonality"
+                "RestrictSUIDSGID"
+                "RestrictAddressFamilies"
+                "SystemCallArchitectures"
+              ]
+            ) sampleHm.systemd.user.services.figaro-clock-watch.Service == {
+              UMask = "0077";
+              NoNewPrivileges = true;
+              PrivateTmp = true;
+              LockPersonality = true;
+              RestrictSUIDSGID = true;
+              RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+              SystemCallArchitectures = "native";
+            };
           assert sampleHm.systemd.user.timers.figaro-clock-watch.Timer.OnUnitActiveSec == "5min";
           assert sampleHm.systemd.user.timers.figaro-clock-watch.Install.WantedBy == [ "timers.target" ];
           assert
