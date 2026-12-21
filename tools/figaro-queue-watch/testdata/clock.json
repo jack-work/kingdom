@@ -83,11 +83,33 @@
       ]
     },
     {
-      "name": "a crash after spooling but before status does not spool the open twice",
+      "name": "a crash after spooling but before status rebuilds from the outbox and does not spool the open twice",
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}, "side": {}},
          "want": {"open": ["work/amber/expired_lease"]}},
-        {"at": "2026-03-01T02:05:00Z", "lose_status": true, "want": {"conditions": ["work/amber/expired_lease"]}}
+        {"at": "2026-03-01T02:05:00Z", "lose_status": true, "want": {"exit": 1, "rebuilt": true, "conditions": ["work/amber/expired_lease"]}},
+        {"at": "2026-03-01T02:10:00Z", "want": {"conditions": ["work/amber/expired_lease"], "sources": {"work": "ok"}}}
+      ]
+    },
+    {
+      "name": "a corrupt status.json is set aside and rebuilt from the outbox: every open keeps its one resolve and nothing opens twice",
+      "sink": true,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {
+          "amber": {"state": "claimed", "claimed_by": "Pilot"},
+          "birch": {"state": "claimed", "claimed_by": "Pilot"},
+          "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "acked": 3, "kept": [1, 2, 3]}},
+        {"at": "2026-03-01T02:05:00Z", "queues": {"work": {"amber": {"state": "done"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}, "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"resolve": ["work/amber/malformed_claim"], "acked": 4, "kept": [2, 3]}},
+        {"at": "2026-03-01T02:10:00Z", "corrupt_status": "{\"schema\": 1, \"conditions\": [", "queues": {"work": {"birch": {"state": "done"}, "cedar": {"state": "claimed", "claimed_by": "Pilot"}, "dune": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"exit": 1, "rebuilt": true, "conditions": ["work/birch/malformed_claim", "work/cedar/malformed_claim"], "delivered": [], "kept": [2, 3]}},
+        {"at": "2026-03-01T02:15:00Z",
+         "want": {"open": ["work/dune/malformed_claim"], "resolve": ["work/birch/malformed_claim"], "conditions": ["work/cedar/malformed_claim", "work/dune/malformed_claim"],
+                  "delivered": ["work/birch/malformed_claim resolve", "work/dune/malformed_claim open"], "acked": 6, "kept": [3, 6]}},
+        {"at": "2026-03-01T02:20:00Z", "corrupt_status": "{\"schema\": 99}",
+         "want": {"exit": 1, "rebuilt": true, "conditions": ["work/cedar/malformed_claim", "work/dune/malformed_claim"], "delivered": []}},
+        {"at": "2026-03-01T02:25:00Z", "want": {"conditions": ["work/cedar/malformed_claim", "work/dune/malformed_claim"], "delivered": []}}
       ]
     },
     {
@@ -117,7 +139,7 @@
       ]
     },
     {
-      "name": "a trimmed outbox reports the gap to the courier before the kept events",
+      "name": "a trimmed outbox keeps every still-open event, and the courier sends the gap in seq order",
       "sink": true,
       "keep": 2,
       "ticks": [
@@ -125,9 +147,13 @@
           "amber": {"state": "claimed", "claimed_by": "Pilot"},
           "birch": {"state": "claimed", "claimed_by": "Pilot"},
           "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
-         "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 3, "delivered": [], "sink_error": true}},
-        {"at": "2026-03-01T02:05:00Z",
-         "want": {"events_through": 3, "delivered": ["outbox/1-1/trimmed gap", "work/birch/malformed_claim open", "work/cedar/malformed_claim open"]}}
+         "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 3, "delivered": [], "sink_error": true, "kept": [1, 2, 3]}},
+        {"at": "2026-03-01T02:05:00Z", "sink_down": true, "queues": {"work": {"amber": {"state": "done"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}, "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"resolve": ["work/amber/malformed_claim"], "events_through": 4, "delivered": [], "sink_error": true, "kept": [2, 3]}},
+        {"at": "2026-03-01T02:10:00Z",
+         "want": {"events_through": 4, "delivered": ["work/birch/malformed_claim open", "work/cedar/malformed_claim open", "outbox/1-4/trimmed gap"], "acked": 4, "kept": [2, 3]}},
+        {"at": "2026-03-01T02:15:00Z", "lose_status": true,
+         "want": {"exit": 1, "rebuilt": true, "conditions": ["work/birch/malformed_claim", "work/cedar/malformed_claim"], "delivered": []}}
       ]
     },
     {
@@ -150,16 +176,16 @@
           "birch": {"state": "claimed", "claimed_by": "Pilot"},
           "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
          "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"],
-                  "delivered": ["work/amber/malformed_claim open", "work/birch/malformed_claim open", "work/cedar/malformed_claim open"], "acked": 1, "kept": [2, 3]}},
+                  "delivered": ["work/amber/malformed_claim open", "work/birch/malformed_claim open", "work/cedar/malformed_claim open"], "acked": 1, "kept": [1, 2, 3]}},
         {"at": "2026-03-01T02:05:00Z", "ack_epoch": "someone-else",
-         "want": {"delivered": ["work/birch/malformed_claim open", "work/cedar/malformed_claim open"], "sink_error": true, "acked": 1, "kept": [2, 3]}},
+         "want": {"delivered": ["work/birch/malformed_claim open", "work/cedar/malformed_claim open"], "sink_error": true, "acked": 1, "kept": [1, 2, 3]}},
         {"at": "2026-03-01T02:10:00Z", "ack_over": true,
-         "want": {"delivered": ["work/birch/malformed_claim open", "work/cedar/malformed_claim open"], "sink_error": true, "acked": 1, "kept": [2, 3]}},
+         "want": {"delivered": ["work/birch/malformed_claim open", "work/cedar/malformed_claim open"], "sink_error": true, "acked": 1, "kept": [1, 2, 3]}},
         {"at": "2026-03-01T02:15:00Z", "queues": {"work": {"amber": {"state": "done"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}, "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
          "want": {"resolve": ["work/amber/malformed_claim"], "events_through": 4,
-                  "delivered": ["work/birch/malformed_claim open", "work/cedar/malformed_claim open", "work/amber/malformed_claim resolve"], "acked": 4, "kept": []}},
+                  "delivered": ["work/birch/malformed_claim open", "work/cedar/malformed_claim open", "work/amber/malformed_claim resolve"], "acked": 4, "kept": [2, 3]}},
         {"at": "2026-03-01T02:20:00Z", "queues": {"work": {"birch": {"state": "done"}, "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
-         "want": {"resolve": ["work/birch/malformed_claim"], "events_through": 5, "delivered": ["work/birch/malformed_claim resolve"], "acked": 5, "kept": []}}
+         "want": {"resolve": ["work/birch/malformed_claim"], "events_through": 5, "delivered": ["work/birch/malformed_claim resolve"], "acked": 5, "kept": [3]}}
       ]
     },
     {

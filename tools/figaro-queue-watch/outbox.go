@@ -154,12 +154,12 @@ func (o outbox) append(moves []transition, tick int64, now time.Time) ([]transit
 	if err != nil {
 		return nil, err
 	}
+	events, err := o.load(seqs)
+	if err != nil {
+		return nil, err
+	}
 	latest := map[string]string{}
-	for _, seq := range seqs {
-		t, err := o.event(seq)
-		if err != nil {
-			return nil, err
-		}
+	for _, t := range events {
 		latest[t.Key] = t.Transition
 	}
 	var written []transition
@@ -175,17 +175,84 @@ func (o outbox) append(moves []transition, tick int64, now time.Time) ([]transit
 		}
 		latest[t.Key] = t.Transition
 		written = append(written, t)
-		seqs = append(seqs, seq)
+		events = append(events, t)
 	}
-	return written, o.trim(head.Epoch, seqs)
+	return written, o.trim(head.Epoch, events)
 }
 
-func (o outbox) trim(epoch string, seqs []int64) error {
-	if o.keep <= 0 || len(seqs) <= o.keep {
+func (o outbox) load(seqs []int64) ([]transition, error) {
+	var out []transition
+	for _, seq := range seqs {
+		t, err := o.event(seq)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+func stillOpen(events []transition) map[int64]bool {
+	latest := map[string]transition{}
+	for _, t := range events {
+		latest[t.Key] = t
+	}
+	out := map[int64]bool{}
+	for _, t := range latest {
+		if t.Transition == opened {
+			out[t.Seq] = true
+		}
+	}
+	return out
+}
+
+func (o outbox) unresolved() ([]transition, int64, error) {
+	seqs, err := o.seqs()
+	if err != nil {
+		return nil, 0, err
+	}
+	events, err := o.load(seqs)
+	if err != nil {
+		return nil, 0, err
+	}
+	keep := stillOpen(events)
+	var open []transition
+	var tick int64
+	for _, t := range events {
+		tick = max(tick, t.Tick)
+		if keep[t.Seq] {
+			open = append(open, t)
+		}
+	}
+	return open, tick, nil
+}
+
+func (o outbox) trim(epoch string, events []transition) error {
+	if o.keep <= 0 || len(events) <= o.keep {
 		return nil
 	}
-	drop := seqs[:len(seqs)-o.keep]
-	if err := writeJSONAtomic(o.trimmedPath(), trimmed{Epoch: epoch, Through: drop[len(drop)-1]}); err != nil {
+	pinned := stillOpen(events)
+	var drop []int64
+	for _, t := range events {
+		if len(drop) == len(events)-o.keep {
+			break
+		}
+		if !pinned[t.Seq] {
+			drop = append(drop, t.Seq)
+		}
+	}
+	if len(drop) == 0 {
+		return nil
+	}
+	cut, err := o.trimmed()
+	if err != nil {
+		return err
+	}
+	through := drop[len(drop)-1]
+	if cut.Epoch == epoch {
+		through = max(through, cut.Through)
+	}
+	if err := writeJSONAtomic(o.trimmedPath(), trimmed{Epoch: epoch, Through: through}); err != nil {
 		return err
 	}
 	for _, seq := range drop {
@@ -250,19 +317,19 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, seq := range seqs {
-		if seq <= cur.Seq || len(batch) >= cmp.Or(c.batch, 2000) {
-			continue
+	events, err := c.box.load(seqs)
+	if err != nil {
+		return err
+	}
+	for _, t := range events {
+		if t.Seq > cur.Seq && len(batch) < cmp.Or(c.batch, 2000) {
+			batch = append(batch, t)
 		}
-		t, err := c.box.event(seq)
-		if err != nil {
-			return err
-		}
-		batch = append(batch, t)
 	}
 	if len(batch) == 0 {
 		return nil
 	}
+	slices.SortStableFunc(batch, func(a, b transition) int { return cmp.Compare(a.Seq, b.Seq) })
 	ack, err := c.sink.Send(ctx, batch)
 	if err != nil {
 		return err
@@ -277,9 +344,13 @@ func (c courier) flush(ctx context.Context) error {
 	if err := writeJSONAtomic(c.box.ackedPath(), ack); err != nil {
 		return err
 	}
+	pinned := stillOpen(events)
 	for _, seq := range seqs {
 		if seq > ack.Seq {
 			break
+		}
+		if pinned[seq] {
+			continue
 		}
 		if err := os.Remove(c.box.eventPath(seq)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err

@@ -37,6 +37,7 @@ type clockWant struct {
 	EventsThrough *int64            `json:"events_through"`
 	Acked         *int64            `json:"acked"`
 	Kept          *[]int64          `json:"kept"`
+	Rebuilt       bool              `json:"rebuilt"`
 }
 
 type clockStep struct {
@@ -49,6 +50,7 @@ type clockStep struct {
 	AckEpoch   string                     `json:"ack_epoch"`
 	AckOver    bool                       `json:"ack_over"`
 	LoseStatus bool                       `json:"lose_status"`
+	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
 	Moves      int                        `json:"version_moves"`
 	Writers    map[string]string          `json:"writers"`
@@ -227,7 +229,7 @@ func TestClockFixtures(t *testing.T) {
 			box := outbox{dir: filepath.Join(dir, "outbox"), keep: keep}
 			post := courier{box: box, sink: snk}
 			var lastEpoch string
-			var prevThrough int64
+			var prevThrough, prevSeq int64
 			for i, step := range sc.Ticks {
 				maps.Copy(reader.queues, step.Queues)
 				if step.Roster != nil {
@@ -240,6 +242,12 @@ func TestClockFixtures(t *testing.T) {
 				if step.LoseOutbox {
 					os.RemoveAll(box.dir)
 				}
+				if step.Corrupt != "" {
+					if err := os.WriteFile(filepath.Join(dir, "status.json"), []byte(step.Corrupt), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				asideBefore, _ := filepath.Glob(filepath.Join(dir, "status.json.corrupt-*"))
 				before, _ := box.seqs()
 				var logs bytes.Buffer
 				c := &clock{read: reader, dir: dir, host: "testhost", keep: keep, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
@@ -248,9 +256,28 @@ func TestClockFixtures(t *testing.T) {
 				if code != step.Want.Exit {
 					t.Fatalf("%s: exit %d, want %d; log %q", where, code, step.Want.Exit, logs.String())
 				}
-				st, err := loadStatus(filepath.Join(dir, "status.json"))
-				if err != nil {
-					t.Fatalf("%s: %v", where, err)
+				st, found, err := loadStatus(filepath.Join(dir, "status.json"))
+				if err != nil || !found {
+					t.Fatalf("%s: status %v, found %v", where, err, found)
+				}
+				asideAfter, _ := filepath.Glob(filepath.Join(dir, "status.json.corrupt-*"))
+				if aside, want := len(asideAfter)-len(asideBefore), min(len(step.Corrupt), 1); aside != want {
+					t.Fatalf("%s: %d status files set aside, want %d", where, aside, want)
+				}
+				if aside := slices.DeleteFunc(asideAfter, func(p string) bool { return slices.Contains(asideBefore, p) }); len(aside) == 1 {
+					if raw, _ := os.ReadFile(aside[0]); string(raw) != step.Corrupt {
+						t.Fatalf("%s: set aside %q, want the corrupt bytes %q", where, raw, step.Corrupt)
+					}
+				}
+				if step.Want.Rebuilt {
+					for name, v := range st.Sources {
+						if v != "unknown" {
+							t.Fatalf("%s: source %s is %s on a rebuild tick", where, name, v)
+						}
+					}
+					if len(st.Sources) != 3+len(f.Manifest.Queues) {
+						t.Fatalf("%s: sources %v on a rebuild tick", where, st.Sources)
+					}
 				}
 				var opens, resolves []string
 				for _, line := range strings.Split(logs.String(), "\n") {
@@ -278,9 +305,10 @@ func TestClockFixtures(t *testing.T) {
 						t.Fatalf("%s: event %d %+v does not match tick %d of epoch %s or the log %q", where, seq, ev, st.Seq, st.Epoch, logs.String())
 					}
 				}
-				for i := 1; i < len(after); i++ {
-					if after[i] != after[i-1]+1 {
-						t.Fatalf("%s: outbox seqs %v are not contiguous", where, after)
+				fresh := slices.DeleteFunc(slices.Clone(after), func(seq int64) bool { return slices.Contains(before, seq) })
+				for i, seq := range fresh {
+					if seq != st.EventsThrough-int64(len(fresh)-1-i) {
+						t.Fatalf("%s: new outbox seqs %v do not end contiguous at %d", where, fresh, st.EventsThrough)
 					}
 				}
 				if !slices.Equal(sortedOrEmpty(opens), sortedOrEmpty(step.Want.Open)) || !slices.Equal(sortedOrEmpty(resolves), sortedOrEmpty(step.Want.Resolve)) {
@@ -305,9 +333,10 @@ func TestClockFixtures(t *testing.T) {
 						t.Fatalf("%s: count %s is %d, want %d (%v)", where, name, st.Counts[name], want, st.Counts)
 					}
 				}
-				if st.Schema != statusSchema || st.Host != "testhost" || !st.CompletedAt.Equal(step.At) || st.Seq != int64(i+1) && !step.LoseStatus {
-					t.Fatalf("%s: status header %+v", where, st)
+				if st.Schema != statusSchema || st.Host != "testhost" || !st.CompletedAt.Equal(step.At) || st.Seq != prevSeq+1 && !step.Want.Rebuilt || st.Seq < 1 {
+					t.Fatalf("%s: status header %+v after seq %d", where, st, prevSeq)
 				}
+				prevSeq = st.Seq
 				if !step.Want.NewEpoch && st.EventsThrough-prevThrough != int64(len(opens)+len(resolves)) {
 					t.Fatalf("%s: events_through moved %d -> %d for %d events", where, prevThrough, st.EventsThrough, len(opens)+len(resolves))
 				}
@@ -473,7 +502,7 @@ func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
 			}
 		}
 	}
-	st, err := loadStatus(filepath.Join(s.state, "status.json"))
+	st, _, err := loadStatus(filepath.Join(s.state, "status.json"))
 	if err != nil || st.Seq != 2 || st.EventsThrough != 2 || len(st.Conditions) != 2 || st.Counts["receipts.judged"] != 1 || st.Counts["receipts.unverified"] != 1 {
 		t.Fatalf("status %+v %v", st, err)
 	}
@@ -486,7 +515,7 @@ func TestClockSurvivesADeadModelRoute(t *testing.T) {
 	if code != exitFault || strings.Contains(out, "would alert") {
 		t.Fatalf("%d %q", code, out)
 	}
-	st, err := loadStatus(filepath.Join(s.state, "status.json"))
+	st, _, err := loadStatus(filepath.Join(s.state, "status.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -67,16 +67,29 @@ type clock struct {
 func (c *clock) statusPath() string { return filepath.Join(c.dir, "status.json") }
 
 func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
-	prev, err := loadStatus(c.statusPath())
-	if err != nil {
-		c.log.Printf("status unreadable, starting afresh: %v", err)
-	}
 	now := c.now().UTC()
+	box := outbox{dir: filepath.Join(c.dir, "outbox"), keep: c.keep}
+	prev, found, err := loadStatus(c.statusPath())
+	if errors.Is(err, errCorruptStatus) {
+		aside := fmt.Sprintf("%s.corrupt-%s", c.statusPath(), now.Format("20060102T150405Z"))
+		c.log.Printf("%v; set aside as %s, rebuilding from the outbox", err, filepath.Base(aside))
+		if err := os.Rename(c.statusPath(), aside); err != nil {
+			c.log.Printf("status: %v", err)
+			return exitFault
+		}
+	} else if err != nil {
+		c.log.Printf("status: %v", err)
+		return exitFault
+	}
+	if !found {
+		if _, err := box.epoch(); err == nil {
+			return c.rebuild(box, m, now)
+		}
+	}
 	seen := observe(ctx, c.read, m, problems, now)
 	judge := &receiptJudge{read: c.read, roles: rolesOf(m), now: now, budget: logReadsPerTick}
 	memory := judge.judge(ctx, &seen, prev.Receipts)
 	conds, moves := reconcile(prev.Conditions, seen, now)
-	box := outbox{dir: filepath.Join(c.dir, "outbox"), keep: c.keep}
 	tick := prev.Seq + 1
 	written, err := box.append(moves, tick, now)
 	if err != nil {
@@ -104,6 +117,37 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		}
 	}
 	return code
+}
+
+func (c *clock) rebuild(box outbox, m manifest, now time.Time) int {
+	open, lastTick, err := box.unresolved()
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	seen := newSummary(now)
+	for _, name := range []string{rosterSource, providerSource, manifestSource} {
+		seen.known[name] = false
+	}
+	for _, q := range m.Queues {
+		seen.known[q.Name] = false
+	}
+	var conds []condition
+	for _, t := range open {
+		conds = append(conds, condition{Key: t.Key, Condition: t.Condition, Queue: t.Queue, Entry: t.Entry, FirstSeen: t.At, LastSeen: t.At})
+	}
+	slices.SortFunc(conds, func(a, b condition) int { return strings.Compare(a.Key, b.Key) })
+	head, err := box.head()
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: lastTick + 1, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: map[string]receiptMemory{}}
+	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
+		c.log.Printf("status: %v", err)
+	}
+	c.log.Printf("status rebuilt with %d open conditions from the outbox; every source unknown this tick", len(conds))
+	return exitFault
 }
 
 func reconcile(prev []condition, seen summary, now time.Time) ([]condition, []transition) {
@@ -158,22 +202,24 @@ func counts(seen summary, conds []condition) map[string]int {
 	return out
 }
 
-func loadStatus(path string) (status, error) {
+var errCorruptStatus = errors.New("status.json is corrupt")
+
+func loadStatus(path string) (status, bool, error) {
 	var s status
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
+		return s, false, nil
 	}
 	if err != nil {
-		return s, err
+		return s, false, err
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
-		return status{}, err
+		return status{}, false, fmt.Errorf("%w: %v", errCorruptStatus, err)
 	}
 	if s.Schema != statusSchema {
-		return status{}, fmt.Errorf("schema %d, want %d", s.Schema, statusSchema)
+		return status{}, false, fmt.Errorf("%w: schema %d, want %d", errCorruptStatus, s.Schema, statusSchema)
 	}
-	return s, nil
+	return s, true, nil
 }
 
 func writeJSONAtomic(path string, v any) error {
