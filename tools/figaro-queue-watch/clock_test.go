@@ -50,6 +50,7 @@ type clockStep struct {
 	AckEpoch   string                     `json:"ack_epoch"`
 	AckOver    bool                       `json:"ack_over"`
 	LostReply  bool                       `json:"lost_reply"`
+	SinkReset  bool                       `json:"sink_reset"`
 	LoseStatus bool                       `json:"lose_status"`
 	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
@@ -193,6 +194,7 @@ type fakeSink struct {
 	epoch     string
 	overshot  bool
 	lostReply bool
+	reset     bool
 	got       []string
 	stored    map[string]map[int64]string
 	applied   map[string]int64
@@ -205,7 +207,7 @@ func (s *fakeSink) Send(_ context.Context, batch []transition) (position, error)
 	for _, t := range batch {
 		s.got = append(s.got, t.Key+" "+t.Transition)
 	}
-	if s.stored == nil {
+	if s.stored == nil || s.reset {
 		s.stored, s.applied = map[string]map[int64]string{}, map[string]int64{}
 	}
 	epoch := batch[0].Epoch
@@ -412,7 +414,7 @@ func TestClockFixtures(t *testing.T) {
 				if !sc.Sink {
 					continue
 				}
-				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.got = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, nil
+				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.reset, snk.got = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, step.SinkReset, nil
 				if err := post.flush(context.Background()); (err != nil) != step.Want.SinkError {
 					t.Fatalf("%s: courier %v, error wanted: %v", where, err, step.Want.SinkError)
 				}

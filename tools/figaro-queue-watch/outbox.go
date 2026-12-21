@@ -27,9 +27,10 @@ type position struct {
 	Seq   int64  `json:"seq"`
 }
 
-func (o outbox) eventsDir() string { return filepath.Join(o.dir, "events") }
-func (o outbox) epochPath() string { return filepath.Join(o.dir, "epoch") }
-func (o outbox) ackedPath() string { return filepath.Join(o.dir, "acked.json") }
+func (o outbox) eventsDir() string     { return filepath.Join(o.dir, "events") }
+func (o outbox) epochPath() string     { return filepath.Join(o.dir, "epoch") }
+func (o outbox) ackedPath() string     { return filepath.Join(o.dir, "acked.json") }
+func (o outbox) regressedPath() string { return filepath.Join(o.dir, "ack-regressed.json") }
 func (o outbox) eventPath(seq int64) string {
 	return filepath.Join(o.eventsDir(), fmt.Sprintf("%012d.json", seq))
 }
@@ -53,8 +54,10 @@ func (o outbox) ensureEpoch() (string, error) {
 	if err := os.RemoveAll(o.eventsDir()); err != nil {
 		return "", err
 	}
-	if err := os.Remove(o.ackedPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
+	for _, stale := range []string{o.ackedPath(), o.regressedPath()} {
+		if err := os.Remove(stale); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
 	}
 	id := make([]byte, 16)
 	rand.Read(id)
@@ -221,6 +224,27 @@ func (o outbox) unresolved() ([]transition, int64, error) {
 	return open, tick, nil
 }
 
+type regression struct {
+	Epoch string `json:"epoch"`
+	Acked int64  `json:"acked"`
+	Got   int64  `json:"got"`
+}
+
+func (o outbox) regressed(epoch string) (bool, error) {
+	raw, err := os.ReadFile(o.regressedPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var r regression
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return true, nil
+	}
+	return r.Epoch == epoch, nil
+}
+
 type sink interface {
 	Send(ctx context.Context, batch []transition) (position, error)
 }
@@ -262,6 +286,9 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if held, err := c.box.regressed(epoch); err != nil || held {
+		return cmp.Or(err, fmt.Errorf("epoch %s: the receiver acked below %d, events it lost are pruned here; nothing more is sent until a new epoch", epoch, cur.Seq))
+	}
 	var batch []transition
 	seqs, err := c.box.seqs()
 	if err != nil {
@@ -291,7 +318,13 @@ func (c courier) flush(ctx context.Context) error {
 	if ack.Epoch != epoch || ack.Seq > sent {
 		return fmt.Errorf("ack %s %d refused: sent epoch %s through %d", ack.Epoch, ack.Seq, epoch, sent)
 	}
-	if ack.Seq <= cur.Seq {
+	if ack.Seq < cur.Seq {
+		if err := writeJSONAtomic(c.box.regressedPath(), regression{Epoch: epoch, Acked: cur.Seq, Got: ack.Seq}); err != nil {
+			return err
+		}
+		return fmt.Errorf("ack %d is below the recorded ack %d of epoch %s: ack_regressed", ack.Seq, cur.Seq, epoch)
+	}
+	if ack.Seq == cur.Seq {
 		return nil
 	}
 	if err := writeJSONAtomic(c.box.ackedPath(), ack); err != nil {

@@ -105,6 +105,14 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	if unacked >= c.backlog {
 		seen.issue("over_cap", "outbox", "unacked")
 	}
+	epoch, err := box.ensureEpoch()
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	if held, err := box.regressed(epoch); err != nil || held {
+		seen.issue("ack_regressed", "outbox", "ack")
+	}
 	conds, moves := reconcile(prev.Conditions, seen, now)
 	tick := prev.Seq + 1
 	written, err := box.append(moves, tick, now)
