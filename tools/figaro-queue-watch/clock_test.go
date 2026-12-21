@@ -59,6 +59,7 @@ type clockStep struct {
 	LoseEpoch  bool                       `json:"lose_epoch"`
 	Moves      int                        `json:"version_moves"`
 	Writers    map[string]fixtureWriter   `json:"writers"`
+	Owners     map[string][]string        `json:"owner_logs"`
 	Tops       map[string]json.RawMessage `json:"tops"`
 	Seats      json.RawMessage            `json:"seats"`
 	LoseSeats  bool                       `json:"lose_seats"`
@@ -95,6 +96,7 @@ type fixtureReader struct {
 	moves   int
 	clock   uint64
 	writers map[string]fixtureWriter
+	owners  map[string][]string
 	logFail bool
 	tops    map[string]json.RawMessage
 }
@@ -107,14 +109,24 @@ func (f *fixtureReader) Log(_ context.Context, id, path string) ([]byte, error) 
 		if q.Form != id {
 			continue
 		}
-		var entry, rn string
-		if _, err := fmt.Sscanf(strings.ReplaceAll(path, ".", " "), "queue %s receipts %s", &entry, &rn); err != nil {
-			return nil, err
-		}
 		var form map[string]struct {
+			Owner    *string                  `json:"owner"`
 			Receipts map[string]receiptRecord `json:"receipts"`
 		}
 		if err := json.Unmarshal(f.queues[q.Name], &form); err != nil {
+			return nil, err
+		}
+		var entry, rn string
+		if _, err := fmt.Sscanf(strings.ReplaceAll(path, ".", " "), "queue %s owner", &entry); err == nil && path == ownerKey(entry) {
+			if owners, ok := f.owners[q.Name+"/"+entry]; ok {
+				return ownerLogLines(entry, owners), nil
+			}
+			if o := form[entry].Owner; o != nil {
+				return ownerLogLines(entry, []string{*o}), nil
+			}
+			return nil, nil
+		}
+		if _, err := fmt.Sscanf(strings.ReplaceAll(path, ".", " "), "queue %s receipts %s", &entry, &rn); err != nil {
 			return nil, err
 		}
 		by := form[entry].Receipts[rn].By
@@ -311,7 +323,7 @@ func TestClockFixtures(t *testing.T) {
 				if step.Roster != nil {
 					reader.roster = *step.Roster
 				}
-				reader.fail, reader.moves, reader.writers, reader.logFail, reader.tops = step.Fail, step.Moves, step.Writers, step.LogFail, step.Tops
+				reader.fail, reader.moves, reader.writers, reader.owners, reader.logFail, reader.tops = step.Fail, step.Moves, step.Writers, step.Owners, step.LogFail, step.Tops
 				if step.Seats != nil {
 					if err := os.WriteFile(seats, step.Seats, 0o600); err != nil {
 						t.Fatal(err)
@@ -597,12 +609,14 @@ func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
 		t.Fatalf("outbox after the restart: %v", got)
 	}
 	calls := s.calls(t)
-	if len(calls) != 19 {
-		t.Fatalf("%d calls over two runs, want 19: %v", len(calls), calls)
+	if len(calls) != 20 {
+		t.Fatalf("%d calls over two runs, want 20: %v", len(calls), calls)
 	}
-	logRead := []string{"form", "log", "@000000b1", "-k", "queue.cedar.receipts.r1", "-n", "1000", "-j"}
-	if !slices.Equal(calls[9], logRead) || slices.ContainsFunc(calls[10:], func(c []string) bool { return slices.Equal(c, logRead) }) {
-		t.Fatalf("writer reads %v, want %v once after the first tick's queue reads: its unverifiable answer is remembered", calls, logRead)
+	for i, key := range []string{"queue.cedar.owner", "queue.cedar.receipts.r1"} {
+		logRead := []string{"form", "log", "@000000b1", "-k", key, "-n", "1000", "-j"}
+		if !slices.Equal(calls[9+i], logRead) || slices.ContainsFunc(calls[11:], func(c []string) bool { return slices.Equal(c, logRead) }) {
+			t.Fatalf("log reads %v, want %v once after the first tick's queue reads: its unverifiable answer is remembered", calls, logRead)
+		}
 	}
 	for i, args := range calls {
 		if !readOnlyCall(args) {
@@ -615,7 +629,7 @@ func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
 		}
 	}
 	st, _, err := loadStatus(filepath.Join(s.state, "status.json"))
-	if err != nil || st.Seq != 2 || st.EventsThrough != 2 || len(st.Conditions) != 2 || st.Counts["receipts.judged"] != 1 || st.Counts["receipts.unverified"] != 1 {
+	if err != nil || st.Seq != 2 || st.EventsThrough != 2 || len(st.Conditions) != 2 || st.Counts["receipts.judged"] != 1 || st.Counts["receipts.unverified"] != 2 {
 		t.Fatalf("status %+v %v", st, err)
 	}
 }

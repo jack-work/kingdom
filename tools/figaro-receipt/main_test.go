@@ -34,13 +34,14 @@ type fixture struct {
 }
 
 type fixtureCase struct {
-	Name    string      `json:"name"`
-	Form    string      `json:"form"`
-	Writer  string      `json:"writer"`
-	Args    []string    `json:"args"`
-	Faults  storeFaults `json:"faults"`
-	Archive string      `json:"archive"`
-	Held    bool        `json:"held"`
+	Name    string              `json:"name"`
+	Form    string              `json:"form"`
+	Writer  string              `json:"writer"`
+	Args    []string            `json:"args"`
+	Faults  storeFaults         `json:"faults"`
+	Archive string              `json:"archive"`
+	Held    bool                `json:"held"`
+	Owners  map[string][]string `json:"owners"`
 	Want    struct {
 		Archived bool           `json:"archived"`
 		Code     int            `json:"code"`
@@ -146,7 +147,7 @@ func TestEveryFixtureCase(t *testing.T) {
 				}
 			}
 			before := f.form(t, c.Form)
-			store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, c.Form), Faults: c.Faults}
+			store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, c.Form), Faults: c.Faults, Owners: c.Owners}
 			if in := c.Faults.Interleave; in != nil {
 				store.Faults.Interleave = nil
 				store.beforeFirstSet = func() {
@@ -358,6 +359,13 @@ func stubFigaro(dir string, args []string) int {
 			return 1
 		}
 		os.Stdout.Write(body)
+	case len(args) == 8 && args[0] == "form" && args[1] == "log" && args[3] == "-k" && args[5] == "-n" && args[7] == "-j":
+		body, err := store.Log(ctx, args[2], args[4])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			return 1
+		}
+		os.Stdout.Write(body)
 	case len(args) == 7 && args[0] == "set" && args[1] == "--id" && args[3] == "--if-version":
 		var want uint64
 		fmt.Sscan(args[4], &want)
@@ -469,20 +477,22 @@ func TestTheCLIReadsTwiceAroundOneSetAndPassesTheCallerThrough(t *testing.T) {
 		}
 		argv = append(argv, c.Args)
 	}
-	if len(argv) != 7 || !slices.Equal(argv[0], version) || !slices.Equal(argv[1], show) || !slices.Equal(argv[2], version) ||
-		!slices.Equal(argv[3][:6], []string{"set", "--id", f.FormID, "--if-version", "7", "queue." + entry}) ||
-		!slices.Equal(argv[4], version) || !slices.Equal(argv[5], show) || !slices.Equal(argv[6], version) {
+	ownerLog := []string{"form", "log", f.FormID, "-k", "queue." + entry + ".owner", "-n", "1000", "-j"}
+	if len(argv) != 8 || !slices.Equal(argv[0], version) || !slices.Equal(argv[1], show) || !slices.Equal(argv[2], version) ||
+		!slices.Equal(argv[3], ownerLog) ||
+		!slices.Equal(argv[4][:6], []string{"set", "--id", f.FormID, "--if-version", "7", "queue." + entry}) ||
+		!slices.Equal(argv[5], version) || !slices.Equal(argv[6], show) || !slices.Equal(argv[7], version) {
 		t.Fatalf("argv %q", argv)
 	}
 	var written map[string]any
-	if err := json.Unmarshal([]byte(argv[3][6]), &written); err != nil || written["title"] != "SECRET title" || written["claimed_by"] != "cd2639aa" {
+	if err := json.Unmarshal([]byte(argv[4][6]), &written); err != nil || written["title"] != "SECRET title" || written["claimed_by"] != "cd2639aa" {
 		t.Fatalf("the set did not carry the whole entry: %v", err)
 	}
 	if st := s.state(t); st.Ver != 8 || walk(st.Form, []string{"queue", entry, "receipt", "event"}) != "e1" {
 		t.Fatalf("stub at %d", st.Ver)
 	}
 	code, out, _ = s.run(f, "lead", "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z")
-	if code != 0 || out != "already recorded r1\n" || len(s.calls(t)) != 10 {
+	if code != 0 || out != "already recorded r1\n" || len(s.calls(t)) != 11 {
 		t.Fatalf("repeat: %d %q, %d calls", code, out, len(s.calls(t)))
 	}
 }

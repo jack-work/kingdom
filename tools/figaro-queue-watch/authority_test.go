@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -47,6 +48,7 @@ type authorityFixture struct {
 	Rows  []struct {
 		Name       string          `json:"name"`
 		EntryOwner string          `json:"entry_owner"`
+		OwnerLog   []string        `json:"owner_log"`
 		Queue      string          `json:"queue"`
 		Kind       string          `json:"kind"`
 		Target     bool            `json:"target"`
@@ -110,7 +112,11 @@ func TestReceiptAuthorityRows(t *testing.T) {
 			if row.Target {
 				e["target"], _ = json.Marshal("spain-switch")
 			}
-			j := &receiptJudge{seats: seats, now: time.Date(2026, 12, 20, 19, 30, 0, 0, time.UTC)}
+			owners := row.OwnerLog
+			if owners == nil {
+				owners = []string{row.EntryOwner}
+			}
+			j := &receiptJudge{read: ownerLogReader{"order": ownerLogLines("order", owners)}, budget: logReadsPerTick, seats: seats, now: time.Date(2026, 12, 20, 19, 30, 0, 0, time.UTC)}
 			mem := receiptMemory{Digests: map[string]string{}, Writers: map[string]string{}}
 			var got []string
 			for _, c := range j.entry(context.Background(), cmp.Or(row.Queue, "@000000b1"), "order", e, &mem) {
@@ -127,4 +133,25 @@ func TestReceiptAuthorityRows(t *testing.T) {
 			}
 		})
 	}
+}
+
+type ownerLogReader map[string][]byte
+
+func (r ownerLogReader) Log(_ context.Context, _, path string) ([]byte, error) {
+	for entry, log := range r {
+		if path == ownerKey(entry) {
+			return log, nil
+		}
+	}
+	return nil, errors.New("figaro: form log: not in the fixture")
+}
+
+func (ownerLogReader) Forms(context.Context) ([]byte, error)    { return nil, errors.ErrUnsupported }
+func (ownerLogReader) Arias(context.Context) ([]byte, error)    { return nil, errors.ErrUnsupported }
+func (ownerLogReader) Provider(context.Context) ([]byte, error) { return nil, errors.ErrUnsupported }
+func (ownerLogReader) Form(context.Context, string) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+func (ownerLogReader) Version(context.Context, string) (uint64, error) {
+	return 0, errors.ErrUnsupported
 }

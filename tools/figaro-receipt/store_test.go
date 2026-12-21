@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -31,11 +32,12 @@ type interleaved struct {
 
 type memForm struct {
 	mu     sync.Mutex
-	ID     string         `json:"id"`
-	Ver    uint64         `json:"version"`
-	Form   map[string]any `json:"form"`
-	Faults storeFaults    `json:"faults"`
-	Sets   []string       `json:"sets"`
+	ID     string              `json:"id"`
+	Ver    uint64              `json:"version"`
+	Form   map[string]any      `json:"form"`
+	Faults storeFaults         `json:"faults"`
+	Sets   []string            `json:"sets"`
+	Owners map[string][]string `json:"owners"`
 
 	beforeFirstSet func()
 	foreignArmed   bool
@@ -91,7 +93,7 @@ func (m *memForm) Set(_ context.Context, form string, ifVersion uint64, key stri
 	}
 	before, _ := json.Marshal(m.Form)
 	path := strings.Split(key, ".")
-	setPath(m.Form, path, v)
+	m.logOwner(path, func() { setPath(m.Form, path, v) })
 	if m.Faults.Lose != "" {
 		if entry, ok := walk(m.Form, path).(map[string]any); ok {
 			delete(entry, m.Faults.Lose)
@@ -108,6 +110,50 @@ func (m *memForm) Set(_ context.Context, form string, ifVersion uint64, key stri
 		return setAnswer{}, fmt.Errorf("figaro set: connection reset")
 	}
 	return setAnswer{version: m.Ver}, nil
+}
+
+func (m *memForm) Log(_ context.Context, form, key string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if form != m.ID {
+		return nil, fmt.Errorf("figaro form log: no form %s", form)
+	}
+	path := strings.Split(key, ".")
+	if len(path) != 3 || path[0] != "queue" || path[2] != "owner" {
+		return nil, fmt.Errorf("figaro form log: the store keeps only owner history, not %s", key)
+	}
+	return ownerLogLines(path[1], m.ownerLog(path[1])), nil
+}
+
+func (m *memForm) ownerLog(entry string) []string {
+	if log, ok := m.Owners[entry]; ok {
+		return log
+	}
+	if o, ok := walk(m.Form, []string{"queue", entry, "owner"}).(string); ok {
+		return []string{o}
+	}
+	return nil
+}
+
+func (m *memForm) logOwner(path []string, set func()) {
+	if len(path) < 2 || path[0] != "queue" {
+		set()
+		return
+	}
+	entry := path[1]
+	log := m.ownerLog(entry)
+	set()
+	now, _ := walk(m.Form, []string{"queue", entry, "owner"}).(string)
+	last := ""
+	if len(log) > 0 {
+		last = log[len(log)-1]
+	}
+	if now != last {
+		if m.Owners == nil {
+			m.Owners = map[string][]string{}
+		}
+		m.Owners[entry] = append(slices.Clone(log), now)
+	}
 }
 
 func setPath(root map[string]any, path []string, v any) {

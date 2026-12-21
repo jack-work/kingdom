@@ -101,6 +101,7 @@ type ordinaryWork struct {
 type order struct {
 	owner, kind string
 	targeted    bool
+	history     ownerHistory
 }
 
 type designation struct {
@@ -264,6 +265,12 @@ func (s *seating) resolve(owner string) (string, bool) {
 	}
 	id, ok := s.alias[owner]
 	return id, ok
+}
+
+func (s *seating) sameOwner(a, b string) bool {
+	x, okA := s.resolve(a)
+	y, okB := s.resolve(b)
+	return a == b || okA && okB && x == y
 }
 
 func (s *seating) mayOwnNext(assigned, next string) bool {

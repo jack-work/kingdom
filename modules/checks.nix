@@ -282,6 +282,14 @@
           ) "the producer and the watcher test one table of receipt authority rows";
           pkgs.runCommand "receipt-authority-rows-shared" { } "touch $out";
 
+        owner-history-shared =
+          assert lib.assertMsg (lib.all (
+            f:
+            builtins.readFile (../tools/figaro-queue-watch + "/${f}")
+            == builtins.readFile (../tools/figaro-receipt + "/${f}")
+          ) [ "ownerlog.go" "ownerlog_test.go" "testdata/ownerlog.json" ]) "the producer and the watcher read an entry's first owner with one parser, tested on one table";
+          pkgs.runCommand "owner-history-shared" { } "touch $out";
+
         roles-json-readers =
           let
             homes = {

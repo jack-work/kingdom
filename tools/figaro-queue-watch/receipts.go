@@ -29,11 +29,17 @@ const (
 	roleSeatsSource = "role-seats"
 )
 
+const (
+	firstKnown = iota
+	firstUnverified
+	firstNone
+)
+
 var (
 	revKey            = regexp.MustCompile(`^r([1-9][0-9]*)$`)
 	fullAriaID        = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	evidenceStages    = []string{"live", "verified", "stopped", "rolled_back", stageClosed}
-	classJudged       = []string{"owner_unknown", "bad_handoff", "bad_renewal", "bad_designation"}
+	classJudged       = []string{"owner_unknown", "owner_changed", "bad_handoff", "bad_renewal", "bad_designation"}
 	deployStages      = []string{"ordered", "running", "live", "verified"}
 	enteredDeployment = []string{"authorized", "ordered", "running", "live"}
 	handOffs          = map[string][]string{
@@ -129,13 +135,15 @@ func (s *seating) designationFault(r receiptRecord, authorized *receiptRecord, o
 }
 
 type receiptMemory struct {
-	Queue      string            `json:"queue"`
-	Entry      string            `json:"entry"`
-	MaxRev     int               `json:"max_rev"`
-	MaxAttempt int               `json:"max_attempt"`
-	Assigned   string            `json:"assigned,omitempty"`
-	Digests    map[string]string `json:"digests"`
-	Writers    map[string]string `json:"writers"`
+	Queue        string            `json:"queue"`
+	Entry        string            `json:"entry"`
+	MaxRev       int               `json:"max_rev"`
+	MaxAttempt   int               `json:"max_attempt"`
+	Assigned     string            `json:"assigned,omitempty"`
+	Reassigned   bool              `json:"reassigned,omitempty"`
+	FirstUnknown bool              `json:"first_owner_unverifiable,omitempty"`
+	Digests      map[string]string `json:"digests"`
+	Writers      map[string]string `json:"writers"`
 }
 
 type queueRead struct {
@@ -253,6 +261,12 @@ func (s *seating) resolve(owner string) (string, bool) {
 	return id, ok
 }
 
+func (s *seating) sameOwner(a, b string) bool {
+	x, okA := s.resolve(a)
+	y, okB := s.resolve(b)
+	return a == b || okA && okB && x == y
+}
+
 func (s *seating) mayOwnNext(assigned, next string) bool {
 	if next == assigned || s.cross[next] {
 		return true
@@ -328,12 +342,19 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 	if j.seats != nil {
 		var owner string
 		json.Unmarshal(e["owner"], &owner)
-		if mem.Assigned == "" {
-			mem.Assigned, _ = j.seats.resolve(owner)
-		}
-		assigned, placed = mem.Assigned, mem.Assigned != ""
-		if !placed {
+		first, state := j.firstOwner(ctx, form, id, owner, top > mem.MaxRev, mem)
+		switch state {
+		case firstNone:
 			found["owner_unknown"] = true
+		case firstKnown:
+			assigned, placed = j.seats.resolve(first)
+			if !placed {
+				found["owner_unknown"] = true
+			}
+			if mem.Reassigned || !j.seats.sameOwner(first, owner) {
+				mem.Reassigned = true
+				found["owner_changed"] = true
+			}
 		}
 	}
 	var kind string
@@ -429,6 +450,50 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 		found["no_evidence"] = true
 	}
 	return slices.Sorted(maps.Keys(found))
+}
+
+func (j *receiptJudge) firstOwner(ctx context.Context, form, id, owner string, moved bool, mem *receiptMemory) (string, int) {
+	if !moved {
+		switch {
+		case mem.Assigned != "":
+			return mem.Assigned, firstKnown
+		case mem.FirstUnknown:
+			j.pending++
+			return "", firstUnverified
+		}
+	}
+	remembered := func() (string, int) {
+		j.pending++
+		if mem.Assigned != "" {
+			return mem.Assigned, firstKnown
+		}
+		return "", firstUnverified
+	}
+	if j.budget <= 0 {
+		return remembered()
+	}
+	j.budget--
+	raw, err := j.read.Log(ctx, form, ownerKey(id))
+	if err != nil {
+		return remembered()
+	}
+	h, err := ownerHistoryOf(raw, id)
+	switch {
+	case err != nil:
+		return remembered()
+	case len(bytes.TrimSpace(raw)) == 0 && owner == "" && mem.Assigned == "":
+		return "", firstNone
+	case mem.Assigned == "" && !h.known:
+		mem.FirstUnknown = true
+		j.pending++
+		return "", firstUnverified
+	case mem.Assigned == "":
+		mem.Assigned, mem.FirstUnknown = h.first, false
+	}
+	first := mem.Assigned
+	mem.Reassigned = mem.Reassigned || h.known && !j.seats.sameOwner(first, h.first) ||
+		slices.ContainsFunc(h.later, func(o string) bool { return !j.seats.sameOwner(first, o) })
+	return first, firstKnown
 }
 
 func (j *receiptJudge) writer(ctx context.Context, form, id, rn string, r receiptRecord, mem *receiptMemory) string {

@@ -1,0 +1,200 @@
+{
+ "source": "figaro 4433125ed: api/form Diff of whole-form steps, narrowed by Patch.Within([queue.order.owner]), as figaro form log -j prints the patch",
+ "entry": "order",
+ "patches": {
+  "posted": {
+   "object": {
+    "Update": {
+     "queue": {
+      "object": {
+       "Update": {
+        "order": {
+         "object": {
+          "Set": {
+           "owner": "@11111111"
+          }
+         }
+        }
+       },
+       "New": {
+        "order": true
+       }
+      }
+     }
+    }
+   }
+  },
+  "rewritten": {
+   "object": {
+    "Update": {
+     "queue": {
+      "object": {
+       "Update": {
+        "order": {
+         "object": {
+          "Update": {
+           "owner": {
+            "scalar": {
+             "Before": "@11111111",
+             "After": "@33333333"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "removed": {
+   "object": {
+    "Update": {
+     "queue": {
+      "object": {
+       "Update": {
+        "order": {
+         "object": {
+          "Delete": {
+           "owner": "@33333333"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "recreated": {
+   "object": {
+    "Update": {
+     "queue": {
+      "object": {
+       "Update": {
+        "order": {
+         "object": {
+          "Set": {
+           "owner": "@22222222"
+          }
+         }
+        }
+       },
+       "New": {
+        "order": true
+       }
+      }
+     }
+    },
+    "New": {
+     "queue": true
+    }
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "posted once: the first owner, unchanged",
+   "log": [
+    "posted"
+   ],
+   "want": {
+    "first": "@11111111",
+    "known": true,
+    "later": null
+   }
+  },
+  {
+   "name": "rewritten after posting: the first owner, then the later owners",
+   "log": [
+    "posted",
+    "rewritten"
+   ],
+   "want": {
+    "first": "@11111111",
+    "known": true,
+    "later": [
+     "@33333333"
+    ]
+   }
+  },
+  {
+   "name": "removed after a rewrite: the later owners",
+   "log": [
+    "posted",
+    "rewritten",
+    "removed"
+   ],
+   "want": {
+    "first": "@11111111",
+    "known": true,
+    "later": [
+     "@33333333",
+     ""
+    ]
+   }
+  },
+  {
+   "name": "removed and posted again: the first owner, then the later owners",
+   "log": [
+    "posted",
+    "removed",
+    "recreated"
+   ],
+   "want": {
+    "first": "@11111111",
+    "known": true,
+    "later": [
+     "",
+     "@22222222"
+    ]
+   }
+  },
+  {
+   "name": "a log that starts at a rewrite lost its first owner",
+   "log": [
+    "rewritten"
+   ],
+   "want": {
+    "first": "",
+    "known": false,
+    "later": null
+   }
+  },
+  {
+   "name": "a log that starts at a removal lost its first owner",
+   "log": [
+    "removed",
+    "recreated"
+   ],
+   "want": {
+    "first": "",
+    "known": false,
+    "later": [
+     "@22222222"
+    ]
+   }
+  },
+  {
+   "name": "an entry created with its queue",
+   "log": [
+    "recreated"
+   ],
+   "want": {
+    "first": "@22222222",
+    "known": true,
+    "later": null
+   }
+  },
+  {
+   "name": "an empty log knows no owner",
+   "log": [],
+   "want": {
+    "first": "",
+    "known": false,
+    "later": null
+   }
+  }
+ ]
+}

@@ -3193,6 +3193,88 @@
     "sets": 0
    },
    "archive": "no_repo"
+  },
+  {
+   "name": "an owner rewritten before r1 refuses the claim, even by the role it now names",
+   "form": "legacy",
+   "writer": "lead",
+   "owners": {
+    "clock-watch": [
+     "@22222222222222222222222222222222",
+     "@11111111111111111111111111111111"
+    ]
+   },
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "owner_changed",
+    "sets": 0,
+    "added": null
+   }
+  },
+  {
+   "name": "an owner log that lost its first record refuses",
+   "form": "legacy",
+   "writer": "lead",
+   "owners": {
+    "clock-watch": [
+     "",
+     "@11111111111111111111111111111111"
+    ]
+   },
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "first owner is not in its form log",
+    "sets": 0,
+    "added": null
+   }
+  },
+  {
+   "name": "a rewrite after r1 that was put back still refuses the next receipt",
+   "form": "claimed",
+   "writer": "lead",
+   "owners": {
+    "clock-watch": [
+     "@11111111111111111111111111111111",
+     "@22222222222222222222222222222222",
+     "@11111111111111111111111111111111"
+    ]
+   },
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "renew-9",
+    "--due",
+    "2026-12-20T23:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "owner_changed",
+    "sets": 0,
+    "added": null
+   }
   }
  ],
  "tops": {

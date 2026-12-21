@@ -40,6 +40,7 @@ type authorityFixture struct {
 	Rows  []struct {
 		Name       string          `json:"name"`
 		EntryOwner string          `json:"entry_owner"`
+		OwnerLog   []string        `json:"owner_log"`
 		Queue      string          `json:"queue"`
 		Kind       string          `json:"kind"`
 		Target     bool            `json:"target"`
@@ -84,7 +85,15 @@ func TestReceiptAuthorityRows(t *testing.T) {
 			req := request{form: cmp.Or(row.Queue, "@000000b1"), entry: "order", stage: row.Write.Stage, event: "ev-new", owner: row.Write.Owner,
 				by: writer{Role: row.Write.Role, Aria: row.Write.Aria}, designation: row.Write.designation, due: &due,
 				evidence: []string{"2026/12/20/x-row.md"}}
-			_, err := decide(pol, seats, order{owner: row.EntryOwner, kind: row.Kind, targeted: row.Target}, req, recs, now)
+			owners := row.OwnerLog
+			if owners == nil {
+				owners = []string{row.EntryOwner}
+			}
+			history, err := ownerHistoryOf(ownerLogLines("order", owners), "order")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = decide(pol, seats, order{owner: row.EntryOwner, kind: row.Kind, targeted: row.Target, history: history}, req, recs, now)
 			if (err == nil) != (row.Want == "ok") {
 				t.Fatalf("decide: %v, want %s", err, row.Want)
 			}

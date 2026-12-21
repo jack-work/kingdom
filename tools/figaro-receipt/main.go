@@ -82,6 +82,7 @@ type figaro interface {
 	Version(ctx context.Context, form string) (uint64, error)
 	Show(ctx context.Context, form string) ([]byte, error)
 	Set(ctx context.Context, form string, ifVersion uint64, key string, value []byte) (setAnswer, error)
+	Log(ctx context.Context, form, key string) ([]byte, error)
 }
 
 func main() {
@@ -228,7 +229,11 @@ func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req re
 				return "", err
 			}
 		}
-		rec, err := decide(pol, seats, orderOf(entry), req, recs, now().UTC())
+		o := orderOf(entry)
+		if o.history, err = readOwnerHistory(ctx, fig, req.form, req.entry); err != nil {
+			return "", err
+		}
+		rec, err := decide(pol, seats, o, req, recs, now().UTC())
 		if err != nil {
 			return "", err
 		}
@@ -372,14 +377,29 @@ func orderOf(entry map[string]json.RawMessage) order {
 	return o
 }
 
+func readOwnerHistory(ctx context.Context, fig figaro, form, entry string) (ownerHistory, error) {
+	raw, err := fig.Log(ctx, form, ownerKey(entry))
+	if err != nil {
+		return ownerHistory{}, err
+	}
+	return ownerHistoryOf(raw, entry)
+}
+
 func decide(pol policy, seats *seating, o order, req request, recs []record, now time.Time) (record, error) {
 	rec := record{
 		V: recordV, Rev: len(recs) + 1, Event: req.event, Type: typeMove, Stage: req.stage,
 		Attempt: 1, By: req.by, Owner: req.owner, At: now.Format(time.RFC3339), Evidence: slices.Clip(append([]string{}, req.evidence...)),
 	}
-	assigned, ok := seats.resolve(o.owner)
+	first := o.history.first
+	switch {
+	case !o.history.known:
+		return record{}, errors.New("the entry's first owner is not in its form log")
+	case !seats.sameOwner(first, o.owner) || slices.ContainsFunc(o.history.later, func(later string) bool { return !seats.sameOwner(first, later) }):
+		return record{}, fmt.Errorf("owner_changed: the entry was posted to %q and its owner was rewritten since", first)
+	}
+	assigned, ok := seats.resolve(first)
 	if !ok {
-		return record{}, fmt.Errorf("entry owner %q is no role in the role seats file", o.owner)
+		return record{}, fmt.Errorf("entry owner %q is no role in the role seats file", first)
 	}
 	from, responsible := "", assigned
 	if len(recs) > 0 {
@@ -572,6 +592,11 @@ func (c cli) Set(ctx context.Context, form string, ifVersion uint64, key string,
 		answer.version, _ = strconv.ParseUint(m[1], 10, 64)
 	}
 	return answer, nil
+}
+
+func (c cli) Log(ctx context.Context, form, key string) ([]byte, error) {
+	out, _, err := c.call(ctx, "form", "log", form, "-k", key, "-n", "1000", "-j")
+	return out, err
 }
 
 func (c cli) call(ctx context.Context, args ...string) ([]byte, string, error) {
