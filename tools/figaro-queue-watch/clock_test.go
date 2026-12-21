@@ -524,6 +524,8 @@ func newStubFigaro(t *testing.T) stubFigaro {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_FIGARO_DIR", dir)
+	t.Setenv(noSelfSpawn, "")
+	os.Unsetenv(noSelfSpawn)
 	f := loadClockFixture(t)
 	m, _ := json.Marshal(f.Manifest)
 	files := map[string]string{
@@ -560,6 +562,9 @@ func (s stubFigaro) calls(t *testing.T) [][]string {
 		var c fakeCall
 		if err := json.Unmarshal([]byte(line), &c); err != nil {
 			t.Fatal(err)
+		}
+		if c.Env[noSelfSpawn] != "1" {
+			t.Fatalf("figaro %v ran without %s=1 while the environment omits it: it could start a daemon", c.Args, noSelfSpawn)
 		}
 		out = append(out, c.Args)
 	}

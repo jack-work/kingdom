@@ -306,7 +306,7 @@ func stubFigaro(dir string, args []string) int {
 		return 3
 	}
 	call := stubCall{Args: args, Env: map[string]string{}}
-	for _, k := range []string{envAria, envRole, "FIGARO_CALLER"} {
+	for _, k := range []string{envAria, envRole, "FIGARO_CALLER", noSelfSpawn} {
 		if v, ok := os.LookupEnv(k); ok {
 			call.Env[k] = v
 		}
@@ -439,6 +439,8 @@ func TestTheCLIReadsTwiceAroundOneSetAndPassesTheCallerThrough(t *testing.T) {
 	t.Setenv(envAria, f.Aria)
 	t.Setenv("FIGARO_CALLER", "")
 	os.Unsetenv("FIGARO_CALLER")
+	t.Setenv(noSelfSpawn, "")
+	os.Unsetenv(noSelfSpawn)
 	code, out, errs := s.run(f, "lead", "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z")
 	if code != 0 || out != "recorded r1 move claimed at version 8\n" || errs != "" {
 		t.Fatalf("%d %q %q", code, out, errs)
@@ -448,8 +450,8 @@ func TestTheCLIReadsTwiceAroundOneSetAndPassesTheCallerThrough(t *testing.T) {
 	calls := s.calls(t)
 	var argv [][]string
 	for _, c := range calls {
-		if fmt.Sprint(c.Env) != fmt.Sprint(map[string]string{envAria: f.Aria}) {
-			t.Fatalf("figaro ran with %v; the writer's aria must reach figaro untouched", c.Env)
+		if fmt.Sprint(c.Env) != fmt.Sprint(map[string]string{envAria: f.Aria, noSelfSpawn: "1"}) {
+			t.Fatalf("figaro ran with %v; the writer's aria must reach figaro untouched, and figaro must never start a daemon", c.Env)
 		}
 		argv = append(argv, c.Args)
 	}

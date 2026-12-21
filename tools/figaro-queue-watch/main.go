@@ -29,6 +29,7 @@ const (
 	exitFault      = 1
 	exitUsage      = 2
 	callerLabel    = "figaro-queue-watch"
+	noSelfSpawn    = "FIGARO_NO_SELF_SPAWN"
 	callTimeout    = 30 * time.Second
 	checkTimeout   = 45 * time.Second
 	stateName      = "figaro-queue-watch"
@@ -38,7 +39,7 @@ const (
 
 var (
 	exactFormID = regexp.MustCompile(`^@([0-9a-f]{8}|[0-9a-f]{32})$`)
-	callerEnv   = []string{"FIGARO_ARIA", "FIGARO_TROUPE", "FIGARO_CALLER"}
+	callerEnv   = []string{"FIGARO_ARIA", "FIGARO_TROUPE", "FIGARO_CALLER", noSelfSpawn}
 	finished    = []string{"done", "cancelled"}
 	leaseKeys   = []string{"at", "lease_until"}
 	errBusy     = errors.New("another tick holds the lock")
@@ -493,7 +494,7 @@ func (c cli) call(ctx context.Context, verb string, args ...string) ([]byte, err
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.bin, args...)
-	cmd.Env = append(withoutCallerEnv(os.Environ()), "FIGARO_CALLER="+callerLabel)
+	cmd.Env = append(withoutCallerEnv(os.Environ()), "FIGARO_CALLER="+callerLabel, noSelfSpawn+"=1")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

@@ -613,6 +613,7 @@ func TestTheCLIReadsAndTellsAsTheWatcher(t *testing.T) {
 	t.Setenv("FAKE_FIGARO_DIR", dir)
 	t.Setenv("FIGARO_ARIA", "0123456789abcdef0123456789abcdef")
 	t.Setenv("FIGARO_CALLER", "someone else")
+	t.Setenv(noSelfSpawn, "0")
 	missing := "@99999999"
 	manifest := filepath.Join(dir, "roles.json")
 	os.WriteFile(manifest, []byte(`{"figaro": "", "queues": [
@@ -661,8 +662,8 @@ func TestTheCLIReadsAndTellsAsTheWatcher(t *testing.T) {
 		if err := json.Unmarshal(sc.Bytes(), &c); err != nil {
 			t.Fatal(err)
 		}
-		if fmt.Sprint(c.Env) != "map[FIGARO_CALLER:figaro-queue-watch]" {
-			t.Fatalf("figaro ran as %v; the watcher is no aria and names itself", c.Env)
+		if fmt.Sprint(c.Env) != "map[FIGARO_CALLER:figaro-queue-watch FIGARO_NO_SELF_SPAWN:1]" {
+			t.Fatalf("figaro ran as %v; the watcher is no aria, names itself and forbids starting a daemon", c.Env)
 		}
 		switch c.Args[0] {
 		case "form":

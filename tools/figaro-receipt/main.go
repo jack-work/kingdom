@@ -31,6 +31,7 @@ const (
 	typeRenew   = "renew"
 	envRole     = "FIGARO_RECEIPT_ROLE"
 	envAria     = "FIGARO_ARIA"
+	noSelfSpawn = "FIGARO_NO_SELF_SPAWN"
 )
 
 var (
@@ -566,6 +567,7 @@ func (c cli) call(ctx context.Context, args ...string) ([]byte, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.bin, args...)
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, noSelfSpawn+"=") }), noSelfSpawn+"=1")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
