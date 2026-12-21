@@ -40,6 +40,7 @@ type fixtureCase struct {
 	Args    []string    `json:"args"`
 	Faults  storeFaults `json:"faults"`
 	Archive string      `json:"archive"`
+	Held    bool        `json:"held"`
 	Want    struct {
 		Archived bool           `json:"archived"`
 		Code     int            `json:"code"`
@@ -115,10 +116,10 @@ func (f fixture) env(writer string) func(string) string {
 	}
 }
 
-func (f fixture) runAgainst(store figaro, writer string, args []string) (int, string, string) {
+func (f fixture) runAgainst(store figaro, writer string, args []string, pol policy) (int, string, string) {
 	var stdout, stderr bytes.Buffer
 	full := append([]string{"--form", f.FormID, "--seats", f.roles, "--archive", f.archive}, args...)
-	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, func(string) figaro { return store })
+	code := run(full, &stdout, &stderr, f.env(writer), pol, func() time.Time { return f.Now }, func(string) figaro { return store })
 	return code, stdout.String(), stderr.String()
 }
 
@@ -140,7 +141,7 @@ func TestEveryFixtureCase(t *testing.T) {
 				os.WriteFile(filepath.Join(f.archive, name), []byte("{}\n"), 0o644)
 			case "retried":
 				stuck := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, c.Form), Faults: storeFaults{Stale: 1000}}
-				if code, _, _ := f.runAgainst(stuck, c.Writer, c.Args); code == 0 {
+				if code, _, _ := f.runAgainst(stuck, c.Writer, c.Args, f.policy()); code == 0 {
 					t.Fatal("the first close was meant to fail after archiving")
 				}
 			}
@@ -149,12 +150,15 @@ func TestEveryFixtureCase(t *testing.T) {
 			if in := c.Faults.Interleave; in != nil {
 				store.Faults.Interleave = nil
 				store.beforeFirstSet = func() {
-					if code, out, errs := f.runAgainst(store, in.Writer, in.Args); code != 0 {
+					if code, out, errs := f.runAgainst(store, in.Writer, in.Args, f.policy()); code != 0 {
 						t.Fatalf("interleaved writer: %d %q %q", code, out, errs)
 					}
 				}
 			}
-			code, out, errs := f.runAgainst(store, c.Writer, c.Args)
+			pol := f.policy()
+			pol.writes = !c.Held
+			kept := snapshotArchive(t, f.archive)
+			code, out, errs := f.runAgainst(store, c.Writer, c.Args, pol)
 			if strings.Contains(out+errs, "SECRET") {
 				t.Fatalf("an entry body reached the output: %q %q", out, errs)
 			}
@@ -164,6 +168,9 @@ func TestEveryFixtureCase(t *testing.T) {
 			committed, _ := exec.Command("git", "-C", f.archive, "log", "--format=%s", "--", name).Output()
 			if got := strings.Count(string(committed), "queue archive:"); got != map[bool]int{true: 1}[c.Want.Archived] && c.Archive != "other" {
 				t.Fatalf("%d archive commits of %s, want archived %v", got, name, c.Want.Archived)
+			}
+			if !c.Want.Archived && !snapshotArchive(t, f.archive).same(kept) {
+				t.Fatal("nothing was to be archived, yet the archive changed")
 			}
 			if len(store.Sets) != c.Want.Sets {
 				t.Fatalf("%d set calls, want %d", len(store.Sets), c.Want.Sets)
@@ -200,7 +207,7 @@ func TestLiveProducerWritesAreHeldUntilReview(t *testing.T) {
 	f := loadFixture(t)
 	store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, "legacy")}
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"--form", f.FormID, "--seats", f.roles, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
+	code := run([]string{"--form", f.FormID, "--seats", f.roles, "--archive", throwawayArchive(t), "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
 		&stdout, &stderr, f.env("lead"), livePolicy, func() time.Time { return f.Now }, func(string) figaro { return store })
 	if code != exitFault || len(store.Sets) != 0 || !strings.Contains(stderr.String(), "held: would record r1 move claimed") {
 		t.Fatalf("live policy: %d, %d sets, %q", code, len(store.Sets), stderr.String())
@@ -217,7 +224,7 @@ func TestARoleSeatsFileThatCannotBeReadStopsBeforeAnyRead(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 			connects := 0
-			code := run([]string{"--form", f.FormID, "--seats", path, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
+			code := run([]string{"--form", f.FormID, "--seats", path, "--archive", throwawayArchive(t), "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
 				&stdout, &stderr, f.env("lead"), f.policy(), func() time.Time { return f.Now }, func(string) figaro { connects++; return nil })
 			if code != exitFault || connects != 0 || !strings.Contains(stderr.String(), "role seats") {
 				t.Fatalf("%d, %d connects, %q", code, connects, stderr.String())
@@ -258,7 +265,7 @@ func TestUsageIsRefusedBeforeAnyRead(t *testing.T) {
 			store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, "legacy")}
 			var stdout, stderr bytes.Buffer
 			reads := 0
-			code := run(c.args, &stdout, &stderr, c.env, f.policy(), func() time.Time { return f.Now }, func(string) figaro { reads++; return store })
+			code := run(append([]string{"--archive", throwawayArchive(t)}, c.args...), &stdout, &stderr, c.env, f.policy(), func() time.Time { return f.Now }, func(string) figaro { reads++; return store })
 			if code != exitUsage || reads != 0 || stdout.Len() != 0 {
 				t.Fatalf("%d, %d connects, %q", code, reads, stdout.String())
 			}
@@ -282,17 +289,24 @@ func TestMain(m *testing.M) {
 	if dir := os.Getenv("STUB_FIGARO_DIR"); dir != "" && filepath.Base(os.Args[0]) == "figaro" {
 		os.Exit(stubFigaro(dir, os.Args[1:]))
 	}
-	home, err := os.MkdirTemp("", "figaro-receipt-home-")
+	var canary *captainsLogCanary
+	if realHome, err := os.UserHomeDir(); err == nil {
+		canary = watchCaptainsLog(realHome)
+	}
+	root, err := isolate()
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "isolate the tests: %v\n", err)
+		os.RemoveAll(root)
 		os.Exit(3)
 	}
-	os.Setenv("HOME", home)
-	os.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	for k, v := range map[string]string{"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"} {
-		os.Setenv(k, v)
-	}
 	code := m.Run()
-	os.RemoveAll(home)
+	os.RemoveAll(root)
+	if canary != nil {
+		if harm := canary.check(); len(harm) > 0 {
+			fmt.Fprintf(os.Stderr, "the tests wrote to the real captains-log %s:\n  %s\n", canary.dir, strings.Join(harm, "\n  "))
+			code = 1
+		}
+	}
 	os.Exit(code)
 }
 

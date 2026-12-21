@@ -2820,6 +2820,104 @@
    }
   },
   {
+   "name": "--dry-run of a done close prints what it would record and archive, and writes nothing",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done",
+    "--dry-run"
+   ],
+   "want": {
+    "code": 0,
+    "out": "dry run: would record r3 move closed, after archiving 2026/12/20/queue-archive-0b209cbd-clock-watch-e2.json",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a done close under the policy hold archives nothing and sets nothing",
+   "form": "verified",
+   "writer": "lead",
+   "held": true,
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 1,
+    "err": "held: would record r3 move closed; live producer writes are off",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a done close the policy refuses archives nothing and sets nothing",
+   "form": "verified",
+   "writer": "stranger",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @77777777777777777777777777777777 may not move verified to closed",
+    "sets": 0
+   }
+  },
+  {
+   "name": "a done close whose event is already another stage archives nothing",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "verify-1",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 1,
+    "err": "event verify-1 is r2 at stage verified, not closed",
+    "sets": 0
+   }
+  },
+  {
    "name": "--state cancelled archives and commits before it sets cancelled",
    "form": "verified",
    "writer": "lead",
@@ -3091,7 +3189,7 @@
    ],
    "want": {
     "code": 1,
-    "err": "archive: git add",
+    "err": "is not a git checkout",
     "sets": 0
    },
    "archive": "no_repo"

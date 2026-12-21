@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -48,6 +49,9 @@ func (a archive) keep(ctx context.Context, req request, recs []record, now time.
 		return err
 	}
 	body = append(body, '\n')
+	if err := a.checkout(ctx); err != nil {
+		return err
+	}
 	name := archiveName(req, now)
 	path := filepath.Join(a.dir, name)
 	old, err := os.ReadFile(path)
@@ -79,8 +83,24 @@ func (a archive) keep(ctx context.Context, req request, recs []record, now time.
 	return nil
 }
 
+func (a archive) checkout(ctx context.Context) error {
+	top, err := a.git(ctx, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return fmt.Errorf("archive: %s is not a git checkout", a.dir)
+	}
+	want, err := filepath.EvalSymlinks(a.dir)
+	if err != nil {
+		return fmt.Errorf("archive: %w", err)
+	}
+	if got, err := filepath.EvalSymlinks(top); err != nil || filepath.Clean(got) != filepath.Clean(want) {
+		return fmt.Errorf("archive: %s is not the top of its git checkout", a.dir)
+	}
+	return nil
+}
+
 func (a archive) git(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", a.dir}, args...)...)
+	cmd.Env = withoutGitOverrides(os.Environ())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -89,4 +109,8 @@ func (a archive) git(ctx context.Context, args ...string) (string, error) {
 		return "", fmt.Errorf("archive: git %s: %s", args[0], msg)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+func withoutGitOverrides(env []string) []string {
+	return slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_") })
 }
