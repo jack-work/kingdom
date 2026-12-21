@@ -94,11 +94,6 @@ type holder struct {
 	Context             int64  `json:"context_tokens"`
 	Limit               int64  `json:"context_limit"`
 }
-type claim struct {
-	Role  *string `json:"role"`
-	Aria  *string `json:"aria"`
-	Until *string `json:"lease_until"`
-}
 type sample struct {
 	Aria, Method string
 	At           int64 `json:"started_at_ms"`
@@ -188,18 +183,40 @@ func decodeTicket(raw json.RawMessage) (state string, owner json.RawMessage, ok 
 	return state, owner, true
 }
 
-func leaseUntil(raw json.RawMessage) (time.Time, bool) {
-	var c claim
-	if json.Unmarshal(raw, &c) != nil {
-		return time.Time{}, false
+type lease int
+
+const (
+	leaseMalformed lease = iota
+	leaseAbsent
+	leaseHeld
+)
+
+func leaseUntil(raw json.RawMessage) (time.Time, lease) {
+	var c map[string]json.RawMessage
+	if json.Unmarshal(raw, &c) != nil || c == nil {
+		return time.Time{}, leaseMalformed
 	}
-	for _, v := range []*string{c.Role, c.Aria, c.Until} {
-		if v == nil || *v == "" {
-			return time.Time{}, false
+	text := map[string]string{}
+	for _, k := range []string{"role", "aria", "at", "lease_until"} {
+		v, has := c[k]
+		if !has || string(v) == "null" {
+			continue
 		}
+		var s string
+		if json.Unmarshal(v, &s) != nil {
+			return time.Time{}, leaseMalformed
+		}
+		text[k] = s
 	}
-	until, err := time.Parse(time.RFC3339, *c.Until)
-	return until, err == nil
+	until, has := text["lease_until"]
+	if !has {
+		return time.Time{}, leaseAbsent
+	}
+	at, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		return time.Time{}, leaseMalformed
+	}
+	return at, leaseHeld
 }
 
 func (r *summary) leases(name string, q map[string]json.RawMessage) {
@@ -224,10 +241,12 @@ func (r *summary) leases(name string, q map[string]json.RawMessage) {
 			}
 			continue
 		}
-		until, ok := leaseUntil(owner)
-		if !ok {
+		switch until, held := leaseUntil(owner); {
+		case held == leaseMalformed:
 			r.issue("malformed_claim", name, id)
-		} else if !until.After(r.At) {
+		case held == leaseAbsent:
+			r.issue("no_lease", name, id)
+		case !until.After(r.At):
 			r.issue("expired_lease", name, id)
 		}
 	}
