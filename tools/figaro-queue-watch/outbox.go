@@ -245,14 +245,41 @@ func (o outbox) regressed(epoch string) (bool, error) {
 	return r.Epoch == epoch, nil
 }
 
+type snapshot struct {
+	Host        string            `json:"host"`
+	Epoch       string            `json:"epoch"`
+	Seq         int64             `json:"seq"`
+	CompletedAt time.Time         `json:"completed_at"`
+	Sources     map[string]string `json:"sources"`
+	Open        []openCondition   `json:"open"`
+}
+
+type openCondition struct {
+	Key   string    `json:"key"`
+	Since time.Time `json:"since"`
+}
+
 type sink interface {
-	Send(ctx context.Context, batch []transition) (position, error)
+	Send(ctx context.Context, snap *snapshot, batch []transition) (position, error)
 }
 
 type courier struct {
-	box   outbox
-	sink  sink
-	batch int
+	box    outbox
+	status string
+	sink   sink
+	batch  int
+}
+
+func (c courier) snapshot(epoch string) (*snapshot, error) {
+	st, found, err := loadStatus(c.status)
+	if err != nil || !found || st.Epoch != epoch {
+		return nil, err
+	}
+	snap := &snapshot{Host: st.Host, Epoch: st.Epoch, Seq: st.Seq, CompletedAt: st.CompletedAt, Sources: st.Sources, Open: []openCondition{}}
+	for _, cond := range st.Conditions {
+		snap.Open = append(snap.Open, openCondition{Key: cond.Key, Since: cond.FirstSeen})
+	}
+	return snap, nil
 }
 
 func (c courier) acked(epoch string) (position, error) {
@@ -286,8 +313,21 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if held, err := c.box.regressed(epoch); err != nil || held {
-		return cmp.Or(err, fmt.Errorf("epoch %s: the receiver acked below %d, events it lost are pruned here; nothing more is sent until a new epoch", epoch, cur.Seq))
+	snap, err := c.snapshot(epoch)
+	if err != nil {
+		return err
+	}
+	held, err := c.box.regressed(epoch)
+	if err != nil {
+		return err
+	}
+	if held {
+		if snap != nil {
+			if _, err := c.sink.Send(ctx, snap, nil); err != nil {
+				return err
+			}
+		}
+		return fmt.Errorf("epoch %s: the receiver acked below %d, events it lost are pruned here; only the snapshot is sent until a new epoch", epoch, cur.Seq)
 	}
 	var batch []transition
 	seqs, err := c.box.seqs()
@@ -307,14 +347,17 @@ func (c courier) flush(ctx context.Context) error {
 		}
 		batch = append(batch, t)
 	}
-	if len(batch) == 0 {
+	if len(batch) == 0 && snap == nil {
 		return nil
 	}
-	ack, err := c.sink.Send(ctx, batch)
+	ack, err := c.sink.Send(ctx, snap, batch)
 	if err != nil {
 		return err
 	}
-	sent := batch[len(batch)-1].Seq
+	sent := cur.Seq
+	if len(batch) > 0 {
+		sent = batch[len(batch)-1].Seq
+	}
 	if ack.Epoch != epoch || ack.Seq > sent {
 		return fmt.Errorf("ack %s %d refused: sent epoch %s through %d", ack.Epoch, ack.Seq, epoch, sent)
 	}

@@ -38,6 +38,7 @@ type clockWant struct {
 	Acked         *int64            `json:"acked"`
 	Kept          *[]int64          `json:"kept"`
 	Rebuilt       bool              `json:"rebuilt"`
+	SnapshotOpen  *[]string         `json:"snapshot_open"`
 }
 
 type clockStep struct {
@@ -196,13 +197,18 @@ type fakeSink struct {
 	lostReply bool
 	reset     bool
 	got       []string
+	snaps     []int64
+	last      *snapshot
 	stored    map[string]map[int64]string
 	applied   map[string]int64
 }
 
-func (s *fakeSink) Send(_ context.Context, batch []transition) (position, error) {
+func (s *fakeSink) Send(_ context.Context, snap *snapshot, batch []transition) (position, error) {
 	if s.down {
 		return position{}, errors.New("sink down")
+	}
+	if snap != nil {
+		s.snaps, s.last = append(s.snaps, snap.Seq), snap
 	}
 	for _, t := range batch {
 		s.got = append(s.got, t.Key+" "+t.Transition)
@@ -210,7 +216,10 @@ func (s *fakeSink) Send(_ context.Context, batch []transition) (position, error)
 	if s.stored == nil || s.reset {
 		s.stored, s.applied = map[string]map[int64]string{}, map[string]int64{}
 	}
-	epoch := batch[0].Epoch
+	epoch := snap.Epoch
+	if len(batch) > 0 {
+		epoch = batch[0].Epoch
+	}
 	if s.stored[epoch] == nil {
 		s.stored[epoch] = map[int64]string{}
 	}
@@ -232,7 +241,7 @@ func (s *fakeSink) Send(_ context.Context, batch []transition) (position, error)
 		return position{}, errors.New("reply lost after commit")
 	}
 	ack := position{Epoch: cmp.Or(s.epoch, epoch), Seq: s.applied[epoch]}
-	if s.overshot {
+	if s.overshot && len(batch) > 0 {
 		ack.Seq = batch[len(batch)-1].Seq + 1
 	}
 	return ack, nil
@@ -282,7 +291,7 @@ func TestClockFixtures(t *testing.T) {
 			snk := &fakeSink{}
 			backlog := cmp.Or(sc.Backlog, backlogCap)
 			box := outbox{dir: filepath.Join(dir, "outbox")}
-			post := courier{box: box, sink: snk}
+			post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
 			var lastEpoch string
 			var prevThrough, prevSeq int64
 			for i, step := range sc.Ticks {
@@ -414,9 +423,21 @@ func TestClockFixtures(t *testing.T) {
 				if !sc.Sink {
 					continue
 				}
-				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.reset, snk.got = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, step.SinkReset, nil
+				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.reset, snk.got, snk.snaps = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, step.SinkReset, nil, nil
 				if err := post.flush(context.Background()); (err != nil) != step.Want.SinkError {
 					t.Fatalf("%s: courier %v, error wanted: %v", where, err, step.Want.SinkError)
+				}
+				if want := []int64{st.Seq}; !step.SinkDown && !slices.Equal(snk.snaps, want) {
+					t.Fatalf("%s: snapshots sent %v, want %v: every flush carries the tick's snapshot", where, snk.snaps, want)
+				}
+				if w := step.Want.SnapshotOpen; w != nil {
+					var keys []string
+					for _, o := range snk.last.Open {
+						keys = append(keys, o.Key)
+					}
+					if snk.last.Epoch != st.Epoch || !snk.last.CompletedAt.Equal(step.At) || !slices.Equal(sortedOrEmpty(keys), sortedOrEmpty(*w)) {
+						t.Fatalf("%s: snapshot %+v, want epoch %s at %s open %v", where, snk.last, st.Epoch, step.At, *w)
+					}
 				}
 				if w := step.Want.Delivered; w != nil && !reflect.DeepEqual(append([]string{}, snk.got...), append([]string{}, *w...)) {
 					t.Fatalf("%s: delivered %v, want %v", where, snk.got, *w)
