@@ -70,6 +70,7 @@ type receiptRecord struct {
 		Role string `json:"role"`
 		Aria string `json:"aria"`
 	} `json:"by"`
+	Owner    string   `json:"owner"`
 	At       string   `json:"at"`
 	Due      *string  `json:"due"`
 	Evidence []string `json:"evidence"`
@@ -77,7 +78,7 @@ type receiptRecord struct {
 
 func (r receiptRecord) valid() bool {
 	_, knownStage := handOffs[r.Stage]
-	if r.V != 1 || r.Event == "" || !knownStage || r.Stage == "" || r.Attempt < 1 || r.By.Role == "" || !fullAriaID.MatchString(r.By.Aria) {
+	if r.V != 1 || r.Event == "" || !knownStage || r.Stage == "" || r.Attempt < 1 || r.By.Role == "" || !fullAriaID.MatchString(r.By.Aria) || !exactFormID.MatchString(r.Owner) {
 		return false
 	}
 	if r.Type != "move" && r.Type != "renew" {
@@ -99,6 +100,7 @@ type receiptMemory struct {
 	Entry      string            `json:"entry"`
 	MaxRev     int               `json:"max_rev"`
 	MaxAttempt int               `json:"max_attempt"`
+	Assigned   string            `json:"assigned,omitempty"`
 	Digests    map[string]string `json:"digests"`
 	Writers    map[string]string `json:"writers"`
 }
@@ -110,14 +112,20 @@ type queueRead struct {
 
 type receiptJudge struct {
 	read    fleetReader
-	classes map[string]string
-	seated  bool
+	seats   *seating
 	now     time.Time
 	budget  int
 	pending int
 }
 
-func loadRoleSeats(path string) (map[string]string, error) {
+type seating struct {
+	class    map[string]string
+	regiment map[string]string
+	cross    map[string]bool
+	alias    map[string]string
+}
+
+func loadRoleSeats(path string) (*seating, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("role seats: %w", err)
@@ -125,8 +133,12 @@ func loadRoleSeats(path string) (map[string]string, error) {
 	var f struct {
 		V     int `json:"v"`
 		Roles map[string]struct {
-			Seat string `json:"seat"`
+			Seat     string `json:"seat"`
+			Regiment string `json:"regiment"`
+			Name     string `json:"name"`
+			Title    string `json:"title"`
 		} `json:"roles"`
+		Cross []string `json:"cross_regiment"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, fmt.Errorf("role seats %s: %w", path, err)
@@ -134,17 +146,49 @@ func loadRoleSeats(path string) (map[string]string, error) {
 	if f.V != roleSeatsV || f.Roles == nil {
 		return nil, fmt.Errorf("role seats %s: not a v%d role seats file", path, roleSeatsV)
 	}
-	out := map[string]string{}
+	s := &seating{class: map[string]string{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}}
+	taken := map[string]bool{}
 	for id, r := range f.Roles {
 		if !exactFormID.MatchString(id) {
 			continue
 		}
-		out[id] = "other"
+		s.class[id] = "other"
 		if _, ok := stageOwners[r.Seat]; ok {
-			out[id] = r.Seat
+			s.class[id] = r.Seat
+		}
+		s.regiment[id] = r.Regiment
+		for _, a := range slices.Compact([]string{r.Name, r.Title}) {
+			if a == "" {
+				continue
+			}
+			if taken[a] {
+				delete(s.alias, a)
+				continue
+			}
+			taken[a] = true
+			s.alias[a] = id
 		}
 	}
-	return out, nil
+	for _, id := range f.Cross {
+		s.cross[id] = true
+	}
+	return s, nil
+}
+
+func (s *seating) resolve(owner string) (string, bool) {
+	if _, ok := s.class[owner]; ok {
+		return owner, true
+	}
+	id, ok := s.alias[owner]
+	return id, ok
+}
+
+func (s *seating) mayOwnNext(assigned, next string) bool {
+	if next == assigned || s.cross[next] {
+		return true
+	}
+	r := s.regiment[assigned]
+	return r != "" && s.regiment[next] == r
 }
 
 func (j *receiptJudge) judge(ctx context.Context, seen *summary, prev map[string]receiptMemory) map[string]receiptMemory {
@@ -206,6 +250,18 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 		found["rev_regressed"] = true
 	}
 	events := map[string]bool{}
+	assigned, placed := "", false
+	if j.seats != nil {
+		var owner string
+		json.Unmarshal(e["owner"], &owner)
+		if mem.Assigned == "" {
+			mem.Assigned, _ = j.seats.resolve(owner)
+		}
+		assigned, placed = mem.Assigned, mem.Assigned != ""
+		if !placed {
+			found["owner_unknown"] = true
+		}
+	}
 	var before *receiptRecord
 	for n := 1; n <= top; n++ {
 		r, ok := recs[n]
@@ -226,11 +282,22 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 			found["event_duplicated"] = true
 		}
 		events[r.Event] = true
-		class, known := j.classes[r.By.Role]
-		if j.seated && !known {
-			found["owner_unknown"] = true
+		owns, answers, hands := true, true, true
+		if j.seats != nil {
+			class, known := j.seats.class[r.By.Role]
+			_, nextKnown := j.seats.class[r.Owner]
+			if !known || !nextKnown {
+				found["owner_unknown"] = true
+			}
+			owns = !known || slices.Contains(stageOwners[class], r.Stage)
+			switch {
+			case n == 1:
+				answers = !placed || r.By.Role == assigned
+			case before != nil:
+				answers = r.By.Role == before.Owner
+			}
+			hands = !placed || !nextKnown || j.seats.mayOwnNext(assigned, r.Owner)
 		}
-		owns := !j.seated || !known || slices.Contains(stageOwners[class], r.Stage)
 		if before != nil && r.Attempt < before.Attempt {
 			found["stale_attempt"] = true
 		}
@@ -239,9 +306,9 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 			from = before.Stage
 		}
 		switch {
-		case r.Type == "renew" && (!owns || before == nil || before.Stage != r.Stage || before.Attempt != r.Attempt || !laterDue(before.Due, r.Due)):
+		case r.Type == "renew" && (!owns || !answers || before == nil || before.Owner != r.Owner || before.Stage != r.Stage || before.Attempt != r.Attempt || !laterDue(before.Due, r.Due)):
 			found["bad_renewal"] = true
-		case r.Type == "move" && (!owns || !(n > 1 && before == nil) && !slices.Contains(handOffs[from], r.Stage)):
+		case r.Type == "move" && (!owns || !answers || !hands || !(n > 1 && before == nil) && !slices.Contains(handOffs[from], r.Stage)):
 			found["bad_handoff"] = true
 		}
 		switch j.writer(ctx, form, id, rn, r, mem) {

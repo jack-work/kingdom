@@ -92,8 +92,12 @@ func TestRoleClassesComeFromTheRoleSeatsFile(t *testing.T) {
 			if tc.body != "" {
 				os.WriteFile(path, []byte(tc.body), 0o600)
 			}
-			got, err := loadRoleSeats(path)
-			if tc.want == nil && (err == nil || got != nil) || tc.want != nil && (err != nil || !reflect.DeepEqual(got, tc.want)) {
+			s, err := loadRoleSeats(path)
+			var got map[string]string
+			if s != nil {
+				got = s.class
+			}
+			if tc.want == nil && (err == nil || s != nil) || tc.want != nil && (err != nil || !reflect.DeepEqual(got, tc.want)) {
 				t.Fatalf("got %v, %v; want %v", got, err, tc.want)
 			}
 		})

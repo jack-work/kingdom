@@ -43,6 +43,7 @@
                 title = "Lead";
                 seat = "knight";
                 regiment = "backend";
+                crossRegiment = true;
                 reportsTo = "crown";
                 charter = "Holds the order.";
                 outfits = [ "fast" ];
@@ -232,6 +233,13 @@
               path = f.source;
             }) files
           );
+
+        receipt-authority-rows-shared =
+          assert lib.assertMsg (
+            builtins.readFile ../tools/figaro-queue-watch/testdata/authority.json
+            == builtins.readFile ../tools/figaro-receipt/testdata/authority.json
+          ) "the producer and the watcher test one table of receipt authority rows";
+          pkgs.runCommand "receipt-authority-rows-shared" { } "touch $out";
 
         roles-json-readers =
           let
@@ -526,8 +534,12 @@
                   {"name": "reviews", "form": "@dddddddd", "owner": "@fedcba98", "studiers": ["@fedcba98", "@aaaaaaaa"]}], m["queues"]
               chartered = ["chartered." + k for k in ["regiment", "reports-to", "root", "seat", "studies", "succession-abdication", "succession-ttl"]]
               assert not any("seat" in r for r in m["roles"]), "roles.json carries no seat: figaro-apply reads it strictly"
-              assert json.load(open("${files."figaro/role-seats.json".source}")) == {"v": 1, "roles": {"@0123456789abcdef0123456789abcdef": {"seat": "knight"},
-                  "@89abcdef": {"seat": "lead"}, "@fedcba98": {"seat": "inspector"}, "@aaaaaaaa": {"seat": "king"}}}, "role-seats.json gives each minted role its seat; queue forms and unminted seats have none"
+              assert json.load(open("${files."figaro/role-seats.json".source}")) == {"v": 1, "roles": {
+                  "@0123456789abcdef0123456789abcdef": {"name": "lead", "seat": "knight", "regiment": "backend", "title": "Lead"},
+                  "@89abcdef": {"name": "clerk", "seat": "lead", "regiment": "figaro", "title": "Clerk"},
+                  "@fedcba98": {"name": "inspector", "seat": "inspector", "regiment": None, "title": "Inspector"},
+                  "@aaaaaaaa": {"name": "crown", "seat": "king", "regiment": None, "title": "Crown"}},
+                  "cross_regiment": ["@0123456789abcdef0123456789abcdef", "@aaaaaaaa", "@fedcba98"]}, "role-seats.json gives each minted role its seat, regiment, name and title; queue forms and unminted seats have none"
               assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "outfits": ["role-lead"],
                   "managed": ["charter"] + chartered + ["lanes.gate", "name", "orchestration.policy", "role-name", "standing.patrol",
                   "system.fanout.max_children", "system.fanout.min_children", "system.fanout.quota", "system.grants.outfits"]}, roles["lead"]

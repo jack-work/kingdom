@@ -57,12 +57,18 @@ func loadFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	seats := map[string]map[string]string{}
+	var cross []string
 	for class, form := range f.Roles {
-		if class != "stranger" {
+		switch class {
+		case "stranger":
+		case "king", "edge", "inspector":
 			seats[form] = map[string]string{"seat": class}
+			cross = append(cross, form)
+		default:
+			seats[form] = map[string]string{"seat": class, "regiment": "backend"}
 		}
 	}
-	raw, _ = json.Marshal(map[string]any{"v": 1, "roles": seats})
+	raw, _ = json.Marshal(map[string]any{"v": 1, "roles": seats, "cross_regiment": cross})
 	f.roles = filepath.Join(t.TempDir(), "role-seats.json")
 	if err := os.WriteFile(f.roles, raw, 0o600); err != nil {
 		t.Fatal(err)
@@ -519,7 +525,7 @@ func TestRoleClassesComeFromTheRoleSeatsFile(t *testing.T) {
 		"@33333333333333333333333333333333": "other",
 		"@44444444444444444444444444444444": "other",
 	}
-	if got, err := loadRoleClasses(path); err != nil || !maps.Equal(got, want) {
+	if got, err := loadRoleSeats(path); err != nil || !maps.Equal(got.class, want) {
 		t.Fatalf("classes %v %v, want %v", got, err, want)
 	}
 }

@@ -75,11 +75,18 @@ var stageOwners = map[string][]string{
 
 var livePolicy = policy{writes: false, movesTo: stageOwners, next: handOffs}
 
-type roleClasses map[string]string
-
 const roleSeatsV = 1
 
-func loadRoleClasses(path string) (roleClasses, error) {
+type roleClasses map[string]string
+
+type seating struct {
+	class    roleClasses
+	regiment map[string]string
+	cross    map[string]bool
+	alias    map[string]string
+}
+
+func loadRoleSeats(path string) (*seating, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("role seats: %w", err)
@@ -87,8 +94,12 @@ func loadRoleClasses(path string) (roleClasses, error) {
 	var f struct {
 		V     int `json:"v"`
 		Roles map[string]struct {
-			Seat string `json:"seat"`
+			Seat     string `json:"seat"`
+			Regiment string `json:"regiment"`
+			Name     string `json:"name"`
+			Title    string `json:"title"`
 		} `json:"roles"`
+		Cross []string `json:"cross_regiment"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, fmt.Errorf("role seats %s: %w", path, err)
@@ -96,18 +107,51 @@ func loadRoleClasses(path string) (roleClasses, error) {
 	if f.V != roleSeatsV || f.Roles == nil {
 		return nil, fmt.Errorf("role seats %s: not a v%d role seats file", path, roleSeatsV)
 	}
-	out := roleClasses{}
+	s := &seating{class: roleClasses{}, regiment: map[string]string{}, cross: map[string]bool{}, alias: map[string]string{}}
+	taken := map[string]bool{}
 	for id, r := range f.Roles {
 		if !formID.MatchString(id) {
 			continue
 		}
-		out[id] = classOther
+		s.class[id] = classOther
 		if _, ok := stageOwners[r.Seat]; ok {
-			out[id] = r.Seat
+			s.class[id] = r.Seat
+		}
+		s.regiment[id] = r.Regiment
+		for _, a := range slices.Compact([]string{r.Name, r.Title}) {
+			if a == "" {
+				continue
+			}
+			if taken[a] {
+				delete(s.alias, a)
+				continue
+			}
+			taken[a] = true
+			s.alias[a] = id
 		}
 	}
-	return out, nil
+	for _, id := range f.Cross {
+		s.cross[id] = true
+	}
+	return s, nil
 }
+
+func (s *seating) resolve(owner string) (string, bool) {
+	if _, ok := s.class[owner]; ok {
+		return owner, true
+	}
+	id, ok := s.alias[owner]
+	return id, ok
+}
+
+func (s *seating) mayOwnNext(assigned, next string) bool {
+	if next == assigned || s.cross[next] {
+		return true
+	}
+	r := s.regiment[assigned]
+	return r != "" && s.regiment[next] == r
+}
+
 func knownStage(s string) bool {
 	_, ok := handOffs[s]
 	return ok && s != ""

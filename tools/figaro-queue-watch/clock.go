@@ -88,13 +88,13 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		}
 	}
 	seen := observe(ctx, c.read, m, problems, now)
-	classes, err := loadRoleSeats(c.seats)
+	seats, err := loadRoleSeats(c.seats)
 	if err != nil {
 		c.log.Print(err)
 		seen.Missing = append(seen.Missing, roleSeatsSource)
 	}
 	seen.known[roleSeatsSource] = err == nil
-	judge := &receiptJudge{read: c.read, classes: classes, seated: err == nil, now: now, budget: logReadsPerTick}
+	judge := &receiptJudge{read: c.read, seats: seats, now: now, budget: logReadsPerTick}
 	memory := judge.judge(ctx, &seen, prev.Receipts)
 	conds, moves := reconcile(prev.Conditions, seen, now)
 	tick := prev.Seq + 1

@@ -438,7 +438,7 @@ type stubFigaro struct {
 	dir, manifest, state string
 }
 
-const cedarR1 = `{"v":1,"rev":1,"event":"ev-1","type":"move","stage":"claimed","attempt":1,"by":{"role":"@0000000a","aria":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"at":"2026-03-01T00:00:00Z","due":"2999-01-01T00:00:00Z","evidence":[]}`
+const cedarR1 = `{"v":1,"rev":1,"event":"ev-1","type":"move","stage":"claimed","attempt":1,"by":{"role":"@0000000a","aria":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"owner":"@0000000a","at":"2026-03-01T00:00:00Z","due":"2999-01-01T00:00:00Z","evidence":[]}`
 
 func newStubFigaro(t *testing.T) stubFigaro {
 	t.Helper()
@@ -460,7 +460,7 @@ func newStubFigaro(t *testing.T) stubFigaro {
 		"form-ls.json":    string(f.Roster.Forms),
 		"list.json":       string(f.Roster.People),
 		"provider.json":   `{"rounds":[]}`,
-		"@000000b1.json":  `{"queue":{"amber":{"state":"claimed","claimed_by":"Pilot"},"birch":{"state":"claimed","claimed_by":{"role":"Pilot","aria":"a1","lease_until":"2020-01-01T00:00:00Z"}},"cedar":{"state":"posted","receipt":` + cedarR1 + `,"receipts":{"r1":` + cedarR1 + `}}}}`,
+		"@000000b1.json":  `{"queue":{"amber":{"state":"claimed","claimed_by":"Pilot"},"birch":{"state":"claimed","claimed_by":{"role":"Pilot","aria":"a1","lease_until":"2020-01-01T00:00:00Z"}},"cedar":{"state":"posted","owner":"Pilot","receipt":` + cedarR1 + `,"receipts":{"r1":` + cedarR1 + `}}}}`,
 		"@000000b2.json":  `{"queue":{}}`,
 	}
 	for name, body := range files {

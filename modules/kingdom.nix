@@ -229,7 +229,26 @@
 
       roleSeats = {
         v = 1;
-        roles = lib.mapAttrs' (_: r: lib.nameValuePair r.form { inherit (r) seat; }) minted;
+        roles = lib.mapAttrs' (
+          name: r:
+          lib.nameValuePair r.form {
+            inherit name;
+            inherit (r) seat regiment title;
+          }
+        ) minted;
+        cross_regiment = lib.sort lib.lessThan (
+          lib.mapAttrsToList (_: r: r.form) (
+            lib.filterAttrs (
+              _: r:
+              lib.elem r.seat [
+                "king"
+                "inspector"
+                "edge"
+              ]
+              || r.crossRegiment
+            ) minted
+          )
+        );
       };
 
       queueWatch = pkgs.callPackage ../tools/figaro-queue-watch { };
@@ -279,6 +298,11 @@
                   description = "The Inspector's limit for each reviewer role it mints at runtime.";
                 };
                 title = lib.mkOption { type = lib.types.str; };
+                crossRegiment = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = "A receipt in another regiment's order may name this role the next owner. King, inspector and edge seats always may.";
+                };
                 charter = lib.mkOption {
                   type = lib.types.nullOr (lib.types.either lib.types.str lib.types.path);
                   default = null;

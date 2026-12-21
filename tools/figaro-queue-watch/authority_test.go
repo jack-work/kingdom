@@ -1,0 +1,93 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+type authorityStep struct {
+	Role  string `json:"role"`
+	Stage string `json:"stage"`
+	Owner string `json:"owner"`
+	Aria  string `json:"aria"`
+}
+
+type authorityFixture struct {
+	Seats json.RawMessage `json:"seats"`
+	Rows  []struct {
+		Name       string          `json:"name"`
+		EntryOwner string          `json:"entry_owner"`
+		History    []authorityStep `json:"history"`
+		Write      authorityStep   `json:"write"`
+		Want       string          `json:"want"`
+	} `json:"rows"`
+}
+
+func authorityRecords(steps []authorityStep) []map[string]any {
+	var out []map[string]any
+	for i, s := range steps {
+		kind := "move"
+		if i > 0 && steps[i-1].Stage == s.Stage {
+			kind = "renew"
+		}
+		out = append(out, map[string]any{
+			"v": 1, "rev": i + 1, "event": fmt.Sprintf("ev-%d", i+1), "type": kind, "stage": s.Stage, "attempt": 1,
+			"by": map[string]string{"role": s.Role, "aria": s.Aria}, "owner": s.Owner,
+			"at": fmt.Sprintf("2026-12-20T19:%02d:00Z", i+1), "due": fmt.Sprintf("2026-12-21T%02d:00:00Z", i+1), "evidence": []string{},
+		})
+	}
+	return out
+}
+
+func TestReceiptAuthorityRows(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "authority.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f authorityFixture
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "role-seats.json")
+	if err := os.WriteFile(path, f.Seats, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seats, err := loadRoleSeats(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range f.Rows {
+		t.Run(row.Name, func(t *testing.T) {
+			recs := authorityRecords(append(slices.Clone(row.History), row.Write))
+			history := map[string]any{}
+			for _, r := range recs {
+				history[fmt.Sprintf("r%d", r["rev"])] = r
+			}
+			e := map[string]json.RawMessage{}
+			for k, v := range map[string]any{"state": "posted", "owner": row.EntryOwner, "receipts": history, "receipt": recs[len(recs)-1]} {
+				e[k], _ = json.Marshal(v)
+			}
+			j := &receiptJudge{seats: seats, now: time.Date(2026, 12, 20, 19, 30, 0, 0, time.UTC)}
+			mem := receiptMemory{Digests: map[string]string{}, Writers: map[string]string{}}
+			var got []string
+			for _, c := range j.entry(context.Background(), "@000000b1", "order", e, &mem) {
+				if slices.Contains(classJudged, c) {
+					got = append(got, c)
+				}
+			}
+			want := []string{row.Want}
+			if row.Want == "ok" {
+				want = nil
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("conditions %v, want %v", got, want)
+			}
+		})
+	}
+}

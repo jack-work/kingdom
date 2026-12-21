@@ -57,6 +57,7 @@ type record struct {
 	Stage    string   `json:"stage"`
 	Attempt  int      `json:"attempt"`
 	By       writer   `json:"by"`
+	Owner    string   `json:"owner"`
 	At       string   `json:"at"`
 	Due      *string  `json:"due"`
 	Evidence []string `json:"evidence"`
@@ -64,6 +65,7 @@ type record struct {
 
 type request struct {
 	form, entry, stage, event, state string
+	owner                            string
 	due                              *time.Time
 	evidence                         []string
 	by                               writer
@@ -108,6 +110,7 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 	fs.StringVar(&due, "due", "", "RFC3339 deadline for the next receipt, or none on a terminal stage")
 	fs.Var(&evidence, "evidence", "evidence reference (repeatable)")
 	fs.StringVar(&req.state, "state", "", "also set the entry's state (and state_at)")
+	fs.StringVar(&req.owner, "owner", "", "role form that owns the next step (default the writer's role)")
 	fs.StringVar(&bin, "figaro", "figaro", "figaro binary")
 	fs.StringVar(&roles, "seats", defaultSeats(), "role seats file written by the kingdom, giving each role form its class")
 	if err := fs.Parse(args); err != nil {
@@ -119,12 +122,12 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 		fmt.Fprintf(stderr, "figaro-receipt: %s\n", err)
 		return exitUsage
 	}
-	classes, err := loadRoleClasses(roles)
+	seats, err := loadRoleSeats(roles)
 	if err != nil {
 		fmt.Fprintf(stderr, "figaro-receipt: %s\n", err)
 		return exitFault
 	}
-	msg, err := produce(context.Background(), connect(bin), pol, classes, req, now)
+	msg, err := produce(context.Background(), connect(bin), pol, seats, req, now)
 	if err != nil {
 		fmt.Fprintf(stderr, "figaro-receipt: %s queue.%s: %s\n", req.form, req.entry, err)
 		return exitFault
@@ -151,6 +154,10 @@ func (r *request) parse(extra int, due string) error {
 		return fmt.Errorf("%s must name the writer's role form (@ and 8 or 32 hex)", envRole)
 	case !ariaID.MatchString(r.by.Aria):
 		return fmt.Errorf("%s must name the writer's aria (32 hex)", envAria)
+	case r.owner == "":
+		r.owner = r.by.Role
+	case !formID.MatchString(r.owner):
+		return fmt.Errorf("--owner %q is not @ and 8 or 32 hex", r.owner)
 	}
 	for _, e := range r.evidence {
 		if !evRef.MatchString(e) {
@@ -180,7 +187,7 @@ func defaultSeats() string {
 	return filepath.Join(dir, "figaro", "role-seats.json")
 }
 
-func produce(ctx context.Context, fig figaro, pol policy, classes roleClasses, req request, now func() time.Time) (string, error) {
+func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req request, now func() time.Time) (string, error) {
 	var last error
 	for range maxWrites {
 		version, body, err := readSteady(ctx, fig, req.form)
@@ -201,7 +208,9 @@ func produce(ctx context.Context, fig figaro, pol policy, classes roleClasses, r
 			}
 			return fmt.Sprintf("already recorded r%d", i+1), nil
 		}
-		rec, err := decide(pol, classes, req, recs, now().UTC())
+		var owner string
+		json.Unmarshal(entry["owner"], &owner)
+		rec, err := decide(pol, seats, owner, req, recs, now().UTC())
 		if err != nil {
 			return "", err
 		}
@@ -307,21 +316,25 @@ func decodeRecord(raw json.RawMessage) (record, error) {
 	if err := dec.Decode(&rec); err != nil {
 		return record{}, err
 	}
-	if rec.V != recordV || rec.Event == "" || !knownStage(rec.Stage) || rec.Attempt < 1 {
+	if rec.V != recordV || rec.Event == "" || !knownStage(rec.Stage) || rec.Attempt < 1 || !formID.MatchString(rec.Owner) {
 		return record{}, errors.New("bad record")
 	}
 	return rec, nil
 }
 
-func decide(pol policy, classes roleClasses, req request, recs []record, now time.Time) (record, error) {
+func decide(pol policy, seats *seating, entryOwner string, req request, recs []record, now time.Time) (record, error) {
 	rec := record{
 		V: recordV, Rev: len(recs) + 1, Event: req.event, Type: typeMove, Stage: req.stage,
-		Attempt: 1, By: req.by, At: now.Format(time.RFC3339), Evidence: slices.Clip(append([]string{}, req.evidence...)),
+		Attempt: 1, By: req.by, Owner: req.owner, At: now.Format(time.RFC3339), Evidence: slices.Clip(append([]string{}, req.evidence...)),
 	}
-	from := ""
+	assigned, ok := seats.resolve(entryOwner)
+	if !ok {
+		return record{}, fmt.Errorf("entry owner %q is no role in the role seats file", entryOwner)
+	}
+	from, responsible := "", assigned
 	if len(recs) > 0 {
 		head := recs[len(recs)-1]
-		from, rec.Attempt = head.Stage, head.Attempt
+		from, rec.Attempt, responsible = head.Stage, head.Attempt, head.Owner
 		if head.Stage == req.stage {
 			rec.Type = typeRenew
 		}
@@ -340,21 +353,31 @@ func decide(pol policy, classes roleClasses, req request, recs []record, now tim
 		rec.Due = &d
 	}
 	if rec.Type == typeRenew {
-		if !pol.mayRenew(classes, req.by.Role, req.stage) {
+		if !pol.mayRenew(seats.class, req.by.Role, req.stage) {
 			return record{}, fmt.Errorf("role %s may not renew stage %s", req.by.Role, req.stage)
 		}
 		head := recs[len(recs)-1]
+		if req.owner != head.Owner {
+			return record{}, fmt.Errorf("a renewal keeps the next owner %s", head.Owner)
+		}
 		if prev, err := time.Parse(time.RFC3339, deref(head.Due)); err == nil && !req.due.After(prev) {
 			return record{}, fmt.Errorf("a renewal must move due later than r%d's", head.Rev)
 		}
-	} else if !pol.mayMove(classes, req.by.Role, from, req.stage) {
+	} else if !pol.mayMove(seats.class, req.by.Role, from, req.stage) {
 		return record{}, fmt.Errorf("role %s may not move %s to %s", req.by.Role, orNone(from), req.stage)
+	} else if _, ok := seats.class[req.owner]; !ok {
+		return record{}, fmt.Errorf("next owner %s is no role in the role seats file", req.owner)
+	} else if !seats.mayOwnNext(assigned, req.owner) {
+		return record{}, fmt.Errorf("next owner %s is outside the order's regiment and not a cross-regiment role", req.owner)
 	}
 	if len(rec.Evidence) == 0 && slices.Contains(stagesNeedEvidence, req.stage) {
 		return record{}, fmt.Errorf("stage %s needs --evidence", req.stage)
 	}
 	if len(rec.Evidence) == 0 && slices.Contains(statesNeedEvidence, req.state) {
 		return record{}, fmt.Errorf("state %s needs --evidence", req.state)
+	}
+	if req.by.Role != responsible {
+		return record{}, fmt.Errorf("role %s is not the responsible role %s", req.by.Role, responsible)
 	}
 	return rec, nil
 }
