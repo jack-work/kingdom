@@ -470,6 +470,25 @@
           };
           Install.WantedBy = [ "timers.target" ];
         };
+
+        systemd.user.services.figaro-clock-watch = lib.mkIf applies {
+          Unit.Description = "Judge leases, receipts and sources with read-only figaro calls";
+          Service = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe queueWatch} --clock --manifest ${hm.config.xdg.configHome}/figaro/roles.json --state ${hm.config.xdg.stateHome}/figaro-clock-watch";
+            Environment = [ "PATH=${hm.config.home.profileDirectory}/bin" ];
+            TimeoutStartSec = "2min";
+          };
+        };
+
+        systemd.user.timers.figaro-clock-watch = lib.mkIf applies {
+          Unit.Description = "Run the read-only clock check every five minutes";
+          Timer = {
+            OnActiveSec = "3min";
+            OnUnitActiveSec = "5min";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
       };
     };
 }

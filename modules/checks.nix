@@ -319,6 +319,24 @@
           assert sampleHm.systemd.user.timers.figaro-queue-watch.Install.WantedBy == [ "timers.target" ];
           assert !((home [ ]).config.systemd.user.timers ? figaro-queue-watch);
           assert !((home [ ]).config.systemd.user.services ? figaro-queue-watch);
+          assert
+            sampleHm.systemd.user.services.figaro-clock-watch.Service.ExecStart == [
+              "${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch"
+            ];
+          assert sampleHm.systemd.user.services.figaro-clock-watch.Service.Type == "oneshot";
+          assert sampleHm.systemd.user.timers.figaro-clock-watch.Timer.OnUnitActiveSec == "5min";
+          assert sampleHm.systemd.user.timers.figaro-clock-watch.Install.WantedBy == [ "timers.target" ];
+          assert
+            !lib.hasInfix "figaro-queue-watch" (
+              builtins.toJSON [
+                sampleHm.systemd.user.services.figaro-clock-watch.Unit
+                sampleHm.systemd.user.timers.figaro-clock-watch.Unit
+                sampleHm.systemd.user.timers.figaro-clock-watch.Timer
+                sampleHm.systemd.user.timers.figaro-clock-watch.Install
+              ]
+            );
+          assert !((home [ ]).config.systemd.user.timers ? figaro-clock-watch);
+          assert !((home [ ]).config.systemd.user.services ? figaro-clock-watch);
           assert refused (one {
             form = "@xyz";
           });
