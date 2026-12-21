@@ -297,6 +297,14 @@
       ]
     },
     {
+      "name": "a stale status after an idle tick, with no moves, still takes the next seq after the recorded tick, never a repeat",
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}}}, "want": {"open": ["work/amber/malformed_claim"], "events_through": 1}},
+        {"at": "2026-03-01T02:05:00Z", "want": {"conditions": ["work/amber/malformed_claim"], "events_through": 1}},
+        {"at": "2026-03-01T02:10:00Z", "stale_status": true, "want": {"conditions": ["work/amber/malformed_claim"], "events_through": 1}}
+      ]
+    },
+    {
       "name": "a crash after an open was spooled leaves the previous status: rebuilt from the outbox, so the open still resolves",
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-02T01:00:00Z"}}}}, "want": {"conditions": []}},
