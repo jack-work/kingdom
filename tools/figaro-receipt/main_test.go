@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,20 +30,23 @@ type fixture struct {
 	Cases   []fixtureCase             `json:"cases"`
 	Targets map[string]any            `json:"targets"`
 	roles   string
+	archive string
 }
 
 type fixtureCase struct {
-	Name   string      `json:"name"`
-	Form   string      `json:"form"`
-	Writer string      `json:"writer"`
-	Args   []string    `json:"args"`
-	Faults storeFaults `json:"faults"`
-	Want   struct {
-		Code  int            `json:"code"`
-		Out   string         `json:"out"`
-		Err   string         `json:"err"`
-		Sets  int            `json:"sets"`
-		Added map[string]any `json:"added"`
+	Name    string      `json:"name"`
+	Form    string      `json:"form"`
+	Writer  string      `json:"writer"`
+	Args    []string    `json:"args"`
+	Faults  storeFaults `json:"faults"`
+	Archive string      `json:"archive"`
+	Want    struct {
+		Archived bool           `json:"archived"`
+		Code     int            `json:"code"`
+		Out      string         `json:"out"`
+		Err      string         `json:"err"`
+		Sets     int            `json:"sets"`
+		Added    map[string]any `json:"added"`
 	} `json:"want"`
 }
 
@@ -113,7 +117,7 @@ func (f fixture) env(writer string) func(string) string {
 
 func (f fixture) runAgainst(store figaro, writer string, args []string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	full := append([]string{"--form", f.FormID, "--seats", f.roles}, args...)
+	full := append([]string{"--form", f.FormID, "--seats", f.roles, "--archive", f.archive}, args...)
 	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, func(string) figaro { return store })
 	return code, stdout.String(), stderr.String()
 }
@@ -122,6 +126,24 @@ func TestEveryFixtureCase(t *testing.T) {
 	f := loadFixture(t)
 	for _, c := range f.Cases {
 		t.Run(c.Name, func(t *testing.T) {
+			f := f
+			f.archive = t.TempDir()
+			if c.Archive != "no_repo" {
+				if out, err := exec.Command("git", "init", "-q", f.archive).CombinedOutput(); err != nil {
+					t.Fatalf("git init: %v %s", err, out)
+				}
+			}
+			name := archiveName(request{form: f.FormID, entry: entry, event: argAfter(c.Args, "--event")}, f.Now.UTC())
+			switch c.Archive {
+			case "other":
+				os.MkdirAll(filepath.Dir(filepath.Join(f.archive, name)), 0o755)
+				os.WriteFile(filepath.Join(f.archive, name), []byte("{}\n"), 0o644)
+			case "retried":
+				stuck := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, c.Form), Faults: storeFaults{Stale: 1000}}
+				if code, _, _ := f.runAgainst(stuck, c.Writer, c.Args); code == 0 {
+					t.Fatal("the first close was meant to fail after archiving")
+				}
+			}
 			before := f.form(t, c.Form)
 			store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, c.Form), Faults: c.Faults}
 			if in := c.Faults.Interleave; in != nil {
@@ -138,6 +160,10 @@ func TestEveryFixtureCase(t *testing.T) {
 			}
 			if code != c.Want.Code || strings.TrimSpace(out) != c.Want.Out || !strings.Contains(errs, c.Want.Err) || (c.Want.Err == "") != (errs == "") {
 				t.Fatalf("got %d %q %q, want %d %q %q", code, out, errs, c.Want.Code, c.Want.Out, c.Want.Err)
+			}
+			committed, _ := exec.Command("git", "-C", f.archive, "log", "--format=%s", "--", name).Output()
+			if got := strings.Count(string(committed), "queue archive:"); got != map[bool]int{true: 1}[c.Want.Archived] && c.Archive != "other" {
+				t.Fatalf("%d archive commits of %s, want archived %v", got, name, c.Want.Archived)
 			}
 			if len(store.Sets) != c.Want.Sets {
 				t.Fatalf("%d set calls, want %d", len(store.Sets), c.Want.Sets)
@@ -245,11 +271,29 @@ type stubCall struct {
 	Env  map[string]string `json:"env"`
 }
 
+func argAfter(args []string, flag string) string {
+	if i := slices.Index(args, flag); i >= 0 && i+1 < len(args) {
+		return args[i+1]
+	}
+	return ""
+}
+
 func TestMain(m *testing.M) {
 	if dir := os.Getenv("STUB_FIGARO_DIR"); dir != "" && filepath.Base(os.Args[0]) == "figaro" {
 		os.Exit(stubFigaro(dir, os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	home, err := os.MkdirTemp("", "figaro-receipt-home-")
+	if err != nil {
+		os.Exit(3)
+	}
+	os.Setenv("HOME", home)
+	os.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	for k, v := range map[string]string{"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"} {
+		os.Setenv(k, v)
+	}
+	code := m.Run()
+	os.RemoveAll(home)
+	os.Exit(code)
 }
 
 func stubFigaro(dir string, args []string) int {
@@ -351,7 +395,7 @@ func newStub(t *testing.T, f fixture, form string) stub {
 
 func (s stub) run(f fixture, writer string, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	full := append([]string{"--form", f.FormID, "--seats", f.roles, "--figaro", s.bin}, args...)
+	full := append([]string{"--form", f.FormID, "--seats", f.roles, "--figaro", s.bin, "--archive", s.dir}, args...)
 	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, dial)
 	return code, stdout.String(), stderr.String()
 }

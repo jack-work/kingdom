@@ -1,4 +1,4 @@
-{ buildGoModule }:
+{ buildGoModule, git }:
 buildGoModule {
   pname = "figaro-receipt";
   version = "0.1.0";
@@ -13,5 +13,6 @@ buildGoModule {
     export CGO_ENABLED=1
   '';
   checkFlags = [ "-race" ];
+  nativeCheckInputs = [ git ];
   meta.mainProgram = "figaro-receipt";
 }

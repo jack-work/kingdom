@@ -1579,48 +1579,6 @@
    }
   },
   {
-   "name": "--state done is refused until the archive step exists",
-   "form": "verified",
-   "writer": "lead",
-   "args": [
-    "--entry",
-    "clock-watch",
-    "--stage",
-    "closed",
-    "--event",
-    "e2",
-    "--evidence",
-    "2026/12/20/x-closed.md",
-    "--state",
-    "done"
-   ],
-   "want": {
-    "code": 2,
-    "err": "--state done waits for the archive step"
-   }
-  },
-  {
-   "name": "--state cancelled is refused until the archive step exists",
-   "form": "verified",
-   "writer": "lead",
-   "args": [
-    "--entry",
-    "clock-watch",
-    "--stage",
-    "closed",
-    "--event",
-    "e2",
-    "--evidence",
-    "2026/12/20/x-closed.md",
-    "--state",
-    "cancelled"
-   ],
-   "want": {
-    "code": 2,
-    "err": "--state cancelled waits for the archive step"
-   }
-  },
-  {
    "name": "live with evidence",
    "form": "running",
    "writer": "executor",
@@ -2747,6 +2705,396 @@
     "err": "target spain-switch designates executor @55555555555555555555555555555555",
     "sets": 0
    }
+  },
+  {
+   "name": "--state done archives the receipt history to captains-log, commits it, then sets done",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r3 move closed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "verify-1",
+       "type": "move",
+       "stage": "verified",
+       "attempt": 1,
+       "by": {
+        "role": "@66666666666666666666666666666666",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [
+        "2026/12/20/x-verified.md"
+       ]
+      },
+      "r3": {
+       "v": 1,
+       "rev": 3,
+       "event": "e2",
+       "type": "move",
+       "stage": "closed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:30:00Z",
+       "due": null,
+       "evidence": [
+        "2026/12/20/x-closed.md"
+       ]
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 3,
+      "event": "e2",
+      "type": "move",
+      "stage": "closed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@11111111111111111111111111111111",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
+      "at": "2026-12-20T19:30:00Z",
+      "due": null,
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ]
+     },
+     "state": "done",
+     "state_at": "2026-12-20T19:30:00Z"
+    },
+    "archived": true
+   }
+  },
+  {
+   "name": "--state cancelled archives and commits before it sets cancelled",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "cancelled"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r3 move closed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "verify-1",
+       "type": "move",
+       "stage": "verified",
+       "attempt": 1,
+       "by": {
+        "role": "@66666666666666666666666666666666",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [
+        "2026/12/20/x-verified.md"
+       ]
+      },
+      "r3": {
+       "v": 1,
+       "rev": 3,
+       "event": "e2",
+       "type": "move",
+       "stage": "closed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:30:00Z",
+       "due": null,
+       "evidence": [
+        "2026/12/20/x-closed.md"
+       ]
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 3,
+      "event": "e2",
+      "type": "move",
+      "stage": "closed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@11111111111111111111111111111111",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
+      "at": "2026-12-20T19:30:00Z",
+      "due": null,
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ]
+     },
+     "state": "cancelled",
+     "state_at": "2026-12-20T19:30:00Z"
+    },
+    "archived": true
+   }
+  },
+  {
+   "name": "a close retried after its archive was committed finds the same archive and succeeds",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 0,
+    "out": "recorded r3 move closed at version 8",
+    "sets": 1,
+    "added": {
+     "receipts": {
+      "r1": {
+       "v": 1,
+       "rev": 1,
+       "event": "authorize-1",
+       "type": "move",
+       "stage": "authorized",
+       "attempt": 1,
+       "by": {
+        "role": "@96447061",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@44444444444444444444444444444444",
+       "at": "2026-12-20T18:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [],
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666"
+      },
+      "r2": {
+       "v": 1,
+       "rev": 2,
+       "event": "verify-1",
+       "type": "move",
+       "stage": "verified",
+       "attempt": 1,
+       "by": {
+        "role": "@66666666666666666666666666666666",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:00:00Z",
+       "due": "2026-12-20T20:00:00Z",
+       "evidence": [
+        "2026/12/20/x-verified.md"
+       ]
+      },
+      "r3": {
+       "v": 1,
+       "rev": 3,
+       "event": "e2",
+       "type": "move",
+       "stage": "closed",
+       "attempt": 1,
+       "by": {
+        "role": "@11111111111111111111111111111111",
+        "aria": "0123456789abcdef0123456789abcdef"
+       },
+       "owner": "@11111111111111111111111111111111",
+       "target": "spain-switch",
+       "executor_role": "@55555555555555555555555555555555",
+       "verifier_role": "@66666666666666666666666666666666",
+       "at": "2026-12-20T19:30:00Z",
+       "due": null,
+       "evidence": [
+        "2026/12/20/x-closed.md"
+       ]
+      }
+     },
+     "receipt": {
+      "v": 1,
+      "rev": 3,
+      "event": "e2",
+      "type": "move",
+      "stage": "closed",
+      "attempt": 1,
+      "by": {
+       "role": "@11111111111111111111111111111111",
+       "aria": "0123456789abcdef0123456789abcdef"
+      },
+      "owner": "@11111111111111111111111111111111",
+      "target": "spain-switch",
+      "executor_role": "@55555555555555555555555555555555",
+      "verifier_role": "@66666666666666666666666666666666",
+      "at": "2026-12-20T19:30:00Z",
+      "due": null,
+      "evidence": [
+       "2026/12/20/x-closed.md"
+      ]
+     },
+     "state": "done",
+     "state_at": "2026-12-20T19:30:00Z"
+    },
+    "archived": true
+   },
+   "archive": "retried"
+  },
+  {
+   "name": "an archive already holding other content refuses the close and sets nothing",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 1,
+    "err": "already holds other content",
+    "sets": 0
+   },
+   "archive": "other"
+  },
+  {
+   "name": "no captains-log git checkout refuses the close and sets nothing",
+   "form": "verified",
+   "writer": "lead",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "closed",
+    "--event",
+    "e2",
+    "--due",
+    "none",
+    "--evidence",
+    "2026/12/20/x-closed.md",
+    "--state",
+    "done"
+   ],
+   "want": {
+    "code": 1,
+    "err": "archive: git add",
+    "sets": 0
+   },
+   "archive": "no_repo"
   }
  ],
  "tops": {

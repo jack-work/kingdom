@@ -102,7 +102,7 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 	fs := flag.NewFlagSet("figaro-receipt", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var req request
-	var due, bin, roles string
+	var due, bin, roles, kept string
 	var evidence evidenceFlag
 	fs.StringVar(&req.form, "form", "", "queue form id (@8 or @32 hex)")
 	fs.StringVar(&req.entry, "entry", "", "queue entry id")
@@ -116,6 +116,7 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 	fs.StringVar(&req.designation.Executor, "executor", "", "at stage authorized: the designated executor role form")
 	fs.StringVar(&req.designation.Verifier, "verifier", "", "at stage authorized: the designated verifier role form")
 	fs.StringVar(&bin, "figaro", "figaro", "figaro binary")
+	fs.StringVar(&kept, "archive", defaultArchive(), "captains-log checkout that keeps the receipt history of an entry set done or cancelled, committed before the state is set")
 	fs.StringVar(&roles, "seats", defaultSeats(), "role seats file written by the kingdom, giving each role form its class")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
@@ -131,7 +132,7 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 		fmt.Fprintf(stderr, "figaro-receipt: %s\n", err)
 		return exitFault
 	}
-	msg, err := produce(context.Background(), connect(bin), pol, seats, req, now)
+	msg, err := produce(context.Background(), connect(bin), pol, seats, req, now, archive{dir: kept})
 	if err != nil {
 		fmt.Fprintf(stderr, "figaro-receipt: %s queue.%s: %s\n", req.form, req.entry, err)
 		return exitFault
@@ -156,8 +157,6 @@ func (r *request) parse(extra int, due string) error {
 		return fmt.Errorf("--state %q is not a work-order state (%s)", r.state, strings.Join(contractStates, "|"))
 	case slices.Contains(statesNeedArchive, r.state) && r.stage != stageClosed:
 		return fmt.Errorf("--state %s goes only with --stage %s", r.state, stageClosed)
-	case slices.Contains(statesNeedArchive, r.state):
-		return fmt.Errorf("--state %s waits for the archive step: archive the receipt history first, then set the state", r.state)
 	case !formID.MatchString(r.by.Role):
 		return fmt.Errorf("%s must name the writer's role form (@ and 8 or 32 hex)", envRole)
 	case !ariaID.MatchString(r.by.Aria):
@@ -187,6 +186,14 @@ func (r *request) parse(extra int, due string) error {
 	return nil
 }
 
+func defaultArchive() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".captains-log")
+}
+
 func defaultSeats() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
@@ -195,7 +202,7 @@ func defaultSeats() string {
 	return filepath.Join(dir, "figaro", "role-seats.json")
 }
 
-func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req request, now func() time.Time) (string, error) {
+func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req request, now func() time.Time, kept archive) (string, error) {
 	var last error
 	for range maxWrites {
 		version, body, err := readSteady(ctx, fig, req.form)
@@ -232,6 +239,11 @@ func produce(ctx context.Context, fig figaro, pol policy, seats *seating, req re
 		}
 		if !pol.writes {
 			return "", fmt.Errorf("held: would record r%d %s %s; live producer writes are off", rec.Rev, rec.Type, rec.Stage)
+		}
+		if slices.Contains(statesNeedArchive, req.state) {
+			if err := kept.keep(ctx, req, recs, now().UTC()); err != nil {
+				return "", err
+			}
 		}
 		next, err := withRecord(entry, rec, req.state)
 		if err != nil {
