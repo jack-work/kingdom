@@ -39,6 +39,7 @@ type clockWant struct {
 	Kept          *[]int64          `json:"kept"`
 	Rebuilt       bool              `json:"rebuilt"`
 	SnapshotOpen  *[]string         `json:"snapshot_open"`
+	ReceiverGap   *bool             `json:"receiver_gap"`
 }
 
 type clockStep struct {
@@ -287,6 +288,15 @@ func (s *fakeSink) Send(_ context.Context, snap *snapshot, batch []transition) (
 	return ack, nil
 }
 
+func (s *fakeSink) gap(epoch string) bool {
+	for seq := range s.stored[epoch] {
+		if seq > s.applied[epoch] {
+			return true
+		}
+	}
+	return false
+}
+
 func otlpRecordSize(epoch string, seq int64, kind string, body any) int {
 	raw, _ := json.Marshal(body)
 	attrs := map[string]any{"clock.stream": "merlin", "clock.epoch": epoch, "clock.seq": seq, "clock.kind": kind}
@@ -502,6 +512,9 @@ func TestClockFixtures(t *testing.T) {
 				}
 				if w := step.Want.Delivered; w != nil && !reflect.DeepEqual(append([]string{}, snk.got...), append([]string{}, *w...)) {
 					t.Fatalf("%s: delivered %v, want %v", where, snk.got, *w)
+				}
+				if w := step.Want.ReceiverGap; w != nil && snk.gap(st.Epoch) != *w {
+					t.Fatalf("%s: receiver holds a gap: %v, want %v (stored %v applied %d)", where, !*w, *w, snk.stored[st.Epoch], snk.applied[st.Epoch])
 				}
 				if w := step.Want.Acked; w != nil {
 					if got, _ := post.acked(st.Epoch); got.Seq != *w {

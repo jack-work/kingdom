@@ -438,14 +438,6 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if held {
-		if snap != nil {
-			if _, err := c.sink.Send(ctx, snap, nil); err != nil {
-				return err
-			}
-		}
-		return fmt.Errorf("epoch %s: the receiver acked below %d, events it lost are pruned here; only the snapshot is sent until a new epoch", epoch, cur.Seq)
-	}
 	room := cmp.Or(c.batch, requestRecordMax)
 	if snap != nil {
 		room--
@@ -468,7 +460,11 @@ func (c courier) flush(ctx context.Context) error {
 		}
 		batch = append(batch, t)
 	}
+	stillHeld := fmt.Errorf("epoch %s: the receiver acked below %d and the events it lost are pruned here; events above %d are still sent so the receiver holds a gap, until a new epoch", epoch, cur.Seq, cur.Seq)
 	if len(batch) == 0 && snap == nil {
+		if held {
+			return stillHeld
+		}
 		return nil
 	}
 	ack, err := c.sink.Send(ctx, snap, batch)
@@ -482,6 +478,10 @@ func (c courier) flush(ctx context.Context) error {
 	if ack.Epoch != epoch || ack.Seq > sent {
 		return fmt.Errorf("ack %s %d refused: sent epoch %s through %d", ack.Epoch, ack.Seq, epoch, sent)
 	}
+	if held {
+		return stillHeld
+	}
+
 	if ack.Seq < cur.Seq {
 		if err := writeJSONAtomic(c.box.regressedPath(), regression{Epoch: epoch, Acked: cur.Seq, Got: ack.Seq}); err != nil {
 			return err
