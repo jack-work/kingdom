@@ -58,13 +58,14 @@ type transition struct {
 }
 
 type clock struct {
-	read    fleetReader
-	dir     string
-	seats   string
-	host    string
-	backlog int
-	now     func() time.Time
-	log     *log.Logger
+	read     fleetReader
+	dir      string
+	delivery string
+	seats    string
+	host     string
+	backlog  int
+	now      func() time.Time
+	log      *log.Logger
 }
 
 func (c *clock) statusPath() string { return filepath.Join(c.dir, "status.json") }
@@ -120,7 +121,13 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	seen.known[roleSeatsSource] = err == nil
 	judge := &receiptJudge{read: c.read, seats: seats, listed: seen.listed, now: now, budget: logReadsPerTick}
 	memory := judge.judge(ctx, &seen, prev.Receipts)
-	unacked, err := box.unacked()
+	epoch, err := box.ensureEpoch()
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
+	dl, unreadable := c.takeAck(box, epoch)
+	unacked, err := box.unacked(dl.Acked)
 	if err != nil {
 		c.log.Printf("outbox: %v", err)
 		return exitFault
@@ -132,12 +139,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	if unacked >= c.backlog {
 		seen.issue("over_cap", "outbox", "unacked")
 	}
-	epoch, err := box.ensureEpoch()
-	if err != nil {
-		c.log.Printf("outbox: %v", err)
-		return exitFault
-	}
-	if held, err := box.regressed(epoch); err != nil || held {
+	if dl.Regressed != nil {
 		seen.issue("ack_regressed", "outbox", "ack")
 	}
 	conds, moves := reconcile(prev.Conditions, seen, now)
@@ -169,7 +171,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	}
 	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory}
 	code := exitClean
-	if recovered != "" {
+	if recovered != "" || unreadable {
 		code = exitFault
 	}
 	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
@@ -183,6 +185,22 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		}
 	}
 	return code
+}
+
+func (c *clock) takeAck(box outbox, epoch string) (delivery, bool) {
+	if c.delivery == "" {
+		return delivery{Epoch: epoch}, false
+	}
+	dl, err := loadDelivery(c.delivery, epoch)
+	if err != nil {
+		c.log.Printf("delivery: %v; nothing pruned", err)
+		return delivery{Epoch: epoch}, true
+	}
+	if err := box.prune(position{Epoch: epoch, Seq: dl.Acked}); err != nil {
+		c.log.Printf("outbox: %v", err)
+		return dl, true
+	}
+	return dl, false
 }
 
 func (c *clock) rebuild(box outbox, m manifest, now time.Time, memory map[string]receiptMemory) int {

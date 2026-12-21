@@ -357,7 +357,11 @@ func TestClockFixtures(t *testing.T) {
 			snk := &fakeSink{}
 			backlog := cmp.Or(sc.Backlog, backlogCap)
 			box := outbox{dir: filepath.Join(dir, "outbox")}
-			post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
+			deliver := ""
+			if sc.Sink {
+				deliver = filepath.Join(t.TempDir(), "deliver")
+			}
+			post := courier{box: box, status: filepath.Join(dir, "status.json"), state: deliver, sink: snk}
 			var lastEpoch string
 			var prevThrough, prevSeq int64
 			var beforeLast []byte
@@ -404,7 +408,7 @@ func TestClockFixtures(t *testing.T) {
 				asideBefore, _ := filepath.Glob(filepath.Join(dir, "status.json.corrupt-*"))
 				before, _ := box.seqs()
 				var logs bytes.Buffer
-				c := &clock{read: reader, dir: dir, seats: seats, host: "testhost", backlog: backlog, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
+				c := &clock{read: reader, dir: dir, delivery: deliver, seats: seats, host: "testhost", backlog: backlog, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
 				code := c.tick(context.Background(), f.Manifest, 0)
 				where := fmt.Sprintf("tick %d (%s)", i, step.At.Format(time.TimeOnly))
 				if code != step.Want.Exit {
@@ -413,6 +417,9 @@ func TestClockFixtures(t *testing.T) {
 				st, found, err := loadStatus(filepath.Join(dir, "status.json"))
 				if err != nil || !found {
 					t.Fatalf("%s: status %v, found %v", where, err, found)
+				}
+				if !sc.Sink {
+					agentOffWritesTheBaseFiles(t, where, dir)
 				}
 				asideAfter, _ := filepath.Glob(filepath.Join(dir, "status.json.corrupt-*"))
 				if aside, want := len(asideAfter)-len(asideBefore), min(len(step.Corrupt), 1); aside != want {
@@ -513,6 +520,9 @@ func TestClockFixtures(t *testing.T) {
 				if step.LoseEvent != 0 && (err == nil || !strings.Contains(err.Error(), "refusing to send a hole") || len(snk.got)+len(snk.snaps) != 0) {
 					t.Fatalf("%s: flush over a lost event: %v, sent %v and snapshots %v", where, err, snk.got, snk.snaps)
 				}
+				if _, bad := c.takeAck(box, st.Epoch); bad {
+					t.Fatalf("%s: the clock could not take the ack; log %q", where, logs.String())
+				}
 				if want := []int64{st.Seq}; !step.SinkDown && step.LoseEvent == 0 && !slices.Equal(snk.snaps, want) {
 					t.Fatalf("%s: snapshots sent %v, want %v: every flush carries the tick's snapshot", where, snk.snaps, want)
 				}
@@ -543,6 +553,34 @@ func TestClockFixtures(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+var baseStatusKeys = []string{"completed_at", "conditions", "counts", "epoch", "events_through", "host", "receipts", "schema", "seq", "sources"}
+
+func agentOffWritesTheBaseFiles(t *testing.T, where, dir string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "status.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		t.Fatal(err)
+	}
+	if keys := slices.Sorted(maps.Keys(top)); !slices.Equal(keys, baseStatusKeys) {
+		t.Fatalf("%s: with the agent off status.json holds %v, want the base set %v", where, keys, baseStatusKeys)
+	}
+	entries, _ := os.ReadDir(filepath.Join(dir, "outbox"))
+	for _, e := range entries {
+		if !slices.Contains([]string{"epoch", "tick", "events"}, e.Name()) {
+			t.Fatalf("%s: with the agent off the outbox holds %s", where, e.Name())
+		}
+	}
+	for _, name := range []string{"pruned", "acked.json", "ack-regressed.json"} {
+		if _, err := os.Stat(filepath.Join(dir, "outbox", name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: with the agent off outbox/%s exists", where, name)
+		}
 	}
 }
 
@@ -767,7 +805,7 @@ func TestARequestStaysInsideFigscopesLimits(t *testing.T) {
 				t.Fatal(err)
 			}
 			snk := &fakeSink{}
-			post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
+			post := courier{box: box, status: filepath.Join(dir, "status.json"), state: filepath.Join(dir, "deliver"), sink: snk}
 			if err := post.flush(context.Background()); err != nil {
 				t.Fatal(err)
 			}
@@ -856,7 +894,7 @@ func TestAnEventOfAnyEntryIdFitsOneRecord(t *testing.T) {
 				t.Fatal(err)
 			}
 			snk := &fakeSink{}
-			post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
+			post := courier{box: box, status: filepath.Join(dir, "status.json"), state: filepath.Join(dir, "deliver"), sink: snk}
 			if err := post.flush(context.Background()); err != nil {
 				t.Fatal(err)
 			}

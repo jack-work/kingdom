@@ -1,8 +1,6 @@
 package main
 
 import (
-	"cmp"
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -35,11 +33,10 @@ type position struct {
 	Seq   int64  `json:"seq"`
 }
 
-func (o outbox) eventsDir() string     { return filepath.Join(o.dir, "events") }
-func (o outbox) epochPath() string     { return filepath.Join(o.dir, "epoch") }
-func (o outbox) ackedPath() string     { return filepath.Join(o.dir, "acked.json") }
-func (o outbox) tickPath() string      { return filepath.Join(o.dir, "tick") }
-func (o outbox) regressedPath() string { return filepath.Join(o.dir, "ack-regressed.json") }
+func (o outbox) eventsDir() string  { return filepath.Join(o.dir, "events") }
+func (o outbox) epochPath() string  { return filepath.Join(o.dir, "epoch") }
+func (o outbox) prunedPath() string { return filepath.Join(o.dir, "pruned") }
+func (o outbox) tickPath() string   { return filepath.Join(o.dir, "tick") }
 func (o outbox) eventPath(seq int64) string {
 	return filepath.Join(o.eventsDir(), fmt.Sprintf("%012d.json", seq))
 }
@@ -67,9 +64,6 @@ func (o outbox) ensureEpoch() (string, error) {
 	if held != "" {
 		return "", fmt.Errorf("the outbox holds epoch %s but its epoch file is gone", held)
 	}
-	if err := os.Remove(o.regressedPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
 	id := make([]byte, 16)
 	rand.Read(id)
 	epoch = hex.EncodeToString(id)
@@ -95,18 +89,31 @@ func (o outbox) heldEpoch() (string, error) {
 	if epoch != "" {
 		return epoch, nil
 	}
-	raw, err := os.ReadFile(o.ackedPath())
+	p, err := o.prunedMark()
+	return p.Epoch, err
+}
+
+func (o outbox) prunedMark() (position, error) {
+	var p position
+	raw, err := os.ReadFile(o.prunedPath())
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		return p, nil
 	}
 	if err != nil {
-		return "", err
+		return p, err
 	}
-	var p position
 	if err := json.Unmarshal(raw, &p); err != nil {
-		return "", fmt.Errorf("cursor: %w", err)
+		return p, fmt.Errorf("pruned mark: %w", err)
 	}
-	return p.Epoch, nil
+	return p, nil
+}
+
+func (o outbox) prunedThrough(epoch string) (int64, error) {
+	p, err := o.prunedMark()
+	if err != nil || p.Epoch != epoch {
+		return 0, err
+	}
+	return p.Seq, nil
 }
 
 func (o outbox) recoverEpoch() (string, error) {
@@ -179,11 +186,11 @@ func (o outbox) head() (position, error) {
 	if len(seqs) > 0 {
 		p.Seq = max(p.Seq, seqs[len(seqs)-1])
 	}
-	acked, err := courier{box: o}.acked(epoch)
+	pruned, err := o.prunedThrough(epoch)
 	if err != nil {
 		return position{}, err
 	}
-	p.Seq = max(p.Seq, acked.Seq)
+	p.Seq = max(p.Seq, pruned)
 	return p, nil
 }
 
@@ -225,12 +232,12 @@ func (o outbox) append(moves []transition, tick int64, now time.Time) ([]transit
 	return written, nil
 }
 
-func (o outbox) unacked() (int, error) {
+func (o outbox) unacked(acked int64) (int, error) {
 	epoch, err := o.ensureEpoch()
 	if err != nil {
 		return 0, err
 	}
-	cur, err := courier{box: o}.acked(epoch)
+	pruned, err := o.prunedThrough(epoch)
 	if err != nil {
 		return 0, err
 	}
@@ -240,11 +247,49 @@ func (o outbox) unacked() (int, error) {
 	}
 	n := 0
 	for _, seq := range seqs {
-		if seq > cur.Seq {
+		if seq > max(acked, pruned) {
 			n++
 		}
 	}
 	return n, nil
+}
+
+func (o outbox) prune(ack position) error {
+	head, err := o.head()
+	if err != nil {
+		return err
+	}
+	pruned, err := o.prunedThrough(head.Epoch)
+	if err != nil || ack.Epoch != head.Epoch || ack.Seq <= pruned {
+		return err
+	}
+	if ack.Seq > head.Seq {
+		return fmt.Errorf("the delivery agent acks %d of epoch %s, past the outbox head %d: nothing pruned", ack.Seq, ack.Epoch, head.Seq)
+	}
+	seqs, err := o.seqs()
+	if err != nil {
+		return err
+	}
+	events, err := o.load(seqs)
+	if err != nil {
+		return err
+	}
+	if err := writeJSONAtomic(o.prunedPath(), ack); err != nil {
+		return err
+	}
+	pinned := stillOpen(events)
+	for _, seq := range seqs {
+		if seq > ack.Seq {
+			break
+		}
+		if pinned[seq] {
+			continue
+		}
+		if err := os.Remove(o.eventPath(seq)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (o outbox) load(seqs []int64) ([]transition, error) {
@@ -292,27 +337,6 @@ func (o outbox) unresolved() ([]transition, int64, error) {
 		}
 	}
 	return open, tick, nil
-}
-
-type regression struct {
-	Epoch string `json:"epoch"`
-	Acked int64  `json:"acked"`
-	Got   int64  `json:"got"`
-}
-
-func (o outbox) regressed(epoch string) (bool, error) {
-	raw, err := os.ReadFile(o.regressedPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	var r regression
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return true, nil
-	}
-	return r.Epoch == epoch, nil
 }
 
 type snapshot struct {
@@ -402,139 +426,4 @@ func quotedLen(raw []byte) int {
 type openCondition struct {
 	Key   string    `json:"key"`
 	Since time.Time `json:"since"`
-}
-
-type sink interface {
-	Send(ctx context.Context, snap *snapshot, batch []transition) (position, error)
-}
-
-type courier struct {
-	box    outbox
-	status string
-	sink   sink
-	batch  int
-}
-
-func (c courier) snapshot(epoch string) (*snapshot, error) {
-	st, found, err := loadStatus(c.status)
-	if err != nil || !found || st.Epoch != epoch {
-		return nil, err
-	}
-	snap := &snapshot{Host: st.Host, Epoch: st.Epoch, Seq: st.Seq, CompletedAt: st.CompletedAt, Sources: st.Sources}
-	open := []openCondition{}
-	for _, cond := range st.Conditions {
-		open = append(open, openCondition{Key: cond.Key, Since: cond.FirstSeen})
-	}
-	snap.fit(open)
-	return snap, nil
-}
-
-func (c courier) acked(epoch string) (position, error) {
-	cur := position{Epoch: epoch}
-	raw, err := os.ReadFile(c.box.ackedPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return cur, nil
-	}
-	if err != nil {
-		return cur, err
-	}
-	var held position
-	if err := json.Unmarshal(raw, &held); err != nil {
-		return cur, fmt.Errorf("cursor: %w", err)
-	}
-	if held.Epoch == epoch {
-		cur = held
-	}
-	return cur, nil
-}
-
-func (c courier) flush(ctx context.Context) error {
-	epoch, err := c.box.epoch()
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	cur, err := c.acked(epoch)
-	if err != nil {
-		return err
-	}
-	snap, err := c.snapshot(epoch)
-	if err != nil {
-		return err
-	}
-	held, err := c.box.regressed(epoch)
-	if err != nil {
-		return err
-	}
-	room := cmp.Or(c.batch, requestRecordMax)
-	if snap != nil {
-		room--
-	}
-	var batch []transition
-	seqs, err := c.box.seqs()
-	if err != nil {
-		return err
-	}
-	events, err := c.box.load(seqs)
-	if err != nil {
-		return err
-	}
-	for _, t := range events {
-		if t.Seq <= cur.Seq || len(batch) == room {
-			continue
-		}
-		if t.Seq != cur.Seq+int64(len(batch))+1 || t.Epoch != epoch {
-			return fmt.Errorf("outbox holds %s %d where %d of epoch %s is next: refusing to send a hole", t.Epoch, t.Seq, cur.Seq+int64(len(batch))+1, epoch)
-		}
-		batch = append(batch, t.bounded())
-	}
-	stillHeld := fmt.Errorf("epoch %s: the receiver acked below %d and the events it lost are pruned here; events above %d are still sent so the receiver holds a gap, until a new epoch", epoch, cur.Seq, cur.Seq)
-	if len(batch) == 0 && snap == nil {
-		if held {
-			return stillHeld
-		}
-		return nil
-	}
-	ack, err := c.sink.Send(ctx, snap, batch)
-	if err != nil {
-		return err
-	}
-	sent := cur.Seq
-	if len(batch) > 0 {
-		sent = batch[len(batch)-1].Seq
-	}
-	if ack.Epoch != epoch || ack.Seq > sent {
-		return fmt.Errorf("ack %s %d refused: sent epoch %s through %d", ack.Epoch, ack.Seq, epoch, sent)
-	}
-	if held {
-		return stillHeld
-	}
-
-	if ack.Seq < cur.Seq {
-		if err := writeJSONAtomic(c.box.regressedPath(), regression{Epoch: epoch, Acked: cur.Seq, Got: ack.Seq}); err != nil {
-			return err
-		}
-		return fmt.Errorf("ack %d is below the recorded ack %d of epoch %s: ack_regressed", ack.Seq, cur.Seq, epoch)
-	}
-	if ack.Seq == cur.Seq {
-		return nil
-	}
-	if err := writeJSONAtomic(c.box.ackedPath(), ack); err != nil {
-		return err
-	}
-	pinned := stillOpen(events)
-	for _, seq := range seqs {
-		if seq > ack.Seq {
-			break
-		}
-		if pinned[seq] {
-			continue
-		}
-		if err := os.Remove(c.box.eventPath(seq)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
 }
