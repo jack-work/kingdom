@@ -8,6 +8,37 @@ import (
 	"time"
 )
 
+const (
+	rosterSource   = "roster"
+	providerSource = "provider"
+	manifestSource = "manifest"
+)
+
+type fleetReader interface {
+	Forms(ctx context.Context) ([]byte, error)
+	Arias(ctx context.Context) ([]byte, error)
+	Provider(ctx context.Context) ([]byte, error)
+	Form(ctx context.Context, id string) ([]byte, error)
+}
+
+type readCLI struct{ cli }
+
+func (c readCLI) Forms(ctx context.Context) ([]byte, error) {
+	return c.call(ctx, "form ls", "form", "ls", "-j")
+}
+
+func (c readCLI) Arias(ctx context.Context) ([]byte, error) {
+	return c.call(ctx, "list", "list", "-j")
+}
+
+func (c readCLI) Provider(ctx context.Context) ([]byte, error) {
+	return c.call(ctx, "doctor provider", "doctor", "provider", "-j", "-c", "200")
+}
+
+func (c readCLI) Form(ctx context.Context, id string) ([]byte, error) {
+	return c.cli.Read(ctx, id)
+}
+
 type seat struct {
 	Name, Form string
 	Managed    []string
@@ -25,11 +56,9 @@ type holder struct {
 	Limit               int64  `json:"context_limit"`
 }
 type claim struct {
-	Until string `json:"lease_until"`
-}
-type ticket struct {
-	State string
-	Owner *claim `json:"claimed_by"`
+	Role  *string `json:"role"`
+	Aria  *string `json:"aria"`
+	Until *string `json:"lease_until"`
 }
 type sample struct {
 	Aria, Method string
@@ -38,17 +67,36 @@ type sample struct {
 	Status       int
 	Stream       struct{ Status string }
 }
+
+type finding struct{ Queue, Entry, Condition string }
+
+func (f finding) key() string { return f.Queue + "/" + f.Entry + "/" + f.Condition }
+
 type summary struct {
-	At      time.Time           `json:"at"`
-	Missing []string            `json:"unknown_sources"`
-	Seats   int                 `json:"seats"`
-	Routes  map[string]int      `json:"configured_routes"`
-	Issues  map[string][]string `json:"issues"`
-	Open    map[string]int      `json:"open"`
-	Traffic map[string]int      `json:"recent_seat_requests"`
+	At       time.Time           `json:"at"`
+	Missing  []string            `json:"unknown_sources"`
+	Seats    int                 `json:"seats"`
+	Routes   map[string]int      `json:"configured_routes"`
+	Issues   map[string][]string `json:"issues"`
+	Open     map[string]int      `json:"open"`
+	Traffic  map[string]int      `json:"recent_seat_requests"`
+	findings []finding
+	known    map[string]bool
 }
 
-func (r *summary) issue(key, subject string) { r.Issues[key] = append(r.Issues[key], subject) }
+func newSummary(now time.Time) summary {
+	return summary{At: now.UTC(), Missing: []string{}, Routes: map[string]int{}, Issues: map[string][]string{}, Open: map[string]int{}, Traffic: map[string]int{}, known: map[string]bool{}}
+}
+
+func (r *summary) issue(condition, queue, entry string) {
+	subject := entry
+	if queue != rosterSource {
+		subject = queue + "/" + entry
+	}
+	r.Issues[condition] = append(r.Issues[condition], subject)
+	r.findings = append(r.findings, finding{queue, entry, condition})
+}
+
 func (r *summary) roster(roles []seat, forms []binding, holders []holder) map[string]bool {
 	targets := map[string]string{}
 	for _, f := range forms {
@@ -66,50 +114,84 @@ func (r *summary) roster(roles []seat, forms []binding, holders []holder) map[st
 		r.Seats++
 		h, ok := live[targets[s.Form]]
 		if !ok || h.ID == "" || h.Retired != nil || h.Reaped != nil {
-			r.issue("unavailable", s.Name)
+			r.issue("unavailable", rosterSource, s.Name)
 			continue
 		}
 		ids[h.ID] = true
 		if h.Provider == "" || h.Model == "" {
-			r.issue("no_route", s.Name)
+			r.issue("no_route", rosterSource, s.Name)
 		} else {
 			r.Routes[h.Provider+"/"+h.Model]++
 		}
 		if h.Expires != nil && *h.Expires > 0 && *h.Expires <= r.At.Add(24*time.Hour).UnixMilli() {
-			r.issue("expiry", s.Name)
+			r.issue("expiry", rosterSource, s.Name)
 		}
 		if h.Limit > 0 && h.Context >= h.Limit/2 {
-			r.issue("handoff", s.Name)
+			r.issue("handoff", rosterSource, s.Name)
 		}
 	}
 	return ids
 }
-func (r *summary) leases(name string, q map[string]ticket) {
+
+func decodeTicket(raw json.RawMessage) (state string, owner json.RawMessage, ok bool) {
+	var e map[string]json.RawMessage
+	if json.Unmarshal(raw, &e) != nil || e == nil {
+		return "", nil, false
+	}
+	if s, has := e["state"]; has && string(s) != "null" && json.Unmarshal(s, &state) != nil {
+		return "", nil, false
+	}
+	if o := e["claimed_by"]; len(o) > 0 && string(o) != "null" {
+		owner = o
+	}
+	return state, owner, true
+}
+
+func leaseUntil(raw json.RawMessage) (time.Time, bool) {
+	var c claim
+	if json.Unmarshal(raw, &c) != nil {
+		return time.Time{}, false
+	}
+	for _, v := range []*string{c.Role, c.Aria, c.Until} {
+		if v == nil || *v == "" {
+			return time.Time{}, false
+		}
+	}
+	until, err := time.Parse(time.RFC3339, *c.Until)
+	return until, err == nil
+}
+
+func (r *summary) leases(name string, q map[string]json.RawMessage) {
 	r.Open[name] = 0
-	for id, t := range q {
-		if slices.Contains(finished, t.State) {
+	for id, raw := range q {
+		state, owner, ok := decodeTicket(raw)
+		if !ok {
+			r.Open[name]++
+			r.issue("malformed_entry", name, id)
+			continue
+		}
+		if slices.Contains(finished, state) {
 			continue
 		}
 		r.Open[name]++
-		key := name + "/" + id
-		if t.State == "" {
-			r.issue("no_state", key)
+		if state == "" {
+			r.issue("no_state", name, id)
 		}
-		if t.Owner == nil && t.State != "claimed" {
+		if owner == nil {
+			if state == "claimed" {
+				r.issue("no_lease", name, id)
+			}
 			continue
 		}
-		if t.Owner == nil || t.Owner.Until == "" {
-			r.issue("no_lease", key)
-			continue
-		}
-		until, err := time.Parse(time.RFC3339, t.Owner.Until)
-		if err != nil {
-			r.issue("invalid_lease", key)
+		until, ok := leaseUntil(owner)
+		if !ok {
+			r.issue("malformed_claim", name, id)
 		} else if !until.After(r.At) {
-			r.issue("expired_lease", key)
+			r.issue("expired_lease", name, id)
 		}
 	}
 }
+
 func (r *summary) traffic(ids map[string]bool, rounds []sample) {
 	for _, s := range rounds {
 		if !ids[s.Aria] || s.Busy || s.Method == "GET" || s.At < r.At.Add(-15*time.Minute).UnixMilli() || s.At > r.At.UnixMilli() {
@@ -125,48 +207,55 @@ func (r *summary) traffic(ids map[string]bool, rounds []sample) {
 		}
 	}
 }
-func audit(m manifest, problems int, out io.Writer) int {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	c := cli{bin: m.Figaro}
-	if c.bin == "" {
-		c.bin = "figaro"
-	}
-	r := summary{At: time.Now().UTC(), Missing: []string{}, Routes: map[string]int{}, Issues: map[string][]string{}, Open: map[string]int{}, Traffic: map[string]int{}}
-	read := func(dest any, args ...string) bool {
-		raw, err := c.call(ctx, "health", args...)
-		return err == nil && json.Unmarshal(raw, dest) == nil
-	}
+
+func decoded(dest any) func([]byte, error) bool {
+	return func(raw []byte, err error) bool { return err == nil && json.Unmarshal(raw, dest) == nil }
+}
+
+func observe(ctx context.Context, fr fleetReader, m manifest, problems int, now time.Time) summary {
+	r := newSummary(now)
 	var forms []binding
 	var people []holder
-	if !read(&forms, "form", "ls", "-j") || len(forms) == 0 || !read(&people, "list", "-j") || len(people) == 0 {
-		r.Missing = append(r.Missing, "roster")
+	r.known[rosterSource], r.known[providerSource] = false, false
+	if !decoded(&forms)(fr.Forms(ctx)) || len(forms) == 0 || !decoded(&people)(fr.Arias(ctx)) || len(people) == 0 {
+		r.Missing = append(r.Missing, rosterSource)
 	} else {
 		ids := r.roster(m.Roles, forms, people)
 		if r.Seats == 0 {
 			r.Missing = append(r.Missing, "seats")
+		} else {
+			r.known[rosterSource] = true
 		}
 		var recent struct{ Rounds []sample }
-		if !read(&recent, "doctor", "provider", "-j", "-c", "200") || recent.Rounds == nil {
-			r.Missing = append(r.Missing, "provider")
+		if !decoded(&recent)(fr.Provider(ctx)) || recent.Rounds == nil {
+			r.Missing = append(r.Missing, providerSource)
 		} else {
+			r.known[providerSource] = true
 			r.traffic(ids, recent.Rounds)
 		}
 	}
+	r.known[manifestSource] = problems == 0
 	if problems != 0 {
-		r.Missing = append(r.Missing, "manifest")
+		r.Missing = append(r.Missing, manifestSource)
 	}
 	for _, q := range m.Queues {
-		var f struct{ Queue map[string]ticket }
-		if !read(&f, "form", "show", "--id", q.Form, "-j") || f.Queue == nil {
+		var f struct{ Queue map[string]json.RawMessage }
+		r.known[q.Name] = false
+		if !decoded(&f)(fr.Form(ctx, q.Form)) || f.Queue == nil {
 			r.Missing = append(r.Missing, q.Name)
 			continue
 		}
+		r.known[q.Name] = true
 		r.leases(q.Name, f.Queue)
 	}
 	for _, v := range r.Issues {
 		slices.Sort(v)
 	}
+	return r
+}
+
+func audit(ctx context.Context, fr fleetReader, m manifest, problems int, now time.Time, out io.Writer) int {
+	r := observe(ctx, fr, m, problems, now)
 	if json.NewEncoder(out).Encode(r) != nil || len(r.Missing) > 0 {
 		return exitFault
 	}

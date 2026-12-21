@@ -25,11 +25,12 @@ import (
 )
 
 const (
-	exitClean   = 0
-	exitFault   = 1
-	exitUsage   = 2
-	callerLabel = "figaro-queue-watch"
-	callTimeout = 30 * time.Second
+	exitClean    = 0
+	exitFault    = 1
+	exitUsage    = 2
+	callerLabel  = "figaro-queue-watch"
+	callTimeout  = 30 * time.Second
+	checkTimeout = 45 * time.Second
 )
 
 var (
@@ -125,7 +126,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if *dryRun {
 			return exitUsage
 		}
-		return audit(m, len(problems), stdout)
+		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
+		defer cancel()
+		return audit(ctx, readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, m, len(problems), time.Now(), stdout)
 	}
 	if !*dryRun {
 		unlock, err := lock(*dir)
