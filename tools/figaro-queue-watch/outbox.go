@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,7 +17,12 @@ import (
 	"time"
 )
 
-const backlogCap = 4096
+const (
+	backlogCap       = 4096
+	requestRecordMax = 2000
+	recordByteMax    = 1024
+	snapshotBodyMax  = recordByteMax - 256
+)
 
 type outbox struct {
 	dir string
@@ -313,7 +319,54 @@ type snapshot struct {
 	Seq         int64             `json:"seq"`
 	CompletedAt time.Time         `json:"completed_at"`
 	Sources     map[string]string `json:"sources"`
+	OpenCount   int               `json:"open_count"`
+	OpenDigest  string            `json:"open_digest"`
 	Open        []openCondition   `json:"open"`
+	Truncated   bool              `json:"truncated,omitempty"`
+}
+
+func (s *snapshot) fit(open []openCondition) {
+	s.OpenCount, s.Open, s.Truncated = len(open), []openCondition{}, false
+	sum := sha256.New()
+	for _, o := range open {
+		fmt.Fprintf(sum, "%s %s\n", o.Key, o.Since.UTC().Format(time.RFC3339Nano))
+	}
+	s.OpenDigest = hex.EncodeToString(sum.Sum(nil))
+	if s.Open = open; bodySize(s) <= snapshotBodyMax {
+		return
+	}
+	s.Open, s.Truncated = []openCondition{}, true
+	if bodySize(s) > snapshotBodyMax {
+		unknown := map[string]string{}
+		for name, state := range s.Sources {
+			if state != "ok" {
+				unknown[name] = state
+			}
+		}
+		s.Sources = unknown
+	}
+	size := bodySize(s)
+	for _, o := range open {
+		item, _ := json.Marshal(o)
+		extra := quotedLen(item) - 2
+		if len(s.Open) > 0 {
+			extra++
+		}
+		if size+extra > snapshotBodyMax {
+			break
+		}
+		s.Open, size = append(s.Open, o), size+extra
+	}
+}
+
+func bodySize(s *snapshot) int {
+	raw, _ := json.Marshal(s)
+	return quotedLen(raw)
+}
+
+func quotedLen(raw []byte) int {
+	q, _ := json.Marshal(string(raw))
+	return len(q)
 }
 
 type openCondition struct {
@@ -337,10 +390,12 @@ func (c courier) snapshot(epoch string) (*snapshot, error) {
 	if err != nil || !found || st.Epoch != epoch {
 		return nil, err
 	}
-	snap := &snapshot{Host: st.Host, Epoch: st.Epoch, Seq: st.Seq, CompletedAt: st.CompletedAt, Sources: st.Sources, Open: []openCondition{}}
+	snap := &snapshot{Host: st.Host, Epoch: st.Epoch, Seq: st.Seq, CompletedAt: st.CompletedAt, Sources: st.Sources}
+	open := []openCondition{}
 	for _, cond := range st.Conditions {
-		snap.Open = append(snap.Open, openCondition{Key: cond.Key, Since: cond.FirstSeen})
+		open = append(open, openCondition{Key: cond.Key, Since: cond.FirstSeen})
 	}
+	snap.fit(open)
 	return snap, nil
 }
 
@@ -391,6 +446,10 @@ func (c courier) flush(ctx context.Context) error {
 		}
 		return fmt.Errorf("epoch %s: the receiver acked below %d, events it lost are pruned here; only the snapshot is sent until a new epoch", epoch, cur.Seq)
 	}
+	room := cmp.Or(c.batch, requestRecordMax)
+	if snap != nil {
+		room--
+	}
 	var batch []transition
 	seqs, err := c.box.seqs()
 	if err != nil {
@@ -401,7 +460,7 @@ func (c courier) flush(ctx context.Context) error {
 		return err
 	}
 	for _, t := range events {
-		if t.Seq <= cur.Seq || len(batch) == cmp.Or(c.batch, 2000) {
+		if t.Seq <= cur.Seq || len(batch) == room {
 			continue
 		}
 		if t.Seq != cur.Seq+int64(len(batch))+1 || t.Epoch != epoch {

@@ -234,6 +234,19 @@ func (s *fakeSink) Send(_ context.Context, snap *snapshot, batch []transition) (
 	if s.down {
 		return position{}, errors.New("sink down")
 	}
+	if n := len(batch) + map[bool]int{true: 1}[snap != nil]; n > requestRecordMax {
+		return position{}, fmt.Errorf("400 %d records, figscope takes at most %d", n, requestRecordMax)
+	}
+	if snap != nil {
+		if n := otlpRecordSize(snap.Epoch, snap.Seq, "snapshot", snap); n > recordByteMax {
+			return position{}, fmt.Errorf("400 snapshot record of %d bytes, figscope takes at most %d", n, recordByteMax)
+		}
+	}
+	for _, t := range batch {
+		if n := otlpRecordSize(t.Epoch, t.Seq, "event", t); n > recordByteMax {
+			return position{}, fmt.Errorf("400 event record of %d bytes, figscope takes at most %d", n, recordByteMax)
+		}
+	}
 	if snap != nil {
 		s.snaps, s.last = append(s.snaps, snap.Seq), snap
 	}
@@ -272,6 +285,16 @@ func (s *fakeSink) Send(_ context.Context, snap *snapshot, batch []transition) (
 		ack.Seq = batch[len(batch)-1].Seq + 1
 	}
 	return ack, nil
+}
+
+func otlpRecordSize(epoch string, seq int64, kind string, body any) int {
+	raw, _ := json.Marshal(body)
+	attrs := map[string]any{"clock.stream": "merlin", "clock.epoch": epoch, "clock.seq": seq, "clock.kind": kind}
+	if kind == "event" {
+		attrs["clock.event_id"] = fmt.Sprintf("%s-%d", epoch, seq)
+	}
+	rec, _ := json.Marshal(map[string]any{"body": string(raw), "attrs": attrs, "t_ns": int64(1798000000000000000)})
+	return len(rec)
 }
 
 func loadClockFixture(t *testing.T) clockFixture {
@@ -672,5 +695,74 @@ func TestClockFlagsExcludeTheOtherModes(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(s.dir, "calls.jsonl")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("a refused flag set still called figaro")
+	}
+}
+
+func TestARequestStaysInsideFigscopesLimits(t *testing.T) {
+	sources := map[string]string{"manifest": "ok", "role-seats": "ok", "roster": "unknown", "provider": "ok",
+		"backend-handoff": "ok", "frontend-handoff": "ok", "figaro-handoff": "ok", "deploy": "ok", "inspector": "unknown"}
+	for _, row := range []struct {
+		name            string
+		events, open    int
+		firstFlush      int
+		truncated       bool
+		snapshotEntries int
+	}{
+		{name: "1999 events ride with the snapshot: 2000 records", events: 1999, open: 1, firstFlush: 1999, snapshotEntries: 1},
+		{name: "2000 events: 1999 ride with the snapshot, the last waits for the next flush", events: 2000, open: 1, firstFlush: 1999, snapshotEntries: 1},
+		{name: "2 open conditions fit whole", events: 2, open: 2, firstFlush: 2, snapshotEntries: 2},
+		{name: "13 open conditions: the snapshot is truncated and counts and digests all 13", events: 13, open: 13, firstFlush: 13, truncated: true},
+		{name: "300 open conditions: still one record", events: 300, open: 300, firstFlush: 300, truncated: true},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			box := outbox{dir: filepath.Join(dir, "outbox")}
+			now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
+			var moves []transition
+			var conds []condition
+			for i := range row.events {
+				key := fmt.Sprintf("backend-handoff/entry-%04d/malformed_claim", i)
+				moves = append(moves, transition{Key: key, Queue: "backend-handoff", Entry: fmt.Sprintf("entry-%04d", i), Condition: "malformed_claim", Transition: opened})
+				if i < row.open {
+					conds = append(conds, condition{Key: key, Condition: "malformed_claim", Queue: "backend-handoff", FirstSeen: now, LastSeen: now})
+				}
+			}
+			if _, err := box.append(moves, 1, now); err != nil {
+				t.Fatal(err)
+			}
+			head, err := box.head()
+			if err != nil {
+				t.Fatal(err)
+			}
+			st := status{Schema: statusSchema, Host: "merlin", CompletedAt: now, Seq: 1, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources, Conditions: conds}
+			if err := writeJSONAtomic(filepath.Join(dir, "status.json"), st); err != nil {
+				t.Fatal(err)
+			}
+			snk := &fakeSink{}
+			post := courier{box: box, status: filepath.Join(dir, "status.json"), sink: snk}
+			if err := post.flush(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if len(snk.got) != row.firstFlush || snk.last == nil {
+				t.Fatalf("first flush delivered %d events, want %d", len(snk.got), row.firstFlush)
+			}
+			s := snk.last
+			if s.OpenCount != row.open || s.Truncated != row.truncated || len(s.OpenDigest) != 64 {
+				t.Fatalf("snapshot open_count %d truncated %v digest %q", s.OpenCount, s.Truncated, s.OpenDigest)
+			}
+			if !row.truncated && len(s.Open) != row.snapshotEntries || row.truncated && (len(s.Open) == 0 || len(s.Open) >= row.open) {
+				t.Fatalf("snapshot lists %d of %d open", len(s.Open), row.open)
+			}
+			snk.got = nil
+			if err := post.flush(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if len(snk.got) != row.events-row.firstFlush {
+				t.Fatalf("second flush delivered %d events, want %d", len(snk.got), row.events-row.firstFlush)
+			}
+			if got, _ := post.acked(head.Epoch); got.Seq != int64(row.events) {
+				t.Fatalf("acked %d, want %d", got.Seq, row.events)
+			}
+		})
 	}
 }
