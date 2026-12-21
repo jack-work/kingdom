@@ -87,7 +87,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		}
 	}
 	seen := observe(ctx, c.read, m, problems, now)
-	judge := &receiptJudge{read: c.read, roles: rolesOf(m), now: now, budget: logReadsPerTick}
+	judge := &receiptJudge{read: c.read, classes: roleClasses(m), now: now, budget: logReadsPerTick}
 	memory := judge.judge(ctx, &seen, prev.Receipts)
 	conds, moves := reconcile(prev.Conditions, seen, now)
 	tick := prev.Seq + 1

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -98,7 +99,7 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 	fs := flag.NewFlagSet("figaro-receipt", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var req request
-	var due, bin string
+	var due, bin, roles string
 	var evidence evidenceFlag
 	fs.StringVar(&req.form, "form", "", "queue form id (@8 or @32 hex)")
 	fs.StringVar(&req.entry, "entry", "", "queue entry id")
@@ -108,6 +109,7 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 	fs.Var(&evidence, "evidence", "evidence reference (repeatable)")
 	fs.StringVar(&req.state, "state", "", "also set the entry's state (and state_at)")
 	fs.StringVar(&bin, "figaro", "figaro", "figaro binary")
+	fs.StringVar(&roles, "manifest", defaultManifest(), "roles.json, whose seats give each role form its class")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -117,7 +119,12 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string, po
 		fmt.Fprintf(stderr, "figaro-receipt: %s\n", err)
 		return exitUsage
 	}
-	msg, err := produce(context.Background(), connect(bin), pol, req, now)
+	classes, err := loadRoleClasses(roles)
+	if err != nil {
+		fmt.Fprintf(stderr, "figaro-receipt: %s\n", err)
+		return exitFault
+	}
+	msg, err := produce(context.Background(), connect(bin), pol, classes, req, now)
 	if err != nil {
 		fmt.Fprintf(stderr, "figaro-receipt: %s queue.%s: %s\n", req.form, req.entry, err)
 		return exitFault
@@ -165,7 +172,15 @@ func (r *request) parse(extra int, due string) error {
 	return nil
 }
 
-func produce(ctx context.Context, fig figaro, pol policy, req request, now func() time.Time) (string, error) {
+func defaultManifest() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "figaro", "roles.json")
+}
+
+func produce(ctx context.Context, fig figaro, pol policy, classes roleClasses, req request, now func() time.Time) (string, error) {
 	var last error
 	for range maxWrites {
 		version, body, err := readSteady(ctx, fig, req.form)
@@ -186,9 +201,12 @@ func produce(ctx context.Context, fig figaro, pol policy, req request, now func(
 			}
 			return fmt.Sprintf("already recorded r%d", i+1), nil
 		}
-		rec, err := decide(pol, req, recs, now().UTC())
+		rec, err := decide(pol, classes, req, recs, now().UTC())
 		if err != nil {
 			return "", err
+		}
+		if !pol.writes {
+			return "", fmt.Errorf("held: would record r%d %s %s; live producer writes are off", rec.Rev, rec.Type, rec.Stage)
 		}
 		next, err := withRecord(entry, rec, req.state)
 		if err != nil {
@@ -295,7 +313,7 @@ func decodeRecord(raw json.RawMessage) (record, error) {
 	return rec, nil
 }
 
-func decide(pol policy, req request, recs []record, now time.Time) (record, error) {
+func decide(pol policy, classes roleClasses, req request, recs []record, now time.Time) (record, error) {
 	rec := record{
 		V: recordV, Rev: len(recs) + 1, Event: req.event, Type: typeMove, Stage: req.stage,
 		Attempt: 1, By: req.by, At: now.Format(time.RFC3339), Evidence: slices.Clip(append([]string{}, req.evidence...)),
@@ -322,14 +340,14 @@ func decide(pol policy, req request, recs []record, now time.Time) (record, erro
 		rec.Due = &d
 	}
 	if rec.Type == typeRenew {
-		if !pol.mayRenew(req.by.Role, req.stage) {
+		if !pol.mayRenew(classes, req.by.Role, req.stage) {
 			return record{}, fmt.Errorf("role %s may not renew stage %s", req.by.Role, req.stage)
 		}
 		head := recs[len(recs)-1]
 		if prev, err := time.Parse(time.RFC3339, deref(head.Due)); err == nil && !req.due.After(prev) {
 			return record{}, fmt.Errorf("a renewal must move due later than r%d's", head.Rev)
 		}
-	} else if !pol.mayMove(req.by.Role, from, req.stage) {
+	} else if !pol.mayMove(classes, req.by.Role, from, req.stage) {
 		return record{}, fmt.Errorf("role %s may not move %s to %s", req.by.Role, orNone(from), req.stage)
 	}
 	if len(rec.Evidence) == 0 && slices.Contains(stagesNeedEvidence, req.stage) {

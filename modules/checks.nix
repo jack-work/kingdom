@@ -460,7 +460,9 @@
                   {"name": "handoff", "form": "@cccccccc", "owner": "@0123456789abcdef0123456789abcdef", "studiers": ["@0123456789abcdef0123456789abcdef"]},
                   {"name": "reviews", "form": "@dddddddd", "owner": "@fedcba98", "studiers": ["@fedcba98", "@aaaaaaaa"]}], m["queues"]
               chartered = ["chartered." + k for k in ["regiment", "reports-to", "root", "seat", "studies", "succession-abdication", "succession-ttl"]]
-              assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "outfits": ["role-lead"],
+              assert {n: r.get("seat") for n, r in roles.items()} == {"lead": "knight", "clerk": "lead", "inspector": "inspector", "crown": "king",
+                  "form-handoff": None, "form-reviews": None}, "each role carries its seat; queue forms carry none"
+              assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "seat": "knight", "outfits": ["role-lead"],
                   "managed": ["charter"] + chartered + ["lanes.gate", "name", "orchestration.policy", "role-name", "standing.patrol",
                   "system.fanout.max_children", "system.fanout.min_children", "system.fanout.quota", "system.grants.outfits"]}, roles["lead"]
               assert roles["clerk"]["managed"] == ["chartered.regiment", "chartered.root", "chartered.seat", "chartered.succession-abdication", "chartered.succession-ttl",

@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	legacyKingRole  = "@96447061"
 	stageClosed     = "closed"
 	writerOK        = "ok"
 	writerOther     = "mismatch"
@@ -43,6 +42,15 @@ var (
 		"stopped":     {stageClosed},
 		"rolled_back": {stageClosed},
 		stageClosed:   nil,
+	}
+	stageOwners = map[string][]string{
+		"lead":       {"posted", "claimed", stageClosed},
+		"strategist": {"building", "review", "frozen"},
+		"king":       {"authorized"},
+		"edge":       {"ordered"},
+		"executor":   {"running", "live", "stopped", "rolled_back"},
+		"knight":     {"verified"},
+		"inspector":  nil,
 	}
 )
 
@@ -97,17 +105,21 @@ type queueRead struct {
 
 type receiptJudge struct {
 	read    fleetReader
-	roles   map[string]bool
+	classes map[string]string
 	now     time.Time
 	budget  int
 	pending int
 }
 
-func rolesOf(m manifest) map[string]bool {
-	out := map[string]bool{legacyKingRole: true}
+func roleClasses(m manifest) map[string]string {
+	out := map[string]string{}
 	for _, s := range m.Roles {
-		if exactFormID.MatchString(s.Form) {
-			out[s.Form] = true
+		if !exactFormID.MatchString(s.Form) || s.Seat == "" && !slices.Contains(s.Managed, "chartered.seat") {
+			continue
+		}
+		out[s.Form] = "other"
+		if _, ok := stageOwners[s.Seat]; ok {
+			out[s.Form] = s.Seat
 		}
 	}
 	return out
@@ -192,9 +204,11 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 			found["event_duplicated"] = true
 		}
 		events[r.Event] = true
-		if !j.roles[r.By.Role] {
+		class, known := j.classes[r.By.Role]
+		if !known {
 			found["owner_unknown"] = true
 		}
+		owns := !known || slices.Contains(stageOwners[class], r.Stage)
 		if before != nil && r.Attempt < before.Attempt {
 			found["stale_attempt"] = true
 		}
@@ -203,9 +217,9 @@ func (j *receiptJudge) entry(ctx context.Context, form, id string, e map[string]
 			from = before.Stage
 		}
 		switch {
-		case r.Type == "renew" && (before == nil || before.Stage != r.Stage || before.Attempt != r.Attempt || !laterDue(before.Due, r.Due)):
+		case r.Type == "renew" && (!owns || before == nil || before.Stage != r.Stage || before.Attempt != r.Attempt || !laterDue(before.Due, r.Due)):
 			found["bad_renewal"] = true
-		case r.Type == "move" && !(n > 1 && before == nil) && !slices.Contains(handOffs[from], r.Stage):
+		case r.Type == "move" && (!owns || !(n > 1 && before == nil) && !slices.Contains(handOffs[from], r.Stage)):
 			found["bad_handoff"] = true
 		}
 		switch j.writer(ctx, form, id, rn, r, mem) {

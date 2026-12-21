@@ -79,8 +79,8 @@ func readQueue(ctx context.Context, fr fleetReader, id string) (map[string]json.
 }
 
 type seat struct {
-	Name, Form string
-	Managed    []string
+	Name, Form, Seat string
+	Managed          []string
 }
 type binding struct {
 	ID     string

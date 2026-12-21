@@ -1,6 +1,11 @@
 package main
 
-import "slices"
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+)
 
 const (
 	stagePosted     = "posted"
@@ -23,8 +28,10 @@ const (
 	classStrategist = "strategist"
 	classKing       = "king"
 	classEdge       = "edge"
-	classZapador    = "zapador"
+	classExecutor   = "executor"
 	classKnight     = "knight"
+	classInspector  = "inspector"
+	classOther      = "other"
 )
 
 var (
@@ -34,7 +41,7 @@ var (
 )
 
 type policy struct {
-	classOf map[string]string
+	writes  bool
 	movesTo map[string][]string
 	next    map[string][]string
 }
@@ -61,23 +68,52 @@ var stageOwners = map[string][]string{
 	classStrategist: {stageBuilding, stageReview, stageFrozen},
 	classKing:       {stageAuthorized},
 	classEdge:       {stageOrdered},
-	classZapador:    {stageRunning, stageLive, stageStopped, stageRolledBack},
+	classExecutor:   {stageRunning, stageLive, stageStopped, stageRolledBack},
 	classKnight:     {stageVerified},
+	classInspector:  nil,
 }
 
-var livePolicy = policy{classOf: map[string]string{}, movesTo: stageOwners, next: handOffs}
+var livePolicy = policy{writes: false, movesTo: stageOwners, next: handOffs}
 
+type roleClasses map[string]string
+
+func loadRoleClasses(path string) (roleClasses, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("roles: %w", err)
+	}
+	var m struct {
+		Roles []struct {
+			Form, Seat string
+			Managed    []string
+		}
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, fmt.Errorf("roles %s: %w", path, err)
+	}
+	out := roleClasses{}
+	for _, r := range m.Roles {
+		if !formID.MatchString(r.Form) || r.Seat == "" && !slices.Contains(r.Managed, "chartered.seat") {
+			continue
+		}
+		out[r.Form] = classOther
+		if _, ok := stageOwners[r.Seat]; ok {
+			out[r.Form] = r.Seat
+		}
+	}
+	return out, nil
+}
 func knownStage(s string) bool {
 	_, ok := handOffs[s]
 	return ok && s != ""
 }
 
-func (p policy) mayMove(role, from, to string) bool {
-	class, ok := p.classOf[role]
+func (p policy) mayMove(classes roleClasses, role, from, to string) bool {
+	class, ok := classes[role]
 	return ok && slices.Contains(p.next[from], to) && slices.Contains(p.movesTo[class], to)
 }
 
-func (p policy) mayRenew(role, stage string) bool {
-	class, ok := p.classOf[role]
+func (p policy) mayRenew(classes roleClasses, role, stage string) bool {
+	class, ok := classes[role]
 	return ok && !slices.Contains(terminalStages, stage) && slices.Contains(p.movesTo[class], stage)
 }

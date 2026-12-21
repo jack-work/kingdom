@@ -57,3 +57,28 @@ func TestDaemonOffline(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestRoleClassesComeFromRolesJSONSeats(t *testing.T) {
+	var m manifest
+	if err := json.Unmarshal([]byte(`{"roles": [
+		{"name": "backend-lead", "form": "@11111111111111111111111111111111", "seat": "lead", "managed": ["chartered.seat"]},
+		{"name": "central-command", "form": "@96447061", "seat": "king", "managed": ["chartered.seat"]},
+		{"name": "el-zapador", "form": "@22222222222222222222222222222222", "seat": "executor", "managed": ["chartered.seat"]},
+		{"name": "clerk", "form": "@33333333333333333333333333333333", "seat": "clerk", "managed": ["chartered.seat"]},
+		{"name": "before-seats", "form": "@44444444444444444444444444444444", "managed": ["chartered.seat"]},
+		{"name": "form-backend-handoff", "form": "@55555555555555555555555555555555", "managed": ["chartered.kind"]},
+		{"name": "short", "form": "@9644706", "seat": "king"}
+	]}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"@11111111111111111111111111111111": "lead",
+		"@96447061":                         "king",
+		"@22222222222222222222222222222222": "executor",
+		"@33333333333333333333333333333333": "other",
+		"@44444444444444444444444444444444": "other",
+	}
+	if got := roleClasses(m); !reflect.DeepEqual(got, want) {
+		t.Fatalf("classes %v, want %v", got, want)
+	}
+}

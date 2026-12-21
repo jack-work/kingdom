@@ -206,7 +206,7 @@
         roles =
           lib.mapAttrsToList (name: r: {
             inherit name;
-            inherit (r) form;
+            inherit (r) form seat;
             outfits = [ "role-${name}" ];
             managed = lib.sort lib.lessThan (managedOf (keysOf name r) ++ retiredKeys);
           }) minted

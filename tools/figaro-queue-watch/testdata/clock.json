@@ -1,6 +1,13 @@
 {
   "manifest": {
-    "roles": [{"name": "pilot", "form": "@0000000a", "managed": ["chartered.seat"]}],
+    "roles": [
+      {"name": "pilot", "form": "@0000000a", "seat": "lead", "managed": ["chartered.seat"]},
+      {"name": "planner", "form": "@0000000c", "seat": "strategist"},
+      {"name": "crown", "form": "@96447061", "seat": "king"},
+      {"name": "inspector", "form": "@0000000d", "seat": "inspector"},
+      {"name": "clerk", "form": "@0000000e", "seat": "clerk"},
+      {"name": "form-work", "form": "@000000b1"}
+    ],
     "queues": [
       {"name": "work", "form": "@000000b1", "owner": "@0000000a", "studiers": []},
       {"name": "side", "form": "@000000b2", "owner": "@0000000a", "studiers": []}

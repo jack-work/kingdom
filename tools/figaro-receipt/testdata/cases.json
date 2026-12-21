@@ -8,9 +8,10 @@
   "strategist": "@22222222222222222222222222222222",
   "king": "@96447061",
   "edge": "@44444444444444444444444444444444",
-  "zapador": "@55555555555555555555555555555555",
+  "executor": "@55555555555555555555555555555555",
   "knight": "@66666666666666666666666666666666",
-  "stranger": "@77777777777777777777777777777777"
+  "stranger": "@77777777777777777777777777777777",
+  "inspector": "@88888888888888888888888888888888"
  },
  "common": {
   "name": "Backend Handoff",
@@ -800,9 +801,29 @@
    }
   },
   {
+   "name": "a seat whose class owns no stage may not write",
+   "form": "legacy",
+   "writer": "inspector",
+   "args": [
+    "--entry",
+    "clock-watch",
+    "--stage",
+    "claimed",
+    "--event",
+    "e1",
+    "--due",
+    "2026-12-20T21:00:00Z"
+   ],
+   "want": {
+    "code": 1,
+    "err": "role @88888888888888888888888888888888 may not move (no receipt) to claimed",
+    "sets": 0
+   }
+  },
+  {
    "name": "posted cannot jump to live",
    "form": "posted",
-   "writer": "zapador",
+   "writer": "executor",
    "args": [
     "--entry",
     "clock-watch",
@@ -1134,7 +1155,7 @@
   {
    "name": "live needs evidence",
    "form": "running",
-   "writer": "zapador",
+   "writer": "executor",
    "args": [
     "--entry",
     "clock-watch",
@@ -1154,7 +1175,7 @@
   {
    "name": "stopped needs evidence",
    "form": "running",
-   "writer": "zapador",
+   "writer": "executor",
    "args": [
     "--entry",
     "clock-watch",
@@ -1174,7 +1195,7 @@
   {
    "name": "rolled_back needs evidence",
    "form": "live",
-   "writer": "zapador",
+   "writer": "executor",
    "args": [
     "--entry",
     "clock-watch",
@@ -1276,7 +1297,7 @@
   {
    "name": "live with evidence",
    "form": "running",
-   "writer": "zapador",
+   "writer": "executor",
    "args": [
     "--entry",
     "clock-watch",

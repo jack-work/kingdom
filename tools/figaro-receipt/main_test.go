@@ -26,6 +26,7 @@ type fixture struct {
 	Common  map[string]any            `json:"common"`
 	Forms   map[string]map[string]any `json:"forms"`
 	Cases   []fixtureCase             `json:"cases"`
+	roles   string
 }
 
 type fixtureCase struct {
@@ -55,17 +56,29 @@ func loadFixture(t *testing.T) fixture {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)
 	}
+	type seat struct {
+		Name    string   `json:"name"`
+		Form    string   `json:"form"`
+		Seat    string   `json:"seat"`
+		Managed []string `json:"managed"`
+	}
+	var seats []seat
+	for _, class := range slices.Sorted(maps.Keys(f.Roles)) {
+		if class != "stranger" {
+			seats = append(seats, seat{Name: class + "-seat", Form: f.Roles[class], Seat: class, Managed: []string{"chartered.seat"}})
+		}
+	}
+	seats = append(seats, seat{Name: "form-backend-handoff", Form: f.FormID, Managed: []string{"chartered.kind"}})
+	raw, _ = json.Marshal(map[string]any{"roles": seats})
+	f.roles = filepath.Join(t.TempDir(), "roles.json")
+	if err := os.WriteFile(f.roles, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	return f
 }
 
 func (f fixture) policy() policy {
-	classOf := map[string]string{}
-	for class, role := range f.Roles {
-		if _, ok := stageOwners[class]; ok {
-			classOf[role] = class
-		}
-	}
-	return policy{classOf: classOf, movesTo: stageOwners, next: handOffs}
+	return policy{writes: true, movesTo: stageOwners, next: handOffs}
 }
 
 func (f fixture) form(t *testing.T, name string) map[string]any {
@@ -98,7 +111,7 @@ func (f fixture) env(writer string) func(string) string {
 
 func (f fixture) runAgainst(store figaro, writer string, args []string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	full := append([]string{"--form", f.FormID}, args...)
+	full := append([]string{"--form", f.FormID, "--manifest", f.roles}, args...)
 	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, func(string) figaro { return store })
 	return code, stdout.String(), stderr.String()
 }
@@ -152,17 +165,36 @@ func TestEveryFixtureCase(t *testing.T) {
 	}
 }
 
-func TestTheLivePolicyNamesNoRoleWhileProducerWritesAreHeld(t *testing.T) {
-	if len(livePolicy.classOf) != 0 {
-		t.Fatalf("live policy grants %v; live producer writes are held until the Lead fills roles from roles.json", livePolicy.classOf)
+func TestLiveProducerWritesAreHeldUntilReview(t *testing.T) {
+	if livePolicy.writes {
+		t.Fatal("live producer writes are on; they stay held until the King's live review")
 	}
 	f := loadFixture(t)
 	store := &memForm{ID: f.FormID, Ver: f.Version, Form: f.form(t, "legacy")}
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"--form", f.FormID, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
+	code := run([]string{"--form", f.FormID, "--manifest", f.roles, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
 		&stdout, &stderr, f.env("lead"), livePolicy, func() time.Time { return f.Now }, func(string) figaro { return store })
-	if code != exitFault || len(store.Sets) != 0 {
-		t.Fatalf("live policy: %d, %d sets", code, len(store.Sets))
+	if code != exitFault || len(store.Sets) != 0 || !strings.Contains(stderr.String(), "held: would record r1 move claimed") {
+		t.Fatalf("live policy: %d, %d sets, %q", code, len(store.Sets), stderr.String())
+	}
+}
+
+func TestARolesFileThatCannotBeReadStopsBeforeAnyRead(t *testing.T) {
+	f := loadFixture(t)
+	for name, body := range map[string]string{"missing": "", "not json": "{"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "roles.json")
+			if body != "" {
+				os.WriteFile(path, []byte(body), 0o600)
+			}
+			var stdout, stderr bytes.Buffer
+			connects := 0
+			code := run([]string{"--form", f.FormID, "--manifest", path, "--entry", entry, "--stage", "claimed", "--event", "e1", "--due", "2026-12-20T21:00:00Z"},
+				&stdout, &stderr, f.env("lead"), f.policy(), func() time.Time { return f.Now }, func(string) figaro { connects++; return nil })
+			if code != exitFault || connects != 0 || !strings.Contains(stderr.String(), "roles") {
+				t.Fatalf("%d, %d connects, %q", code, connects, stderr.String())
+			}
+		})
 	}
 }
 
@@ -317,7 +349,7 @@ func newStub(t *testing.T, f fixture, form string) stub {
 
 func (s stub) run(f fixture, writer string, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	full := append([]string{"--form", f.FormID, "--figaro", s.bin}, args...)
+	full := append([]string{"--form", f.FormID, "--manifest", f.roles, "--figaro", s.bin}, args...)
 	code := run(full, &stdout, &stderr, f.env(writer), f.policy(), func() time.Time { return f.Now }, dial)
 	return code, stdout.String(), stderr.String()
 }
@@ -474,5 +506,28 @@ func TestFigaroErrorsAreRelayedWithoutBodies(t *testing.T) {
 		if got := safeLine(c.stderr); got != c.want {
 			t.Fatalf("safeLine(%q) = %q, want %q", c.stderr, got, c.want)
 		}
+	}
+}
+
+func TestRoleClassesComeFromRolesJSONSeats(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "roles.json")
+	os.WriteFile(path, []byte(`{"roles": [
+		{"name": "backend-lead", "form": "@11111111111111111111111111111111", "seat": "lead", "managed": ["chartered.seat"]},
+		{"name": "central-command", "form": "@96447061", "seat": "king", "managed": ["chartered.seat"]},
+		{"name": "el-zapador", "form": "@22222222222222222222222222222222", "seat": "executor", "managed": ["chartered.seat"]},
+		{"name": "clerk", "form": "@33333333333333333333333333333333", "seat": "clerk", "managed": ["chartered.seat"]},
+		{"name": "before-seats", "form": "@44444444444444444444444444444444", "managed": ["chartered.seat"]},
+		{"name": "form-backend-handoff", "form": "@55555555555555555555555555555555", "managed": ["chartered.kind"]},
+		{"name": "short", "form": "@9644706", "seat": "king"}
+	]}`), 0o600)
+	want := roleClasses{
+		"@11111111111111111111111111111111": "lead",
+		"@96447061":                         "king",
+		"@22222222222222222222222222222222": "executor",
+		"@33333333333333333333333333333333": "other",
+		"@44444444444444444444444444444444": "other",
+	}
+	if got, err := loadRoleClasses(path); err != nil || !maps.Equal(got, want) {
+		t.Fatalf("classes %v %v, want %v", got, err, want)
 	}
 }
