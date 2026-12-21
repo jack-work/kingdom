@@ -52,18 +52,64 @@ func (o outbox) ensureEpoch() (string, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if err := os.RemoveAll(o.eventsDir()); err != nil {
+	held, err := o.heldEpoch()
+	if err != nil {
 		return "", err
 	}
-	for _, stale := range []string{o.ackedPath(), o.regressedPath()} {
-		if err := os.Remove(stale); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
+	if held != "" {
+		return "", fmt.Errorf("the outbox holds epoch %s but its epoch file is gone", held)
+	}
+	if err := os.Remove(o.regressedPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
 	}
 	id := make([]byte, 16)
 	rand.Read(id)
 	epoch = hex.EncodeToString(id)
 	return epoch, writeFileAtomic(o.epochPath(), []byte(epoch+"\n"))
+}
+
+func (o outbox) heldEpoch() (string, error) {
+	seqs, err := o.seqs()
+	if err != nil {
+		return "", err
+	}
+	events, err := o.load(seqs)
+	if err != nil {
+		return "", err
+	}
+	epoch := ""
+	for _, t := range events {
+		if t.Epoch == "" || epoch != "" && t.Epoch != epoch {
+			return "", fmt.Errorf("event %d names epoch %q after %q", t.Seq, t.Epoch, epoch)
+		}
+		epoch = t.Epoch
+	}
+	if epoch != "" {
+		return epoch, nil
+	}
+	raw, err := os.ReadFile(o.ackedPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var p position
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return "", fmt.Errorf("cursor: %w", err)
+	}
+	return p.Epoch, nil
+}
+
+func (o outbox) recoverEpoch() (string, error) {
+	if epoch, err := o.epoch(); err == nil && epoch != "" || err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	held, err := o.heldEpoch()
+	if err != nil || held == "" {
+		return "", err
+	}
+	return held, writeFileAtomic(o.epochPath(), []byte(held+"\n"))
 }
 
 func (o outbox) lastTick() (int64, error) {

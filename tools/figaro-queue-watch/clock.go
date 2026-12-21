@@ -70,6 +70,14 @@ func (c *clock) statusPath() string { return filepath.Join(c.dir, "status.json")
 func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	now := c.now().UTC()
 	box := outbox{dir: filepath.Join(c.dir, "outbox")}
+	recovered, err := box.recoverEpoch()
+	if err != nil {
+		c.log.Printf("outbox: %v; nothing deleted", err)
+		return exitFault
+	}
+	if recovered != "" {
+		c.log.Printf("outbox: epoch file lost; recovered epoch %s from the events and cursor it holds", recovered)
+	}
 	prev, found, err := loadStatus(c.statusPath())
 	if errors.Is(err, errCorruptStatus) {
 		aside := fmt.Sprintf("%s.corrupt-%s", c.statusPath(), now.Format("20060102T150405Z"))
@@ -112,6 +120,9 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		return exitFault
 	}
 	seen.tallies["outbox.unacked"] = unacked
+	if recovered != "" {
+		seen.tallies["outbox.epoch_recovered"] = 1
+	}
 	if unacked >= c.backlog {
 		seen.issue("over_cap", "outbox", "unacked")
 	}
@@ -149,6 +160,9 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	}
 	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory}
 	code := exitClean
+	if recovered != "" {
+		code = exitFault
+	}
 	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
 		c.log.Printf("status: %v", err)
 		code = exitFault

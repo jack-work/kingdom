@@ -290,6 +290,28 @@
       ]
     },
     {
+      "name": "a lost epoch file is recovered from the unacked events it held, never a new epoch that deletes them",
+      "sink": true,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "sink_down": true, "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim"], "delivered": [], "sink_error": true, "kept": [1]}},
+        {"at": "2026-03-01T02:05:00Z", "sink_down": true, "lose_epoch": true, "queues": {"work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}, "birch": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"exit": 1, "open": ["work/birch/malformed_claim"], "counts": {"outbox.epoch_recovered": 1}, "events_through": 2, "delivered": [], "sink_error": true, "kept": [1, 2]}},
+        {"at": "2026-03-01T02:10:00Z", "want": {"counts": {"outbox.epoch_recovered": 0}, "delivered": ["work/amber/malformed_claim open", "work/birch/malformed_claim open"], "acked": 2, "kept": [1, 2]}}
+      ]
+    },
+    {
+      "name": "a lost epoch file with every event acked and pruned is recovered from the cursor",
+      "sink": true,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"side": {}, "work": {"amber": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"open": ["work/amber/malformed_claim"], "delivered": ["work/amber/malformed_claim open"], "acked": 1, "kept": [1]}},
+        {"at": "2026-03-01T02:05:00Z", "queues": {"work": {}}, "want": {"resolve": ["work/amber/malformed_claim"], "delivered": ["work/amber/malformed_claim resolve"], "acked": 2, "kept": []}},
+        {"at": "2026-03-01T02:10:00Z", "lose_epoch": true, "queues": {"work": {"birch": {"state": "claimed", "claimed_by": "Pilot"}}},
+         "want": {"exit": 1, "open": ["work/birch/malformed_claim"], "events_through": 3, "delivered": ["work/birch/malformed_claim open"], "acked": 3, "kept": [3]}}
+      ]
+    },
+    {
       "name": "every read failing still completes with every source unknown and nothing spooled",
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "fail": ["roster", "provider", "work", "side"],

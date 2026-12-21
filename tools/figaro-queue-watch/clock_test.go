@@ -56,6 +56,7 @@ type clockStep struct {
 	Stale      bool                       `json:"stale_status"`
 	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
+	LoseEpoch  bool                       `json:"lose_epoch"`
 	Moves      int                        `json:"version_moves"`
 	Writers    map[string]fixtureWriter   `json:"writers"`
 	Seats      json.RawMessage            `json:"seats"`
@@ -319,6 +320,9 @@ func TestClockFixtures(t *testing.T) {
 				beforeLast = current
 				if step.LoseStatus {
 					os.Remove(filepath.Join(dir, "status.json"))
+				}
+				if step.LoseEpoch {
+					os.Remove(box.epochPath())
 				}
 				if step.LoseOutbox {
 					os.RemoveAll(box.dir)
