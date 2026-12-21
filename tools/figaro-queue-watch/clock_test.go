@@ -43,6 +43,15 @@ type clockWant struct {
 	Rebuilt       bool              `json:"rebuilt"`
 	SnapshotOpen  *[]string         `json:"snapshot_open"`
 	ReceiverGap   *bool             `json:"receiver_gap"`
+	Sends         *int              `json:"sends"`
+	Waiting       bool              `json:"waiting"`
+	Failures      *int              `json:"failures"`
+	Conflict      *bool             `json:"conflict"`
+}
+
+type sinkRefusal struct {
+	Status int `json:"status"`
+	RetryS int `json:"retry_s"`
 }
 
 type clockStep struct {
@@ -55,6 +64,8 @@ type clockStep struct {
 	AckEpoch   string                     `json:"ack_epoch"`
 	AckOver    bool                       `json:"ack_over"`
 	LostReply  bool                       `json:"lost_reply"`
+	Refuse     *sinkRefusal               `json:"sink_refuse"`
+	AgentSkips bool                       `json:"agent_skips"`
 	SinkReset  bool                       `json:"sink_reset"`
 	LoseStatus bool                       `json:"lose_status"`
 	Stale      bool                       `json:"stale_status"`
@@ -228,6 +239,8 @@ type fakeSink struct {
 	overshot  bool
 	lostReply bool
 	reset     bool
+	refuse    *sinkRefusal
+	calls     int
 	got       []string
 	sent      []transition
 	snaps     []int64
@@ -237,8 +250,12 @@ type fakeSink struct {
 }
 
 func (s *fakeSink) Send(_ context.Context, snap *snapshot, batch []transition) (position, error) {
+	s.calls++
 	if s.down {
 		return position{}, errors.New("sink down")
+	}
+	if r := s.refuse; r != nil {
+		return position{}, &refusal{status: r.Status, retry: time.Duration(r.RetryS) * time.Second, msg: "refused by the fixture"}
 	}
 	if n := len(batch) + map[bool]int{true: 1}[snap != nil]; n > requestRecordMax {
 		return position{}, fmt.Errorf("400 %d records, figscope takes at most %d", n, requestRecordMax)
@@ -512,10 +529,20 @@ func TestClockFixtures(t *testing.T) {
 				if !sc.Sink {
 					continue
 				}
-				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.reset, snk.got, snk.snaps = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, step.SinkReset, nil, nil
+				if step.AgentSkips {
+					continue
+				}
+				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.reset, snk.refuse, snk.calls, snk.got, snk.snaps = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, step.SinkReset, step.Refuse, 0, nil, nil
+				post.now = func() time.Time { return step.At }
 				err = post.flush(context.Background())
-				if (err != nil) != step.Want.SinkError {
-					t.Fatalf("%s: courier %v, error wanted: %v", where, err, step.Want.SinkError)
+				if waiting := errors.Is(err, errWaiting); waiting != step.Want.Waiting || !waiting && (err != nil) != step.Want.SinkError {
+					t.Fatalf("%s: courier %v, error wanted: %v, waiting wanted: %v", where, err, step.Want.SinkError, step.Want.Waiting)
+				}
+				if w := step.Want.Sends; w != nil && snk.calls != *w {
+					t.Fatalf("%s: the courier sent %d requests, want %d", where, snk.calls, *w)
+				}
+				if dl, _ := loadDelivery(deliver, st.Epoch); step.Want.Failures != nil && dl.Failures != *step.Want.Failures || step.Want.Conflict != nil && (dl.Conflict != "") != *step.Want.Conflict {
+					t.Fatalf("%s: delivery record %+v, want failures %v conflict %v", where, dl, step.Want.Failures, step.Want.Conflict)
 				}
 				if step.LoseEvent != 0 && (err == nil || !strings.Contains(err.Error(), "refusing to send a hole") || len(snk.got)+len(snk.snaps) != 0) {
 					t.Fatalf("%s: flush over a lost event: %v, sent %v and snapshots %v", where, err, snk.got, snk.snaps)
@@ -523,7 +550,7 @@ func TestClockFixtures(t *testing.T) {
 				if _, bad := c.takeAck(box, st.Epoch); bad {
 					t.Fatalf("%s: the clock could not take the ack; log %q", where, logs.String())
 				}
-				if want := []int64{st.Seq}; !step.SinkDown && step.LoseEvent == 0 && !slices.Equal(snk.snaps, want) {
+				if want := []int64{st.Seq}; !step.SinkDown && step.LoseEvent == 0 && step.Refuse == nil && (step.Want.Sends == nil || *step.Want.Sends > 0) && !slices.Equal(snk.snaps, want) {
 					t.Fatalf("%s: snapshots sent %v, want %v: every flush carries the tick's snapshot", where, snk.snaps, want)
 				}
 				if w := step.Want.SnapshotOpen; w != nil {
@@ -570,6 +597,15 @@ func agentOffWritesTheBaseFiles(t *testing.T, where, dir string) {
 	}
 	if keys := slices.Sorted(maps.Keys(top)); !slices.Equal(keys, baseStatusKeys) {
 		t.Fatalf("%s: with the agent off status.json holds %v, want the base set %v", where, keys, baseStatusKeys)
+	}
+	var counts map[string]int
+	if err := json.Unmarshal(top["counts"], &counts); err != nil {
+		t.Fatal(err)
+	}
+	for name := range counts {
+		if strings.HasPrefix(name, "delivery.") {
+			t.Fatalf("%s: with the agent off status.json counts %s", where, name)
+		}
 	}
 	entries, _ := os.ReadDir(filepath.Join(dir, "outbox"))
 	for _, e := range entries {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log"
 	"maps"
@@ -121,5 +122,32 @@ func TestTheCourierWritesOnlyItsOwnDirectory(t *testing.T) {
 	}
 	if got, _ := post.acked(head.Epoch); got.Seq != 3 {
 		t.Fatalf("acked %d, want 3", got.Seq)
+	}
+}
+
+func TestARefusalRecordsABoundedRetryAndError(t *testing.T) {
+	now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
+	for _, row := range []struct {
+		name     string
+		err      error
+		retry    time.Duration
+		conflict bool
+	}{
+		{name: "429 with Retry-After 30", err: &refusal{status: 429, retry: 30 * time.Second}, retry: 30 * time.Second},
+		{name: "503 with Retry-After two hours is capped at one", err: &refusal{status: 503, retry: 2 * time.Hour}, retry: time.Hour},
+		{name: "409 holds the epoch", err: &refusal{status: 409, msg: "clock seq 9 reused with another event"}, conflict: true},
+		{name: "a network error records no retry", err: errors.New(strings.Repeat("x", 1000))},
+	} {
+		var d delivery
+		d.failed(row.err, now)
+		if d.Failures != 1 || len(d.LastError) > lastErrorMax {
+			t.Fatalf("%s: %+v", row.name, d)
+		}
+		if got := d.RetryAfter.Sub(now); row.retry > 0 && got != row.retry || row.retry == 0 && !d.RetryAfter.IsZero() {
+			t.Fatalf("%s: retry after %v, want %v", row.name, got, row.retry)
+		}
+		if (d.Conflict != "") != row.conflict {
+			t.Fatalf("%s: conflict %q", row.name, d.Conflict)
+		}
 	}
 }

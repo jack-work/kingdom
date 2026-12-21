@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 type regression struct {
@@ -16,9 +18,47 @@ type regression struct {
 }
 
 type delivery struct {
-	Epoch     string      `json:"epoch"`
-	Acked     int64       `json:"acked"`
-	Regressed *regression `json:"regressed,omitempty"`
+	Epoch      string      `json:"epoch"`
+	Acked      int64       `json:"acked"`
+	AckedTick  int64       `json:"acked_tick"`
+	Regressed  *regression `json:"regressed,omitempty"`
+	Conflict   string      `json:"conflict,omitempty"`
+	RetryAfter time.Time   `json:"retry_after,omitzero"`
+	Failures   int         `json:"failures"`
+	LastError  string      `json:"last_error,omitempty"`
+}
+
+const (
+	retryAfterMax = time.Hour
+	lastErrorMax  = 300
+)
+
+type refusal struct {
+	status int
+	retry  time.Duration
+	msg    string
+}
+
+func (r *refusal) Error() string { return fmt.Sprintf("scope-ingest answered %d: %s", r.status, r.msg) }
+
+var errWaiting = errors.New("waiting for the receiver's Retry-After")
+
+func (d *delivery) failed(err error, now time.Time) {
+	d.Failures++
+	d.LastError = err.Error()
+	if len(d.LastError) > lastErrorMax {
+		d.LastError = d.LastError[:lastErrorMax]
+	}
+	var r *refusal
+	if !errors.As(err, &r) {
+		return
+	}
+	if r.status == http.StatusConflict {
+		d.Conflict = d.LastError
+	}
+	if r.retry > 0 {
+		d.RetryAfter = now.Add(min(r.retry, retryAfterMax)).UTC()
+	}
 }
 
 func deliveryPath(dir string) string { return filepath.Join(dir, "delivery.json") }
@@ -52,6 +92,7 @@ type courier struct {
 	state  string
 	sink   sink
 	batch  int
+	now    func() time.Time
 }
 
 func (c courier) snapshot(epoch string) (*snapshot, error) {
@@ -97,6 +138,23 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	now := time.Now
+	if c.now != nil {
+		now = c.now
+	}
+	if d.Conflict != "" {
+		return fmt.Errorf("epoch %s is held after a 409 (%s): nothing is sent on it again; a new epoch is the only recovery", epoch, d.Conflict)
+	}
+	if now().Before(d.RetryAfter) {
+		return errWaiting
+	}
+	fail := func(err error) error {
+		d.failed(err, now())
+		if werr := writeJSONAtomic(deliveryPath(c.state), d); werr != nil {
+			return errors.Join(err, werr)
+		}
+		return err
+	}
 	held := d.Regressed != nil
 	room := cmp.Or(c.batch, requestRecordMax)
 	if snap != nil {
@@ -129,28 +187,26 @@ func (c courier) flush(ctx context.Context) error {
 	}
 	ack, err := c.sink.Send(ctx, snap, batch)
 	if err != nil {
-		return err
+		return fail(err)
 	}
 	sent := cur.Seq
 	if len(batch) > 0 {
 		sent = batch[len(batch)-1].Seq
 	}
-	if ack.Epoch != epoch || ack.Seq > sent {
-		return fmt.Errorf("ack %s %d refused: sent epoch %s through %d", ack.Epoch, ack.Seq, epoch, sent)
+	if ack.Epoch != epoch || ack.Seq < 0 || ack.Seq > sent {
+		return fail(fmt.Errorf("ack %s %d refused: sent epoch %s through %d", ack.Epoch, ack.Seq, epoch, sent))
 	}
 	if held {
-		return stillHeld
+		return fail(stillHeld)
 	}
 	if ack.Seq < cur.Seq {
 		d.Regressed = &regression{Acked: cur.Seq, Got: ack.Seq}
-		if err := writeJSONAtomic(deliveryPath(c.state), d); err != nil {
-			return err
-		}
-		return fmt.Errorf("ack %d is below the recorded ack %d of epoch %s: ack_regressed", ack.Seq, cur.Seq, epoch)
-	}
-	if ack.Seq == d.Acked {
-		return nil
+		return fail(fmt.Errorf("ack %d is below the recorded ack %d of epoch %s: ack_regressed", ack.Seq, cur.Seq, epoch))
 	}
 	d.Acked = ack.Seq
+	if snap != nil {
+		d.AckedTick = snap.Seq
+	}
+	d.Failures, d.LastError, d.RetryAfter = 0, "", time.Time{}
 	return writeJSONAtomic(deliveryPath(c.state), d)
 }

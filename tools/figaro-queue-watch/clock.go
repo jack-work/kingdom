@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	statusSchema = 1
-	opened       = "open"
-	resolved     = "resolve"
+	statusSchema    = 1
+	ackMissingTicks = 3
+	opened          = "open"
+	resolved        = "resolve"
 )
 
 type condition struct {
@@ -37,6 +38,7 @@ type status struct {
 	Host          string                   `json:"host"`
 	Epoch         string                   `json:"epoch"`
 	EventsThrough int64                    `json:"events_through"`
+	EpochTick     int64                    `json:"epoch_tick,omitempty"`
 	Receipts      map[string]receiptMemory `json:"receipts"`
 	Sources       map[string]string        `json:"sources"`
 	Counts        map[string]int           `json:"counts"`
@@ -142,6 +144,11 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	if dl.Regressed != nil {
 		seen.issue("ack_regressed", "outbox", "ack")
 	}
+	epochTick, err := c.judgeDelivery(&seen, box, prev, found, dl)
+	if err != nil {
+		c.log.Printf("outbox: %v", err)
+		return exitFault
+	}
 	conds, moves := reconcile(prev.Conditions, seen, now)
 	if found && prev.Epoch != "" && prev.Epoch != epoch {
 		moves = append(reopened(prev.Conditions, now), moves...)
@@ -169,7 +176,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		c.log.Printf("outbox: %v; status kept at seq %d so the next tick retries", err, prev.Seq)
 		return exitFault
 	}
-	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory}
+	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory, EpochTick: epochTick}
 	code := exitClean
 	if recovered != "" || unreadable {
 		code = exitFault
@@ -185,6 +192,31 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		}
 	}
 	return code
+}
+
+func (c *clock) judgeDelivery(seen *summary, box outbox, prev status, found bool, dl delivery) (int64, error) {
+	if c.delivery == "" {
+		return 0, nil
+	}
+	recorded, err := box.lastTick()
+	if err != nil {
+		return 0, err
+	}
+	tick := max(prev.Seq, recorded) + 1
+	epochTick := tick
+	if found && prev.Epoch == dl.Epoch && prev.EpochTick > 0 {
+		epochTick = prev.EpochTick
+	}
+	behind := tick - max(epochTick, dl.AckedTick)
+	seen.tallies["delivery.acked"] = int(dl.Acked)
+	seen.tallies["delivery.behind_ticks"] = int(behind)
+	if behind > ackMissingTicks {
+		seen.issue("ack_missing", "outbox", "ack")
+	}
+	if dl.Conflict != "" {
+		seen.issue("ack_conflict", "outbox", "ack")
+	}
+	return epochTick, nil
 }
 
 func (c *clock) takeAck(box outbox, epoch string) (delivery, bool) {
@@ -357,7 +389,7 @@ func writeFileAtomic(path string, raw []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-func clockTick(m manifest, problems int, seats, dir string, logger *log.Logger) int {
+func clockTick(m manifest, problems int, seats, dir, delivery string, logger *log.Logger) int {
 	unlock, err := lock(dir)
 	if errors.Is(err, errBusy) {
 		logger.Print(err)
@@ -371,6 +403,6 @@ func clockTick(m manifest, problems int, seats, dir string, logger *log.Logger) 
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
 	host, _ := os.Hostname()
-	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, seats: seats, host: host, backlog: backlogCap, now: time.Now, log: logger}
+	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, delivery: delivery, seats: seats, host: host, backlog: backlogCap, now: time.Now, log: logger}
 	return c.tick(ctx, m, problems)
 }
