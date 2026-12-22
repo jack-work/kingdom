@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"maps"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -137,7 +138,8 @@ func TestARefusalRecordsABoundedRetryAndError(t *testing.T) {
 		conflict bool
 	}{
 		{name: "429 with Retry-After 30", err: &refusal{status: 429, retry: 30 * time.Second}, retry: 30 * time.Second},
-		{name: "503 with Retry-After two hours is capped at one", err: &refusal{status: 503, retry: 2 * time.Hour}, retry: time.Hour},
+		{name: "503 with Retry-After two hours waits two hours", err: &refusal{status: 503, retry: 2 * time.Hour}, retry: 2 * time.Hour},
+		{name: "a Retry-After of three days is held to 24 hours", err: &refusal{status: 429, retry: 72 * time.Hour}, retry: 24 * time.Hour},
 		{name: "409 holds the epoch", err: &refusal{status: 409, msg: "clock seq 9 reused with another event"}, conflict: true},
 		{name: "a network error records no retry", err: errors.New(strings.Repeat("x", 1000))},
 	} {
@@ -238,7 +240,9 @@ func TestAnOversizedRecordIsRefusedBeforeTheTokenRuns(t *testing.T) {
 
 func TestRetryAfterTakesSecondsOrADate(t *testing.T) {
 	now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
-	for v, want := range map[string]time.Duration{"60": time.Minute, "Mon, 21 Dec 2026 07:10:00 GMT": 10 * time.Minute, "": 0, "soon": 0, "-5": 0, "Mon, 21 Dec 2026 06:00:00 GMT": 0} {
+	for v, want := range map[string]time.Duration{"60": time.Minute, "1933": 1933 * time.Second, "7200": 2 * time.Hour, " 86400 ": 24 * time.Hour, "0": 0,
+		"9223372036": 9223372036 * time.Second, "9223372037": math.MaxInt64, "18446744074": math.MaxInt64, "99999999999999999999": math.MaxInt64, "-99999999999999999999": 0,
+		"Mon, 21 Dec 2026 07:10:00 GMT": 10 * time.Minute, "": 0, "soon": 0, "-5": 0, "Mon, 21 Dec 2026 06:00:00 GMT": 0} {
 		if got := retryAfter(v, now); got != want {
 			t.Fatalf("Retry-After %q: %v, want %v", v, got, want)
 		}

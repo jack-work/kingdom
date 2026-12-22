@@ -60,6 +60,8 @@ type deliverStep struct {
 	LogHeld    bool        `json:"log_held"`
 	Echo       string      `json:"echo_token"`
 	TokenLeaks bool        `json:"token_command_leaks"`
+	Skew       int         `json:"skew"`
+	AckedTick  int64       `json:"acked_tick"`
 	Want       deliverWant `json:"want"`
 }
 
@@ -108,19 +110,25 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 			rc := newReceiver(model, fixtureToken, cmp.Or(sc.WireMax, receiverWireMax), cmp.Or(sc.WireHour, receiverWireHour))
 			srv := httptest.NewServer(rc)
 			defer func() { srv.Close() }()
-			good := tokenCommand("printf '%s\\n' " + fixtureToken)
-			bad := tokenCommand(fmt.Sprintf("i=0; while [ $i -lt %d ]; do printf '%%s ' '%s' >&2; i=$((i+1)); done; exit 1", tokenNoiseRep, tokenNoise))
-			leaks := tokenCommand("echo " + fixtureToken + "; echo 'debug: got " + fixtureToken + "' >&2; exit 1")
+			ran := filepath.Join(t.TempDir(), "token-runs")
+			tokenRuns := func() int {
+				raw, _ := os.ReadFile(ran)
+				return strings.Count(string(raw), "\n")
+			}
+			good := tokenCommand("echo >> '" + ran + "'; printf '%s\\n' " + fixtureToken)
+			bad := tokenCommand("echo >> '" + ran + "'; " + fmt.Sprintf("i=0; while [ $i -lt %d ]; do printf '%%s ' '%s' >&2; i=$((i+1)); done; exit 1", tokenNoiseRep, tokenNoise))
+			leaks := tokenCommand("echo >> '" + ran + "'; echo " + fixtureToken + "; echo 'debug: got " + fixtureToken + "' >&2; exit 1")
 			var prev status
 			found := false
 			lastEpoch := ""
 			made := 0
-			now := base
+			real := base
 			for i, s := range sc.Steps {
 				where := fmt.Sprintf("step %d", i)
 				if i > 0 {
-					now = now.Add(time.Duration(cmp.Or(s.After, 5)) * time.Minute)
+					real = real.Add(time.Duration(cmp.Or(s.After, 5)) * time.Minute)
 				}
+				now := real.Add(time.Duration(s.Skew) * time.Minute)
 				var logs strings.Builder
 				c := &clock{dir: clockDir, delivery: agentDir, log: log.New(&logs, "", 0)}
 				if s.Wipe {
@@ -134,6 +142,16 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					t.Fatalf("%s: epoch %s after %s, new epoch wanted %v", where, epoch, lastEpoch, s.Want.NewEpoch)
 				}
 				lastEpoch = epoch
+				if s.AckedTick > 0 {
+					d, err := loadDelivery(agentDir, epoch)
+					if err != nil {
+						t.Fatal(err)
+					}
+					d.AckedTick = s.AckedTick
+					if err := writeJSONAtomic(deliveryPath(agentDir), d); err != nil {
+						t.Fatal(err)
+					}
+				}
 				dl, faulted := c.takeAck(box, epoch)
 				if faulted {
 					t.Fatalf("%s: the clock could not take the ack: %s", where, logs.String())
@@ -189,7 +207,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					model.mu.Unlock()
 				}
 				rc.mu.Lock()
-				rc.now = now
+				rc.now = real
 				rc.faults = receiverFaults{unknownClient: s.Unknown, clockOff: s.ClockOff, busy: s.Busy, logHeld: s.LogHeld, echo: s.Echo, down: s.Down, loseReply: s.LoseReply, failCommit: s.FailCommit, drop: s.Drop, ackEpoch: s.AckEpoch, ackAbove: s.AckAbove, ackHeaders: s.AckHeaders, status: s.Status, retryAfter: s.RetryAfter}
 				before := len(rc.seen)
 				var replay []byte
@@ -215,7 +233,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					snk := newHTTPSink(srv.URL+"/v1/logs", "merlin", token)
 					post := courier{box: box, status: filepath.Join(clockDir, "status.json"), state: agentDir, sink: snk, now: func() time.Time { return now }}
 					var agentLog strings.Builder
-					clockBefore := treeOf(t, clockDir)
+					clockBefore, runsBefore := treeOf(t, clockDir), tokenRuns()
 					code := deliver(context.Background(), post, log.New(&agentLog, "", 0))
 					if after := treeOf(t, clockDir); !maps.Equal(clockBefore, after) {
 						t.Fatalf("%s: the agent changed the clock's directory", where)
@@ -223,6 +241,9 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					waiting := strings.Contains(agentLog.String(), errWaiting.Error())
 					if waiting != s.Want.Waiting || !waiting && (code != exitClean) != s.Want.Error {
 						t.Fatalf("%s: agent exit %d log %q, error wanted %v waiting wanted %v", where, code, agentLog.String(), s.Want.Error, s.Want.Waiting)
+					}
+					if runs := tokenRuns() - runsBefore; runs > 1 || waiting && runs > 0 {
+						t.Fatalf("%s: the token command ran %d times, waiting %v", where, runs, waiting)
 					}
 					if strings.Contains(agentLog.String(), tokenPart) {
 						t.Fatalf("%s: the agent logged the token or a part of it", where)

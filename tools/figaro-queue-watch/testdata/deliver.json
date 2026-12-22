@@ -1,5 +1,5 @@
 {
-  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
+  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. 'skew' moves this host's clock off the real one, by minutes, for that step. The token command runs at most once per run and never while the agent waits. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
   "scenarios": [
     {
       "name": "REV 4: 9 lands before 8 so the ack stays 7; 8 lands and the ack is 9; a stale replay and a duplicate change nothing; a receiver restart keeps the cursor",
@@ -125,6 +125,69 @@
         {"after": 60, "clock_busy": true, "want": {"requests": 1, "error": true, "log_has": "clock busy", "acked": 0, "failures": 3, "kept": [1]}},
         {"after": 60, "log_held": true, "want": {"requests": 1, "error": true, "log_has": "held by a reader", "acked": 0, "failures": 4, "kept": [1]}},
         {"after": 60, "want": {"requests": 1, "sent": [1], "acked": 1, "failures": 0, "kept": []}}
+      ]
+    },
+    {
+      "name": "Retry-After 1933 is waited out in full, across runs",
+      "steps": [
+        {"append": 1, "want": {"acked": 1}},
+        {"append": 1, "status": 429, "retry_after": "1933", "want": {"requests": 1, "error": true, "failures": 1}},
+        {"want": {"requests": 0, "waiting": true, "failures": 1}},
+        {"after": 27, "want": {"requests": 0, "waiting": true, "acked": 1, "kept": [2]}},
+        {"after": 1, "want": {"requests": 1, "sent": [2], "acked": 2, "failures": 0}}
+      ]
+    },
+    {
+      "name": "Retry-After 7200 is two hours, not one",
+      "steps": [
+        {"append": 1, "status": 503, "retry_after": "7200", "want": {"requests": 1, "error": true, "failures": 1}},
+        {"after": 61, "want": {"requests": 0, "waiting": true}},
+        {"after": 58, "want": {"requests": 0, "waiting": true}},
+        {"after": 1, "want": {"requests": 1, "sent": [1], "acked": 1, "failures": 0}}
+      ]
+    },
+    {
+      "name": "a Retry-After too large for a duration is the longest wait, never none: 24 hours, logged",
+      "steps": [
+        {"append": 1, "status": 429, "retry_after": "9223372037", "want": {"requests": 1, "error": true, "log_has": "more than 24h0m0s: held to that"}},
+        {"want": {"requests": 0, "waiting": true}},
+        {"after": 1434, "want": {"requests": 0, "waiting": true}},
+        {"after": 1, "status": 429, "retry_after": "18446744074", "want": {"requests": 1, "error": true}},
+        {"after": 1439, "want": {"requests": 0, "waiting": true}},
+        {"after": 1, "status": 429, "retry_after": "99999999999999999999", "want": {"requests": 1, "error": true}},
+        {"after": 1439, "want": {"requests": 0, "waiting": true, "ack_missing": true}},
+        {"after": 1, "want": {"requests": 1, "sent": [1], "acked": 1, "failures": 0}}
+      ]
+    },
+    {
+      "name": "the wait belongs to the receiver: a new epoch during it sends nothing and runs no token command",
+      "steps": [
+        {"append": 1, "want": {"acked": 1}},
+        {"append": 1, "status": 429, "retry_after": "3600", "want": {"requests": 1, "error": true, "failures": 1}},
+        {"wipe": true, "append": 2, "want": {"new_epoch": true, "requests": 0, "waiting": true, "acked": 0, "kept": [1, 2]}},
+        {"after": 54, "want": {"requests": 0, "waiting": true}},
+        {"after": 1, "want": {"requests": 1, "sent": [1, 2], "acked": 2, "failures": 0, "kept": []}}
+      ]
+    },
+    {
+      "name": "a wait stored under a clock half a year ahead is cut to 24 hours once the clock is right again, and then ends",
+      "steps": [
+        {"append": 1, "skew": 262800, "status": 429, "retry_after": "7200", "want": {"requests": 1, "error": true, "failures": 1}},
+        {"want": {"requests": 0, "waiting": true, "log_has": "more than 24h0m0s from now: cut to that"}},
+        {"after": 1435, "want": {"requests": 0, "waiting": true, "log_lacks": "cut to that"}},
+        {"after": 5, "want": {"requests": 1, "sent": [1], "acked": 1, "failures": 0}}
+      ]
+    },
+    {
+      "name": "an acked_tick from the future is not trusted, so ack_missing still opens",
+      "steps": [
+        {"append": 1, "want": {"acked": 1}},
+        {"acked_tick": 99999, "append": 1, "skip_agent": true, "want": {"ack_missing": false}},
+        {"skip_agent": true, "want": {"ack_missing": false}},
+        {"skip_agent": true, "want": {"ack_missing": false}},
+        {"skip_agent": true, "want": {"ack_missing": true, "kept": [2]}},
+        {"want": {"requests": 1, "sent": [2], "acked": 2, "ack_missing": true}},
+        {"want": {"acked": 2, "ack_missing": false}}
       ]
     },
     {

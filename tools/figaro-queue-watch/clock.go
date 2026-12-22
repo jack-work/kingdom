@@ -207,7 +207,13 @@ func (c *clock) judgeDelivery(seen *summary, box outbox, prev status, found bool
 	if found && prev.Epoch == dl.Epoch && prev.EpochTick > 0 {
 		epochTick = prev.EpochTick
 	}
-	behind := tick - max(epochTick, dl.AckedTick)
+	since := epochTick
+	if dl.AckedTick < tick {
+		since = max(since, dl.AckedTick)
+	} else {
+		c.log.Printf("delivery: the record's acked_tick %d is not before tick %d: not trusted", dl.AckedTick, tick)
+	}
+	behind := tick - since
 	seen.tallies["delivery.acked"] = int(dl.Acked)
 	seen.tallies["delivery.behind_ticks"] = int(behind)
 	if behind > ackMissingTicks {

@@ -31,7 +31,7 @@ type delivery struct {
 }
 
 const (
-	retryAfterMax = time.Hour
+	retryAfterMax = 24 * time.Hour
 	lastErrorMax  = 300
 )
 
@@ -79,6 +79,7 @@ func loadDelivery(dir, epoch string) (delivery, error) {
 		return d, fmt.Errorf("delivery record: %w", err)
 	}
 	if held.Epoch != epoch {
+		d.RetryAfter = held.RetryAfter
 		return d, nil
 	}
 	return held, nil
@@ -95,6 +96,13 @@ type courier struct {
 	sink   sink
 	batch  int
 	now    func() time.Time
+	log    *log.Logger
+}
+
+func (c courier) note(format string, args ...any) {
+	if c.log != nil {
+		c.log.Printf(format, args...)
+	}
 }
 
 func deliverOnce(clockDir, stateDir string, snk sink, logger *log.Logger) int {
@@ -115,6 +123,7 @@ func deliverOnce(clockDir, stateDir string, snk sink, logger *log.Logger) int {
 }
 
 func deliver(ctx context.Context, post courier, logger *log.Logger) int {
+	post.log = logger
 	err := post.flush(ctx)
 	switch {
 	case errors.Is(err, errWaiting):
@@ -182,11 +191,21 @@ func (c courier) flush(ctx context.Context) error {
 	if d.Conflict != "" {
 		return fmt.Errorf("epoch %s is held after a 409 (%s): nothing is sent on it again; a new epoch is the only recovery", epoch, d.Conflict)
 	}
+	if limit := now().Add(retryAfterMax); d.RetryAfter.After(limit) {
+		c.note("the stored wait ends %s, more than %s from now: cut to that", d.RetryAfter.Format(time.RFC3339), retryAfterMax)
+		d.RetryAfter = limit.UTC()
+		if err := writeJSONAtomic(deliveryPath(c.state), d); err != nil {
+			return err
+		}
+	}
 	if now().Before(d.RetryAfter) {
-		return errWaiting
+		return fmt.Errorf("%w, until %s", errWaiting, d.RetryAfter.Format(time.RFC3339))
 	}
 	fail := func(err error) error {
 		d.failed(err, now())
+		if r := (*refusal)(nil); errors.As(err, &r) && r.retry > retryAfterMax {
+			c.note("the receiver asks for a wait of more than %s: held to that", retryAfterMax)
+		}
 		if werr := writeJSONAtomic(deliveryPath(c.state), d); werr != nil {
 			return errors.Join(err, werr)
 		}
