@@ -78,6 +78,9 @@ type worldChange struct {
 	// Which reads of a role's form fail in this run, counted from 1; 0 is each of them.
 	Unreadable map[string][]int `json:"unreadable_role_reads"`
 	LandedFail bool             `json:"landed_cannot_be_asked"`
+
+	// The same for a figaro's own board.
+	UnreadableBoard map[string][]int `json:"unreadable_board_reads"`
 }
 
 type want struct {
@@ -287,6 +290,10 @@ func seatOf(role string) string {
 func (w *world) Board(_ context.Context, id string) (board, error) {
 	if w.arias[id] == nil {
 		return board{}, fmt.Errorf("figaro form show: %s not found", id)
+	}
+	w.reads[id]++
+	if slices.Contains(w.change.UnreadableBoard[w.names[id]], w.reads[id]) {
+		return board{}, errors.New("figaro form show: timed out")
 	}
 	if w.change.ReadBackFail && slices.Contains(w.moved, id) {
 		return board{}, errors.New("figaro form show: the run ends here")

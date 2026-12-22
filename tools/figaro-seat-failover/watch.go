@@ -303,8 +303,14 @@ func (w *watcher) judge(ctx context.Context, v view) string {
 		if late := w.led.Entries[keyOf(v)]; m == nil && late != nil && late.Step == stepFailed && !late.Shadow {
 			m = late
 		}
-		if m != nil && w.finish(ctx, v, m) {
-			return "moved by an earlier run"
+		if m != nil {
+			done, err := w.finish(ctx, v, m)
+			if err != nil {
+				return "unread: " + err.Error()
+			}
+			if done {
+				return "moved by an earlier run"
+			}
 		}
 	}
 	if e := w.led.Entries[keyOf(v)]; !w.opt.act && e != nil && !e.Shadow {
@@ -516,8 +522,12 @@ func (w *watcher) move(ctx context.Context, v view, c cause) string {
 		return "dead: " + c.says + "; not moved, the ledger cannot be written"
 	}
 	rerouteErr := w.fig.Reroute(ctx, v.holder.ID, w.cfg.Outfit)
-	if w.finish(ctx, v, e) {
+	done, err := w.finish(ctx, v, e)
+	if done {
 		return "moved: " + c.says
+	}
+	if rerouteErr == nil {
+		rerouteErr = err
 	}
 	if rerouteErr == nil {
 		rerouteErr = errors.New("figaro took the reroute, but the route did not change")
@@ -558,14 +568,14 @@ func (w *watcher) changed(ctx context.Context, v view) string {
 	return ""
 }
 
-func (w *watcher) finish(ctx context.Context, v view, e *entry) bool {
+func (w *watcher) finish(ctx context.Context, v view, e *entry) (bool, error) {
 	b, err := w.fig.Board(ctx, v.holder.ID)
 	if err != nil {
 		w.fault("%s %s: reading the route back: %v", v.seat.Name, short(v.holder.ID), err)
-		return false
+		return false, err
 	}
 	if b.Provider != w.cfg.Provider {
-		return false
+		return false, nil
 	}
 	says, gaveUp := causeSays(e.Cause), e.Step == stepFailed
 	e.Step, e.At, e.To = stepMoved, w.now(), b.Provider+"/"+b.Model
@@ -609,7 +619,7 @@ func (w *watcher) finish(ctx context.Context, v view, e *entry) bool {
 	}
 	w.log.Printf("moved: %s %s %s -> %s: %s", v.seat.Name, short(v.holder.ID), e.From, e.To, says)
 	_ = w.save()
-	return true
+	return true, nil
 }
 
 func causeSays(name string) string {

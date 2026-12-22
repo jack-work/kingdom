@@ -559,6 +559,11 @@
     {"at": "2m", "world": {"reroute_fails": true}, "want": {"fault": true}},
     {"at": "4m", "world": {"reroute_fails": true}, "want": {"fault": true, "lines_waiting": 1}},
     {"at": "6m", "mode": "shadow", "want": {"verdicts": {"King": "left from an act run: failed"}, "lines_waiting": 1}}
+  ]},
+  {"name": "the run dies after the reroute, the seat goes on, and the read-back fails once more: the move is still reported", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
+    {"at": "2m", "seats": {"Lead": {"good": true}}, "world": {"unreadable_board_reads": {"lead": [2]}}, "want": {"fault": true, "verdicts": {"Lead": "unread"}}},
+    {"at": "4m", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"king": ["Lead", "Moved to copilot", "another turn since"]}}}
   ]}
  ]
 }
