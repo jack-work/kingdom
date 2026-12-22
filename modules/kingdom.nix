@@ -565,6 +565,7 @@
             NoNewPrivileges = true;
             PrivateTmp = true;
             PrivateDevices = true;
+            TemporaryFileSystem = "/dev/shm";
             PrivateNetwork = true;
             LockPersonality = true;
             RestrictSUIDSGID = true;
