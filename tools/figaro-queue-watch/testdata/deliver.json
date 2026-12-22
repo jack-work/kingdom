@@ -270,6 +270,21 @@
       ]
     },
     {
+      "name": "a record lost while all is well: ack_missing counts from the last ack the clock knew, not from the start of the epoch",
+      "steps": [
+        {"append": 1, "want": {"acked": 1}},
+        {"want": {"acked": 1}},
+        {"want": {"acked": 1}},
+        {"want": {"acked": 1}},
+        {"want": {"acked": 1, "ack_missing": false}},
+        {"lose_record": true, "skip_agent": true, "want": {"ack_missing": false}},
+        {"skip_agent": true, "want": {"ack_missing": false}},
+        {"skip_agent": true, "want": {"ack_missing": true}},
+        {"want": {"requests": 1, "sent": [], "acked": 1, "ack_missing": true}},
+        {"want": {"acked": 1, "ack_missing": false}}
+      ]
+    },
+    {
       "name": "a reply or a token command that echoes the token leaves no trace of it in the log or the state file",
       "steps": [
         {"append": 1, "page": "body", "want": {"requests": 1, "error": true, "log_has": "Bearer [token] and [token]", "failures": 1}},

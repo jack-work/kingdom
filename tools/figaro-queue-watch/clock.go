@@ -20,6 +20,7 @@ const (
 	ackMissingTicks = 3
 	opened          = "open"
 	resolved        = "resolve"
+	ackMissing      = "ack_missing"
 )
 
 type condition struct {
@@ -38,7 +39,7 @@ type status struct {
 	Host          string                   `json:"host"`
 	Epoch         string                   `json:"epoch"`
 	EventsThrough int64                    `json:"events_through"`
-	EpochTick     int64                    `json:"epoch_tick,omitempty"`
+	AckTick       int64                    `json:"ack_tick,omitempty"`
 	Receipts      map[string]receiptMemory `json:"receipts"`
 	Sources       map[string]string        `json:"sources"`
 	Counts        map[string]int           `json:"counts"`
@@ -97,7 +98,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	}
 	if !found {
 		if _, err := box.epoch(); err == nil {
-			return c.rebuild(box, m, now, map[string]receiptMemory{})
+			return c.rebuild(box, m, now, status{Receipts: map[string]receiptMemory{}})
 		}
 	} else if prev.Epoch != "" {
 		head, err := box.head()
@@ -107,11 +108,11 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		}
 		if head.Epoch == prev.Epoch && head.Seq != prev.EventsThrough {
 			c.log.Printf("status.json is through event %d of epoch %s, the outbox through %d: rebuilding from the outbox", prev.EventsThrough, prev.Epoch, head.Seq)
-			return c.rebuild(box, m, now, prev.Receipts)
+			return c.rebuild(box, m, now, prev)
 		}
 		if head.Epoch != prev.Epoch && head.Seq > 0 {
 			c.log.Printf("status.json names epoch %s, but epoch %s already holds events through %d, so its first tick ran: rebuilding from the outbox", prev.Epoch, head.Epoch, head.Seq)
-			return c.rebuild(box, m, now, prev.Receipts)
+			return c.rebuild(box, m, now, prev)
 		}
 	}
 	seen := observe(ctx, c.read, m, problems, now)
@@ -144,7 +145,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	if dl.Regressed != nil {
 		seen.issue("ack_regressed", "outbox", "ack")
 	}
-	epochTick, err := c.judgeDelivery(&seen, box, prev, found, dl)
+	ackTick, err := c.judgeDelivery(&seen, box, prev, found, dl)
 	if err != nil {
 		c.log.Printf("outbox: %v", err)
 		return exitFault
@@ -176,7 +177,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		c.log.Printf("outbox: %v; status kept at seq %d so the next tick retries", err, prev.Seq)
 		return exitFault
 	}
-	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory, EpochTick: epochTick}
+	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory, AckTick: ackTick}
 	code := exitClean
 	if recovered != "" || unreadable {
 		code = exitFault
@@ -203,26 +204,28 @@ func (c *clock) judgeDelivery(seen *summary, box outbox, prev status, found bool
 		return 0, err
 	}
 	tick := max(prev.Seq, recorded) + 1
-	epochTick := tick
-	if found && prev.Epoch == dl.Epoch && prev.EpochTick > 0 {
-		epochTick = prev.EpochTick
+	var since int64
+	if found && prev.Epoch == dl.Epoch && prev.AckTick > 0 {
+		since = prev.AckTick
 	}
-	since := epochTick
 	if dl.AckedTick < tick {
 		since = max(since, dl.AckedTick)
 	} else {
 		c.log.Printf("delivery: the record's acked_tick %d is not before tick %d: not trusted", dl.AckedTick, tick)
 	}
+	if since == 0 {
+		since = tick
+	}
 	behind := tick - since
 	seen.tallies["delivery.acked"] = int(dl.Acked)
 	seen.tallies["delivery.behind_ticks"] = int(behind)
 	if behind > ackMissingTicks {
-		seen.issue("ack_missing", "outbox", "ack")
+		seen.issue(ackMissing, "outbox", "ack")
 	}
 	if dl.Conflict != "" {
 		seen.issue("ack_conflict", "outbox", "ack")
 	}
-	return epochTick, nil
+	return since, nil
 }
 
 func (c *clock) takeAck(box outbox, epoch string) (delivery, bool) {
@@ -241,7 +244,7 @@ func (c *clock) takeAck(box outbox, epoch string) (delivery, bool) {
 	return dl, false
 }
 
-func (c *clock) rebuild(box outbox, m manifest, now time.Time, memory map[string]receiptMemory) int {
+func (c *clock) rebuild(box outbox, m manifest, now time.Time, prev status) int {
 	open, lastTick, err := box.unresolved()
 	if err != nil {
 		c.log.Printf("outbox: %v", err)
@@ -274,12 +277,27 @@ func (c *clock) rebuild(box outbox, m manifest, now time.Time, memory map[string
 		c.log.Printf("outbox: %v", err)
 		return exitFault
 	}
-	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory}
+	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: prev.Receipts}
+	if c.delivery != "" {
+		next.AckTick = ackTickAfterRebuild(prev, head.Epoch, open)
+	}
 	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
 		c.log.Printf("status: %v", err)
 	}
 	c.log.Printf("status rebuilt with %d open conditions from the outbox; every source unknown this tick", len(conds))
 	return exitFault
+}
+
+func ackTickAfterRebuild(prev status, epoch string, open []transition) int64 {
+	if prev.Epoch == epoch && prev.AckTick > 0 {
+		return prev.AckTick
+	}
+	for _, t := range open {
+		if t.Condition == ackMissing {
+			return max(1, t.Tick-ackMissingTicks-1)
+		}
+	}
+	return 0
 }
 
 func reconcile(prev []condition, seen summary, now time.Time) ([]condition, []transition) {

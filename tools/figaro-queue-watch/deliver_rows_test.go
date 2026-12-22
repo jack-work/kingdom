@@ -180,7 +180,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 						t.Fatal(err)
 					}
 					seen := newSummary(now)
-					epochTick, err := c.judgeDelivery(&seen, box, prev, found, dl)
+					ackTick, err := c.judgeDelivery(&seen, box, prev, found, dl)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -189,7 +189,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 						t.Fatalf("%s: ack_missing %v, want %v (tallies %v)", where, missing, *w, seen.tallies)
 					}
 					head, _ := box.head()
-					prev = status{Schema: statusSchema, Host: "merlin", CompletedAt: now, Seq: prev.Seq + 1, Epoch: epoch, EventsThrough: head.Seq, EpochTick: epochTick, Sources: map[string]string{"work": "ok"}, Conditions: []condition{}}
+					prev = status{Schema: statusSchema, Host: "merlin", CompletedAt: now, Seq: prev.Seq + 1, Epoch: epoch, EventsThrough: head.Seq, AckTick: ackTick, Sources: map[string]string{"work": "ok"}, Conditions: []condition{}}
 					found = true
 					if err := box.recordTick(prev.Seq); err != nil {
 						t.Fatal(err)
