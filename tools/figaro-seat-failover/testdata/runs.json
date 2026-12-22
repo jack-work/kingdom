@@ -543,6 +543,22 @@
   {"name": "the run dies after the reroute and the next comes hours later: reported, no line to go on", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
     {"at": "3h", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"king": ["Moved to copilot", "over two hours old, so I sent it no line"]}}}
+  ]},
+  {"name": "the King's own old or inherited failure does not hold his lines back", "runs": [
+    {"at": "0m", "seats": {"King": {"fails": "held", "born": "1m"}, "Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "verdicts": {"King": "well: the failure is its parent's"}, "sent": {"lead": ["Please go on with that turn"], "king": ["Lead"]}}},
+    {"at": "10m", "seats": {"King": {"fails": "held", "failed_at": "-3h", "born": "-4h"}}, "want": {"verdicts": {"King": "told the King"}, "sent": {"king": ["failed more than two hours ago"]}}}
+  ]},
+  {"name": "the King dead on Copilot, then act goes off: his line still waits, the second readers get it", "runs": [
+    {"at": "0m", "seats": {"King": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"lines_waiting": 1}},
+    {"at": "2m", "mode": "shadow", "want": {"verdicts": {"King": "left from an act run: told"}, "lines_waiting": 1}},
+    {"at": "10m", "mode": "shadow", "want": {"sent": {"edge": ["The King has not got this message"], "lead": ["The King has not got this message"]}, "lines_waiting": 1}},
+    {"at": "12m", "mode": "shadow", "seats": {"King": {"good": true}}, "want": {"sent": {"king": ["nowhere to move"]}}}
+  ]},
+  {"name": "the King's seat could not be moved, then act goes off: his line still waits", "runs": [
+    {"at": "0m", "seats": {"King": {"fails": "held"}}, "world": {"reroute_fails": true}, "want": {"fault": true}},
+    {"at": "2m", "world": {"reroute_fails": true}, "want": {"fault": true}},
+    {"at": "4m", "world": {"reroute_fails": true}, "want": {"fault": true, "lines_waiting": 1}},
+    {"at": "6m", "mode": "shadow", "want": {"verdicts": {"King": "left from an act run: failed"}, "lines_waiting": 1}}
   ]}
  ]
 }

@@ -283,8 +283,21 @@ func keyOf(v view) string {
 	return v.key()
 }
 
+func (w *watcher) isDead(v view) bool {
+	f := v.board.Failure
+	if f == nil || f.At < v.holder.CreatedAt || w.now().Sub(v.failedAt()) > tooOld || !looksLikeQuotaOrSignIn(*f) {
+		return false
+	}
+	return v.board.Provider != w.cfg.Provider || !fromBeforeTheMove(*f)
+}
+
+func fromBeforeTheMove(f failure) bool {
+	return strings.Contains(f.Reason, "rou2") || strings.Contains(f.Reason, "anthropic:")
+}
+
 func (w *watcher) judge(ctx context.Context, v view) string {
 	now := w.now()
+	w.dead[v.seat.Form] = w.isDead(v)
 	m := w.led.open(v.holder.ID, false, stepMoving)
 	if v.board.Provider == w.cfg.Provider {
 		if late := w.led.Entries[keyOf(v)]; m == nil && late != nil && late.Step == stepFailed && !late.Shadow {
@@ -322,7 +335,6 @@ func (w *watcher) judge(ctx context.Context, v view) string {
 		return w.judgeOnCopilot(v, e)
 	}
 	old := now.Sub(v.failedAt()) > tooOld
-	w.dead[v.seat.Form] = looksLikeQuotaOrSignIn(*v.board.Failure) && !old
 	if e != nil && slices.Contains([]step{stepMoved, stepFailed, stepTold, stepClosed}, e.Step) {
 		return "handled: " + string(e.Step)
 	}
@@ -358,7 +370,7 @@ func (w *watcher) judge(ctx context.Context, v view) string {
 
 func (w *watcher) judgeOnCopilot(v view, e *entry) string {
 	f := *v.board.Failure
-	if strings.Contains(f.Reason, "rou2") || strings.Contains(f.Reason, "anthropic:") {
+	if fromBeforeTheMove(f) {
 		return "on Copilot"
 	}
 	if !looksLikeQuotaOrSignIn(f) {
@@ -369,7 +381,6 @@ func (w *watcher) judgeOnCopilot(v view, e *entry) string {
 		}
 		return "on Copilot"
 	}
-	w.dead[v.seat.Form] = w.now().Sub(v.failedAt()) <= tooOld
 	if e != nil {
 		return "on Copilot, and Copilot fails: the King was told"
 	}
