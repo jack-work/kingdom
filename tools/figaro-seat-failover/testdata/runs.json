@@ -564,6 +564,18 @@
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
     {"at": "2m", "seats": {"Lead": {"good": true}}, "world": {"unreadable_board_reads": {"lead": [2]}}, "want": {"fault": true, "verdicts": {"Lead": "unread"}}},
     {"at": "4m", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"king": ["Lead", "Moved to copilot", "another turn since"]}}}
+  ]},
+  {"name": "the King is moved, the run dies and Copilot refuses him: the report of his move waits too", "runs": [
+    {"at": "0m", "seats": {"King": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["king"], "fault": true}},
+    {"at": "2m", "seats": {"King": {"fails": "copilot out", "category": "auth"}}, "want": {"verdicts": {"King": "moved by an earlier run"}, "lines_waiting": 1}},
+    {"at": "4m", "want": {"verdicts": {"King": "told the King"}, "lines_waiting": 2}},
+    {"at": "6m", "seats": {"King": {"good": true}}, "want": {"sent": {"king": ["#2", "Moved to copilot", "nowhere to move"]}}}
+  ]},
+  {"name": "the run dies after the reroute and the seat fails on Copilot before the next: both are told", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
+    {"at": "2m", "seats": {"Lead": {"fails": "copilot: invalid_request_error: too many images (400)"}}, "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"king": ["Moved to copilot", "another turn since"]}}},
+    {"at": "4m", "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["failed again soon after I moved it"]}}},
+    {"at": "6m", "want": {"verdicts": {"Lead": "on Copilot"}}}
   ]}
  ]
 }

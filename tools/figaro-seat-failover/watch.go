@@ -381,7 +381,7 @@ func (w *watcher) judgeOnCopilot(v view, e *entry) string {
 	}
 	if !looksLikeQuotaOrSignIn(f) {
 		moved := w.led.open(v.holder.ID, false, stepMoved)
-		if e == nil && moved != nil && v.failedAt().After(moved.At) && v.failedAt().Sub(moved.At) <= tooOld && !w.paused() {
+		if e == nil && moved != nil && v.failedAt().After(moved.Failed) && v.failedAt().Sub(moved.At) <= tooOld && !w.paused() {
 			moved.Step = stepClosed
 			return w.tellOnce(v, "failed again soon after I moved it to Copilot, this time not for quota or sign-in. It may need a hand.")
 		}
@@ -579,7 +579,7 @@ func (w *watcher) finish(ctx context.Context, v view, e *entry) (bool, error) {
 	}
 	says, gaveUp := causeSays(e.Cause), e.Step == stepFailed
 	e.Step, e.At, e.To = stepMoved, w.now(), b.Provider+"/"+b.Model
-	w.dead[v.seat.Form] = false
+	w.dead[v.seat.Form] = b.Failure != nil && failureKey(v.holder.ID, *b.Failure) != e.Failure && w.isDead(view{seat: v.seat, holder: v.holder, board: b})
 	r := report{Seat: v.seat.Name, Aria: v.holder.ID, Cause: says, To: e.To}
 	if gaveUp {
 		r.Cause, r.To, r.Note = "", "", "is on "+e.To+" now, after my three tries. It was dead: "+says+"."
