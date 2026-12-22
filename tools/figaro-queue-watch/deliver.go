@@ -30,6 +30,7 @@ type delivery struct {
 	BatchMax   int         `json:"batch_max,omitempty"`
 	Failures   int         `json:"failures"`
 	LastError  string      `json:"last_error,omitempty"`
+	CorruptAt  int64       `json:"corrupt_at,omitempty"`
 }
 
 const (
@@ -78,6 +79,8 @@ func (d *delivery) taken(problem error) {
 	}
 }
 
+var errCorruptRecord = errors.New("delivery.json is corrupt")
+
 func deliveryPath(dir string) string { return filepath.Join(dir, "delivery.json") }
 
 func loadDelivery(dir, epoch string) (delivery, bool, error) {
@@ -91,7 +94,7 @@ func loadDelivery(dir, epoch string) (delivery, bool, error) {
 	}
 	var held delivery
 	if err := json.Unmarshal(raw, &held); err != nil {
-		return d, false, fmt.Errorf("delivery record: %w", err)
+		return d, false, fmt.Errorf("%w: %v", errCorruptRecord, err)
 	}
 	if held.Epoch != epoch {
 		d.RetryAfter, d.Failures, d.LastError = held.RetryAfter, held.Failures, held.LastError
@@ -170,6 +173,16 @@ func (c courier) snapshot(epoch string) (*snapshot, error) {
 	return snap, nil
 }
 
+func (c courier) setAside(epoch string, problem error) (delivery, error) {
+	tick, err := c.box.lastTick()
+	if err != nil {
+		return delivery{}, err
+	}
+	aside := deliveryPath(c.state) + ".corrupt"
+	c.note("%v; set aside as %s, starting again from the pruned mark", problem, filepath.Base(aside))
+	return delivery{Epoch: epoch, CorruptAt: tick}, os.Rename(deliveryPath(c.state), aside)
+}
+
 func (c courier) acked(epoch string) (position, error) {
 	d, _, err := loadDelivery(c.state, epoch)
 	if err != nil {
@@ -188,6 +201,9 @@ func (c courier) flush(ctx context.Context) error {
 		return err
 	}
 	d, found, err := loadDelivery(c.state, epoch)
+	if errors.Is(err, errCorruptRecord) {
+		d, err = c.setAside(epoch, err)
+	}
 	if err != nil {
 		return err
 	}

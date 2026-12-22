@@ -94,8 +94,8 @@ func TestTheClockPrunesOnlyThroughTheAgentsAckForItsEpoch(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, bad := c.takeAck(box, head.Epoch); bad != row.bad {
-			t.Fatalf("%s: fault %v, want %v; log %q", row.name, bad, row.bad, logs.String())
+		if _, err := c.takeAck(box, head.Epoch); (err != nil) != row.bad {
+			t.Fatalf("%s: fault %v, want %v; log %q", row.name, err, row.bad, logs.String())
 		}
 		if got, _ := box.seqs(); !slices.Equal(got, row.kept) {
 			t.Fatalf("%s: outbox keeps %v, want %v", row.name, got, row.kept)

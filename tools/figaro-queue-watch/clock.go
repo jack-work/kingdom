@@ -21,6 +21,7 @@ const (
 	opened          = "open"
 	resolved        = "resolve"
 	ackMissing      = "ack_missing"
+	ackCorrupt      = "ack_record_corrupt"
 )
 
 type condition struct {
@@ -129,7 +130,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		c.log.Printf("outbox: %v", err)
 		return exitFault
 	}
-	dl, unreadable := c.takeAck(box, epoch)
+	dl, ackFault := c.takeAck(box, epoch)
 	unacked, err := box.unacked(dl.Acked)
 	if err != nil {
 		c.log.Printf("outbox: %v", err)
@@ -144,6 +145,9 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	}
 	if dl.Regressed != nil {
 		seen.issue("ack_regressed", "outbox", "ack")
+	}
+	if errors.Is(ackFault, errCorruptRecord) {
+		seen.issue(ackCorrupt, "outbox", "ack")
 	}
 	ackTick, err := c.judgeDelivery(&seen, box, prev, found, dl)
 	if err != nil {
@@ -179,7 +183,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 	}
 	next := status{Schema: statusSchema, Host: c.host, CompletedAt: now, Seq: tick, Epoch: head.Epoch, EventsThrough: head.Seq, Sources: sources(seen), Counts: counts(seen, conds), Conditions: conds, Receipts: memory, AckTick: ackTick}
 	code := exitClean
-	if recovered != "" || unreadable {
+	if recovered != "" || ackFault != nil {
 		code = exitFault
 	}
 	if err := writeJSONAtomic(c.statusPath(), next); err != nil {
@@ -225,23 +229,26 @@ func (c *clock) judgeDelivery(seen *summary, box outbox, prev status, found bool
 	if dl.Conflict != "" {
 		seen.issue("ack_conflict", "outbox", "ack")
 	}
+	if dl.CorruptAt > 0 && tick-dl.CorruptAt <= 1 {
+		seen.issue(ackCorrupt, "outbox", "ack")
+	}
 	return since, nil
 }
 
-func (c *clock) takeAck(box outbox, epoch string) (delivery, bool) {
+func (c *clock) takeAck(box outbox, epoch string) (delivery, error) {
 	if c.delivery == "" {
-		return delivery{Epoch: epoch}, false
+		return delivery{Epoch: epoch}, nil
 	}
 	dl, _, err := loadDelivery(c.delivery, epoch)
 	if err != nil {
 		c.log.Printf("delivery: %v; nothing pruned", err)
-		return delivery{Epoch: epoch}, true
+		return dl, err
 	}
 	if err := box.prune(position{Epoch: epoch, Seq: dl.Acked}); err != nil {
 		c.log.Printf("outbox: %v", err)
-		return dl, true
+		return dl, err
 	}
-	return dl, false
+	return dl, nil
 }
 
 func (c *clock) rebuild(box outbox, m manifest, now time.Time, prev status) int {

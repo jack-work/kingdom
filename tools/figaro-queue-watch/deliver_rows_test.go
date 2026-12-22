@@ -167,8 +167,8 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					}
 				}
 				if !s.AgentOnly {
-					dl, faulted := c.takeAck(box, epoch)
-					if faulted {
+					dl, err := c.takeAck(box, epoch)
+					if err != nil {
 						t.Fatalf("%s: the clock could not take the ack: %s", where, logs.String())
 					}
 					var moves []transition
@@ -327,7 +327,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					t.Fatalf("%s: conflict %q, want %v", where, d.Conflict, *w)
 				}
 				if !s.NoPrune {
-					if _, faulted := c.takeAck(box, epoch); faulted {
+					if _, err := c.takeAck(box, epoch); err != nil {
 						t.Fatalf("%s: the clock could not take the ack: %s", where, logs.String())
 					}
 				}

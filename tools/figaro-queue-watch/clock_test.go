@@ -72,6 +72,8 @@ type clockStep struct {
 	Stale      bool                       `json:"stale_status"`
 	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
+	CorruptAck string                     `json:"corrupt_delivery"`
+	CorruptMid string                     `json:"corrupt_delivery_before_agent"`
 	LoseEpoch  bool                       `json:"lose_epoch"`
 	LoseEvent  int64                      `json:"lose_event"`
 	Moves      int                        `json:"version_moves"`
@@ -413,6 +415,11 @@ func TestClockFixtures(t *testing.T) {
 				if step.LoseOutbox {
 					os.RemoveAll(box.dir)
 				}
+				if step.CorruptAck != "" {
+					if err := os.WriteFile(deliveryPath(deliver), []byte(step.CorruptAck), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if step.LoseEvent != 0 {
 					if err := os.Remove(box.eventPath(step.LoseEvent)); err != nil {
 						t.Fatal(err)
@@ -535,9 +542,20 @@ func TestClockFixtures(t *testing.T) {
 				}
 				snk.down, snk.lag, snk.epoch, snk.overshot, snk.lostReply, snk.reset, snk.refuse, snk.calls, snk.got, snk.snaps = step.SinkDown, step.AckLag, step.AckEpoch, step.AckOver, step.LostReply, step.SinkReset, step.Refuse, 0, nil, nil
 				post.now = func() time.Time { return step.At }
+				if step.CorruptMid != "" {
+					if err := os.WriteFile(deliveryPath(deliver), []byte(step.CorruptMid), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
 				err = post.flush(context.Background())
 				if waiting := errors.Is(err, errWaiting); waiting != step.Want.Waiting || !waiting && (err != nil) != step.Want.SinkError {
 					t.Fatalf("%s: courier %v, error wanted: %v, waiting wanted: %v", where, err, step.Want.SinkError, step.Want.Waiting)
+				}
+				if bad := step.CorruptAck + step.CorruptMid; bad != "" {
+					copies, _ := filepath.Glob(deliveryPath(deliver) + "*")
+					if raw, _ := os.ReadFile(deliveryPath(deliver) + ".corrupt"); string(raw) != bad || len(copies) != 2 {
+						t.Fatalf("%s: set aside %q beside %v, want %q in one kept copy", where, raw, copies, bad)
+					}
 				}
 				if w := step.Want.Sends; w != nil && snk.calls != *w {
 					t.Fatalf("%s: the courier sent %d requests, want %d", where, snk.calls, *w)
@@ -548,7 +566,7 @@ func TestClockFixtures(t *testing.T) {
 				if step.LoseEvent != 0 && (err == nil || !strings.Contains(err.Error(), "refusing to send a hole") || len(snk.got)+len(snk.snaps) != 0) {
 					t.Fatalf("%s: flush over a lost event: %v, sent %v and snapshots %v", where, err, snk.got, snk.snaps)
 				}
-				if _, bad := c.takeAck(box, st.Epoch); bad {
+				if _, err := c.takeAck(box, st.Epoch); err != nil {
 					t.Fatalf("%s: the clock could not take the ack; log %q", where, logs.String())
 				}
 				if want := []int64{st.Seq}; !step.SinkDown && step.LoseEvent == 0 && step.Refuse == nil && (step.Want.Sends == nil || *step.Want.Sends > 0) && !slices.Equal(snk.snaps, want) {
