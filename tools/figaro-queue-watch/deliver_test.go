@@ -229,6 +229,23 @@ func TestAnEventThatGoesBetweenTheListAndTheRead(t *testing.T) {
 	}
 }
 
+func TestNothingIsSentWhenTheRecordCannotBeWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+	dir, deliver := t.TempDir(), t.TempDir()
+	box, _ := seedOutbox(t, dir, flips("a"))
+	if err := os.Chmod(deliver, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(deliver, 0o700)
+	snk := &fakeSink{}
+	err := courier{box: box, status: filepath.Join(dir, "status.json"), state: deliver, sink: snk}.flush(context.Background())
+	if err == nil || snk.calls != 0 {
+		t.Fatalf("flush %v after %d sends: a Retry-After in the reply would have been lost", err, snk.calls)
+	}
+}
+
 func TestAFailureRecordsABoundedWaitAndError(t *testing.T) {
 	now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
 	for _, row := range []struct {

@@ -313,6 +313,9 @@ func (c courier) flush(ctx context.Context) error {
 		sent = batch[len(batch)-1].Seq
 	}
 	d.Sent = max(d.Sent, sent)
+	if err := save(nil); err != nil {
+		return fmt.Errorf("nothing sent, the record of a wait could not be kept: %w", err)
+	}
 	ack, err := c.sink.Send(ctx, snap, batch)
 	if r := (*refusal)(nil); errors.As(err, &r) && r.status == http.StatusRequestEntityTooLarge && len(batch) > 0 {
 		d.BatchMax = max(1, len(batch)/2)
