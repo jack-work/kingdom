@@ -50,8 +50,9 @@ type clockWant struct {
 }
 
 type sinkRefusal struct {
-	Status int `json:"status"`
-	RetryS int `json:"retry_s"`
+	Status int    `json:"status"`
+	RetryS int    `json:"retry_s"`
+	Msg    string `json:"msg"`
 }
 
 type clockStep struct {
@@ -255,7 +256,7 @@ func (s *fakeSink) Send(_ context.Context, snap *snapshot, batch []transition) (
 		return position{}, errors.New("sink down")
 	}
 	if r := s.refuse; r != nil {
-		return position{}, &refusal{status: r.Status, retry: time.Duration(r.RetryS) * time.Second, msg: "refused by the fixture"}
+		return position{}, &refusal{status: r.Status, retry: time.Duration(r.RetryS) * time.Second, msg: cmp.Or(r.Msg, "refused by the fixture")}
 	}
 	if n := len(batch) + map[bool]int{true: 1}[snap != nil]; n > requestRecordMax {
 		return position{}, fmt.Errorf("400 %d records, figscope takes at most %d", n, requestRecordMax)

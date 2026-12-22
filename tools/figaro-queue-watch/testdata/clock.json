@@ -411,7 +411,7 @@
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}, "side": {}},
          "want": {"open": ["work/amber/expired_lease"], "delivered": ["work/amber/expired_lease open"], "sends": 1, "conflict": false}},
-        {"at": "2026-03-01T02:05:00Z", "sink_refuse": {"status": 409}, "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}, "birch": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}},
+        {"at": "2026-03-01T02:05:00Z", "sink_refuse": {"status": 409, "msg": "clock seq 2 reused with another event"}, "queues": {"work": {"amber": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}, "birch": {"state": "claimed", "claimed_by": {"role": "Pilot", "aria": "a1", "lease_until": "2026-03-01T01:00:00Z"}}}},
          "want": {"open": ["work/birch/expired_lease"], "sink_error": true, "sends": 1, "conflict": true, "failures": 1, "acked": 1, "kept": [1, 2]}},
         {"at": "2026-03-01T02:10:00Z", "want": {"open": ["outbox/ack/ack_conflict"], "sink_error": true, "sends": 0, "conflict": true, "failures": 1, "kept": [1, 2, 3]}},
         {"at": "2026-03-01T02:15:00Z", "want": {"sink_error": true, "sends": 0, "conflict": true}},

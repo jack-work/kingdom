@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -34,6 +35,7 @@ type delivery struct {
 const (
 	retryAfterMax = 24 * time.Hour
 	lastErrorMax  = 300
+	clockConflict = "clock seq "
 )
 
 type refusal struct {
@@ -56,7 +58,7 @@ func (d *delivery) failed(err error, now time.Time) {
 	if !errors.As(err, &r) {
 		return
 	}
-	if r.status == http.StatusConflict {
+	if r.status == http.StatusConflict && strings.HasPrefix(r.msg, clockConflict) {
 		d.Conflict = d.LastError
 	}
 	if r.retry > 0 {

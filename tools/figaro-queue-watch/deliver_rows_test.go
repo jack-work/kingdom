@@ -58,7 +58,7 @@ type deliverStep struct {
 	ClockOff   bool                       `json:"clock_off"`
 	Busy       bool                       `json:"clock_busy"`
 	LogHeld    bool                       `json:"log_held"`
-	Echo       string                     `json:"echo_token"`
+	Page       string                     `json:"page"`
 	TokenLeaks bool                       `json:"token_command_leaks"`
 	Skew       int                        `json:"skew"`
 	Record     map[string]json.RawMessage `json:"record"`
@@ -225,7 +225,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 				}
 				rc.mu.Lock()
 				rc.now = real
-				rc.faults = receiverFaults{unknownClient: s.Unknown, clockOff: s.ClockOff, busy: s.Busy, logHeld: s.LogHeld, echo: s.Echo, down: s.Down, loseReply: s.LoseReply, failCommit: s.FailCommit, drop: s.Drop, ackEpoch: s.AckEpoch, ackAbove: s.AckAbove, ackHeaders: s.AckHeaders, status: s.Status, retryAfter: s.RetryAfter}
+				rc.faults = receiverFaults{unknownClient: s.Unknown, clockOff: s.ClockOff, busy: s.Busy, logHeld: s.LogHeld, page: s.Page, down: s.Down, loseReply: s.LoseReply, failCommit: s.FailCommit, drop: s.Drop, ackEpoch: s.AckEpoch, ackAbove: s.AckAbove, ackHeaders: s.AckHeaders, status: s.Status, retryAfter: s.RetryAfter}
 				before := len(rc.seen)
 				var replay []byte
 				if s.Replay != nil {

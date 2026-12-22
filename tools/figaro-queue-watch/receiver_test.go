@@ -617,7 +617,7 @@ type receiverFaults struct {
 	down, loseReply, failCommit bool
 	unknownClient, clockOff     bool
 	busy, logHeld               bool
-	echo                        string
+	page                        string
 	drop                        []int64
 	ackEpoch                    string
 	ackAbove                    bool
@@ -732,9 +732,15 @@ func (rc *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth := r.Header.Get("Authorization")
-	switch f.echo {
+	switch f.page {
 	case "body":
 		http.Error(w, "edge error, your request had Authorization: "+auth+" and "+rc.token, http.StatusBadGateway)
+		return
+	case "edge 409":
+		http.Error(w, "<html><title>DNS resolution error | "+r.Host+"</title> Error 1001 clock seq 2 reused with another event", http.StatusConflict)
+		return
+	case "json 409":
+		http.Error(w, `{"error":"clock seq 2 reused with another event"}`, http.StatusConflict)
 		return
 	case "long body":
 		http.Error(w, strings.Repeat("x", 190)+rc.token, http.StatusBadGateway)

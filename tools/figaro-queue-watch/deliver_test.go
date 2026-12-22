@@ -141,6 +141,7 @@ func TestARefusalRecordsABoundedRetryAndError(t *testing.T) {
 		{name: "503 with Retry-After two hours waits two hours", err: &refusal{status: 503, retry: 2 * time.Hour}, retry: 2 * time.Hour},
 		{name: "a Retry-After of three days is held to 24 hours", err: &refusal{status: 429, retry: 72 * time.Hour}, retry: 24 * time.Hour},
 		{name: "409 holds the epoch", err: &refusal{status: 409, msg: "clock seq 9 reused with another event"}, conflict: true},
+		{name: "a 409 that is not figscope's is an ordinary failure", err: &refusal{status: 409, msg: "<html> Error 1001 DNS resolution error"}},
 		{name: "a network error records no retry", err: errors.New(strings.Repeat("x", 1000))},
 	} {
 		var d delivery
