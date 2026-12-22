@@ -238,36 +238,41 @@
               "@563062e9582afc2589b4379f9ee8ad63"
             ])
             "inspector, central-command, edge-engineer and every designated executor and verifier may take a hand-off across regiments";
+          assert lib.assertMsg
+            (
+              seats.ordinary == {
+                kinds = [
+                  "work"
+                  "fix"
+                  "design"
+                  "bug"
+                  "integrate"
+                ];
+                queues = {
+                  "@b209cbd770c316f06f4ca504fcad3d7b" = "backend";
+                  "@3a187137300c27daac0e2f8c3a3cf0cd" = "frontend";
+                  "@3f92d344e95b342ed9e42ced7b71e817" = "figaro";
+                };
+              }
+            )
+            "ordinary work is the five live kinds on each regiment's own handoff queue; the deploy and inspector queues are not ordinary";
           assert lib.assertMsg (
-            seats.ordinary == {
-              kinds = [
-                "work"
-                "fix"
-                "design"
-                "bug"
-                "integrate"
-              ];
-              queues = {
-                "@b209cbd770c316f06f4ca504fcad3d7b" = "backend";
-                "@3a187137300c27daac0e2f8c3a3cf0cd" = "frontend";
-                "@3f92d344e95b342ed9e42ced7b71e817" = "figaro";
-              };
-            }
-          ) "ordinary work is the five live kinds on each regiment's own handoff queue; the deploy and inspector queues are not ordinary";
-          assert lib.assertMsg (builtins.length manifest.roles == 18)
-            "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 18";
-          assert lib.assertMsg (
-            zapador != null
-            && zapador.form == "@f2b4123533d8e69c386112f5c89ffb25"
-            && zapador.title == "El Zapador"
-            && zapador.seat == "executor"
-            && zapador.regiment == "backend"
-            && zapador.reportsTo == "backend-lead"
-            && zapador.fanout.max_children == 2
-            && zapador.fanout.quota == 2
-            && zapador.index == "spain.seats.zapador"
-            && zapador.lanes == { }
-          ) "El Zapador is the backend executor under the Backend Lead, max 2 children, quota 2, index spain.seats.zapador";
+            builtins.length manifest.roles == 18
+          ) "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 18";
+          assert lib.assertMsg
+            (
+              zapador != null
+              && zapador.form == "@f2b4123533d8e69c386112f5c89ffb25"
+              && zapador.title == "El Zapador"
+              && zapador.seat == "executor"
+              && zapador.regiment == "backend"
+              && zapador.reportsTo == "backend-lead"
+              && zapador.fanout.max_children == 2
+              && zapador.fanout.quota == 2
+              && zapador.index == "spain.seats.zapador"
+              && zapador.lanes == { }
+            )
+            "El Zapador is the backend executor under the Backend Lead, max 2 children, quota 2, index spain.seats.zapador";
           assert lib.assertMsg (
             zapadorRow != null
             && lib.elem "system.fanout.max_children" zapadorRow.managed
@@ -275,29 +280,37 @@
             && lib.elem "index" zapadorRow.managed
             && lib.elem "chartered.reports-to" zapadorRow.managed
           ) "the backend-executor row manages its fan-out, index and reports-to";
-          assert lib.assertMsg (
-            fanoutDrift == [ ]
-          ) "the Strategists, Knights, Edge Engineer and Inspector keep max_children 40 and quota 40, El Zapador 2 and 2, and no other role's fan-out is managed; drift: ${toString fanoutDrift}";
-          assert lib.assertMsg (lib.all (
-            r:
-            wantFanout ? ${r.name}
-            == (lib.elem "system.fanout.max_children" r.managed && lib.elem "system.fanout.quota" r.managed)
-          ) manifest.roles) "apply manages max_children and quota on exactly the eight full-throttle roles and El Zapador";
+          assert lib.assertMsg (fanoutDrift == [ ])
+            "the Strategists, Knights, Edge Engineer and Inspector keep max_children 40 and quota 40, El Zapador 2 and 2, and no other role's fan-out is managed; drift: ${toString fanoutDrift}";
+          assert lib.assertMsg (lib.all
+            (
+              r:
+              wantFanout ? ${r.name}
+              == (lib.elem "system.fanout.max_children" r.managed && lib.elem "system.fanout.quota" r.managed)
+            )
+            manifest.roles
+          ) "apply manages max_children and quota on exactly the eight full-throttle roles and El Zapador";
           assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
           assert lib.assertMsg (
             !lib.any (r: r.outfits != null && lib.elem "hk" r.outfits) (lib.attrValues rendered.my.roles.roles)
           ) "no role grants hk: Copilot retires claude-haiku-4.5 on 12-14";
-          assert lib.assertMsg (
-            lib.all (r: r.outfits != null && lib.elem "succession-standard" r.outfits) (lib.attrValues rendered.my.roles.roles)
-          ) "every role grants succession-standard, whatever model outfits it grants: ${
-            toString (lib.attrNames (lib.filterAttrs (_: r: r.outfits == null || !lib.elem "succession-standard" r.outfits) rendered.my.roles.roles))
-          }";
-          assert lib.assertMsg (
-            lackingAuto == [ ]
-          ) "every role that grants a Max or KIC-2 outfit grants opus5-auto and sonn5-auto, the rou2 chain outfits; lacking: ${toString lackingAuto}";
-          assert lib.assertMsg (
-            lackingKic2 == [ ]
-          ) "every role that grants the KIC set grants sonn5-kic2, which every live role form carries; lacking: ${toString lackingKic2}";
+          assert lib.assertMsg
+            (lib.all (r: r.outfits != null && lib.elem "succession-standard" r.outfits) (
+              lib.attrValues rendered.my.roles.roles
+            ))
+            "every role grants succession-standard, whatever model outfits it grants: ${
+              toString (
+                lib.attrNames (
+                  lib.filterAttrs (
+                    _: r: r.outfits == null || !lib.elem "succession-standard" r.outfits
+                  ) rendered.my.roles.roles
+                )
+              )
+            }";
+          assert lib.assertMsg (lackingAuto == [ ])
+            "every role that grants a Max or KIC-2 outfit grants opus5-auto and sonn5-auto, the rou2 chain outfits; lacking: ${toString lackingAuto}";
+          assert lib.assertMsg (lackingKic2 == [ ])
+            "every role that grants the KIC set grants sonn5-kic2, which every live role form carries; lacking: ${toString lackingKic2}";
           assert lib.assertMsg (
             map (q: q.name) manifest.queues == [
               "backend-handoff"
@@ -325,11 +338,18 @@
           pkgs.runCommand "receipt-authority-rows-shared" { } "touch $out";
 
         owner-history-shared =
-          assert lib.assertMsg (lib.all (
-            f:
-            builtins.readFile (../tools/figaro-queue-watch + "/${f}")
-            == builtins.readFile (../tools/figaro-receipt + "/${f}")
-          ) [ "ownerlog.go" "ownerlog_test.go" "testdata/ownerlog.json" ]) "the producer and the watcher read an entry's first owner with one parser, tested on one table";
+          assert lib.assertMsg (lib.all
+            (
+              f:
+              builtins.readFile (../tools/figaro-queue-watch + "/${f}")
+              == builtins.readFile (../tools/figaro-receipt + "/${f}")
+            )
+            [
+              "ownerlog.go"
+              "ownerlog_test.go"
+              "testdata/ownerlog.json"
+            ]
+          ) "the producer and the watcher read an entry's first owner with one parser, tested on one table";
           pkgs.runCommand "owner-history-shared" { } "touch $out";
 
         roles-json-readers =
@@ -381,10 +401,12 @@
             files = sampleHm.xdg.configFile;
             refusedWith =
               decl:
-              !(builtins.tryEval (home [
-                { my.kingdom.mode = "apply"; }
-                decl
-              ]).activationPackage.drvPath).success;
+              !(builtins.tryEval
+                (home [
+                  { my.kingdom.mode = "apply"; }
+                  decl
+                ]).activationPackage.drvPath
+              ).success;
             refused = roles: refusedWith { my.roles.roles = roles; };
             one = extra: {
               a = {
@@ -457,8 +479,7 @@
           assert builtins.any (p: lib.getName p == "figaro-apply") sampleHm.home.packages;
           assert builtins.any (p: lib.getName p == "figaro-queue-watch") sampleHm.home.packages;
           assert
-            sampleHm.systemd.user.services.figaro-queue-watch.Service.ExecStart
-            == [
+            sampleHm.systemd.user.services.figaro-queue-watch.Service.ExecStart == [
               "${lib.getExe self'.packages.figaro-queue-watch} --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-queue-watch"
             ];
           assert sampleHm.systemd.user.timers.figaro-queue-watch.Timer.OnUnitActiveSec == "5min";

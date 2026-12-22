@@ -90,8 +90,12 @@
               f.form != null && builtins.match "@([0-9a-f]{8}|[0-9a-f]{32})" f.form == null
             ) "form ${name}: '${f.form}' must be @ and 8 or 32 hex digits"
             ++ lib.optional (f.kinds == [ ]) "form ${name}: a queue takes at least one kind"
-            ++ lib.optional (f.priority && !lib.elem "review" f.kinds) "form ${name}: only the review queue is a priority map"
-            ++ lib.optional (!(cfg.roles ? ${f.under})) "form ${name}: drawn under ${f.under}, which the charter does not declare"
+            ++ lib.optional (
+              f.priority && !lib.elem "review" f.kinds
+            ) "form ${name}: only the review queue is a priority map"
+            ++ lib.optional (
+              !(cfg.roles ? ${f.under})
+            ) "form ${name}: drawn under ${f.under}, which the charter does not declare"
             ++ map (r: "form ${name}: studied by ${r}, which the charter does not declare") (
               builtins.filter (r: !(cfg.roles ? ${r})) f.studiedBy
             )
