@@ -290,7 +290,7 @@
         tokenCommand = lib.mkOption {
           type = lib.types.strMatching "[^'\"\\$%\n\r]*(%h[^'\"\\$%\n\r]*)*";
           default = "%h/go/bin/hush oauth get figscope-drop";
-          description = "Command printing the figscope-drop bearer token, as figscope's forwarder runs it. One line, no quotes, backslashes or dollars; %h is the only specifier.";
+          description = "Command printing the figscope-drop bearer token, as figscope's forwarder runs it. One line, no quotes, backslashes or dollars; %h is the only specifier. Of the home and the runtime directory it sees only %h/go/bin/hush, hush.toml, the profile and hush's agent socket.";
         };
       };
 
@@ -605,13 +605,22 @@
             TimeoutStartSec = "2min";
             UMask = "0077";
             ProtectSystem = "strict";
-            ProtectHome = "read-only";
+            ProtectHome = "tmpfs";
             StateDirectory = "figaro-clock-deliver";
-            TemporaryFileSystem = [
-              "%t:ro"
-              "/dev/shm"
+            BindPaths = "${hm.config.xdg.stateHome}/figaro-clock-deliver";
+            BindReadOnlyPaths = [
+              "-${hm.config.xdg.stateHome}/figaro-clock-watch"
+              "-${hm.config.home.profileDirectory}"
+              "-${hm.config.xdg.configHome}/hush/hush.toml"
+              "-%h/go/bin/hush"
+              "-%t/hush/agent.sock"
             ];
-            BindReadOnlyPaths = "-%t/hush/agent.sock";
+            InaccessiblePaths = [
+              "-/run/dbus"
+              "-/run/tailscale"
+              "-/nix/var/nix/daemon-socket"
+            ];
+            TemporaryFileSystem = "/dev/shm";
             PrivateTmp = true;
             PrivateDevices = true;
             NoNewPrivileges = true;

@@ -546,13 +546,22 @@
               TimeoutStartSec = "2min";
               UMask = "0077";
               ProtectSystem = "strict";
-              ProtectHome = "read-only";
+              ProtectHome = "tmpfs";
               StateDirectory = "figaro-clock-deliver";
-              TemporaryFileSystem = [
-                "%t:ro"
-                "/dev/shm"
+              BindPaths = "/home/operator/.local/state/figaro-clock-deliver";
+              BindReadOnlyPaths = [
+                "-/home/operator/.local/state/figaro-clock-watch"
+                "-${deliveryHm.home.profileDirectory}"
+                "-/home/operator/.config/hush/hush.toml"
+                "-%h/go/bin/hush"
+                "-%t/hush/agent.sock"
               ];
-              BindReadOnlyPaths = "-%t/hush/agent.sock";
+              InaccessiblePaths = [
+                "-/run/dbus"
+                "-/run/tailscale"
+                "-/nix/var/nix/daemon-socket"
+              ];
+              TemporaryFileSystem = "/dev/shm";
               PrivateTmp = true;
               PrivateDevices = true;
               NoNewPrivileges = true;
