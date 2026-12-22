@@ -278,6 +278,11 @@ func TestBoards(t *testing.T) {
 			if err == nil || errors.As(err, &refused) != (r.Fault != "") || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: %v, want a refusal: %v, with %q", r.Name, err, r.Fault != "", want)
 			}
+			for range 50 {
+				if _, again := parseBoard(r.Board); again.Error() != err.Error() {
+					t.Fatalf("%s: %v, then %v; a refusal is told once by its words", r.Name, err, again)
+				}
+			}
 			continue
 		}
 		if err != nil || (b.Failure != nil) != r.Failed || b.TTL != r.TTL {

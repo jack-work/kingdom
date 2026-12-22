@@ -135,9 +135,12 @@ func parseBoard(raw []byte) (board, error) {
 	}
 	var f failure
 	parts := object(record)
-	for key, into := range map[string]any{"reason": &f.Reason, "category": &f.Category, "turn": &f.Turn, "at": &f.At} {
-		if json.Unmarshal(parts[key], into) != nil {
-			return board{}, refusal("its failure record has no readable " + key)
+	for _, m := range []struct {
+		key  string
+		into any
+	}{{"reason", &f.Reason}, {"category", &f.Category}, {"turn", &f.Turn}, {"at", &f.At}} {
+		if json.Unmarshal(parts[m.key], m.into) != nil {
+			return board{}, refusal("its failure record has no readable " + m.key)
 		}
 	}
 	b.Failure = &f
