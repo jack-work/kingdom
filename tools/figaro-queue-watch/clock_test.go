@@ -72,6 +72,7 @@ type clockStep struct {
 	Stale      bool                       `json:"stale_status"`
 	Corrupt    string                     `json:"corrupt_status"`
 	LoseOutbox bool                       `json:"lose_outbox"`
+	LoseAck    bool                       `json:"lose_delivery"`
 	CorruptAck string                     `json:"corrupt_delivery"`
 	CorruptMid string                     `json:"corrupt_delivery_before_agent"`
 	LoseEpoch  bool                       `json:"lose_epoch"`
@@ -416,6 +417,11 @@ func TestClockFixtures(t *testing.T) {
 				}
 				if step.LoseOutbox {
 					os.RemoveAll(box.dir)
+				}
+				if step.LoseAck {
+					if err := os.Remove(deliveryPath(deliver)); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if step.CorruptAck != "" {
 					if err := os.WriteFile(deliveryPath(deliver), []byte(step.CorruptAck), 0o600); err != nil {

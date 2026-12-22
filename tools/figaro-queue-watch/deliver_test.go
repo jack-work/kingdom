@@ -79,10 +79,12 @@ func TestTheClockPrunesOnlyThroughTheAgentsAckForItsEpoch(t *testing.T) {
 	for _, row := range []struct {
 		name   string
 		record *delivery
+		block  bool
 		kept   []int64
 		pruned int64
 		bad    bool
 	}{
+		{name: "a record that cannot be read: a fault, nothing pruned", block: true, kept: []int64{1, 2, 3, 4, 5}, bad: true},
 		{name: "no delivery record: nothing pruned", kept: []int64{1, 2, 3, 4, 5}},
 		{name: "another epoch's record: nothing pruned", record: &delivery{Epoch: "0ther", Acked: 5}, kept: []int64{1, 2, 3, 4, 5}},
 		{name: "ack 3: 1 to 3 pruned, the mark written", record: &delivery{Epoch: head.Epoch, Acked: 3}, kept: []int64{4, 5}, pruned: 3},
@@ -90,6 +92,13 @@ func TestTheClockPrunesOnlyThroughTheAgentsAckForItsEpoch(t *testing.T) {
 		{name: "ack below the mark: nothing changes", record: &delivery{Epoch: head.Epoch, Acked: 2}, kept: []int64{4, 5}, pruned: 3},
 		{name: "ack 5: the still-open 5 stays pinned", record: &delivery{Epoch: head.Epoch, Acked: 5}, kept: []int64{5}, pruned: 5},
 	} {
+		os.Remove(filepath.Join(deliveryPath(deliver), "in-the-way"))
+		os.Remove(deliveryPath(deliver))
+		if row.block {
+			if err := os.MkdirAll(filepath.Join(deliveryPath(deliver), "in-the-way"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if row.record != nil {
 			if err := writeJSONAtomic(deliveryPath(deliver), row.record); err != nil {
 				t.Fatal(err)
@@ -107,6 +116,29 @@ func TestTheClockPrunesOnlyThroughTheAgentsAckForItsEpoch(t *testing.T) {
 	}
 	if h, _ := box.head(); h.Seq != 5 {
 		t.Fatalf("head %d after pruning, want 5: a seq must never be reused", h.Seq)
+	}
+}
+
+func TestTheMarkIsOnDiskBeforeTheFirstDelete(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root deletes from a read-only directory")
+	}
+	box, head := seedOutbox(t, t.TempDir(), flips("a", "-a", "b", "-b"))
+	if err := os.Chmod(box.eventsDir(), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	err := box.prune(position{Epoch: head.Epoch, Seq: 4})
+	os.Chmod(box.eventsDir(), 0o700)
+	if err == nil {
+		t.Fatal("the delete did not fail, so this row shows nothing")
+	}
+	// A crash here must leave the mark: with the files gone and no mark, seq 1
+	// would be used again in the same epoch.
+	if err := os.RemoveAll(box.eventsDir()); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := box.head(); err != nil || h.Seq != 4 || h.Epoch != head.Epoch {
+		t.Fatalf("head %+v %v after a prune cut short, want seq 4 of the same epoch", h, err)
 	}
 }
 
