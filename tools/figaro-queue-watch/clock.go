@@ -229,7 +229,7 @@ func (c *clock) takeAck(box outbox, epoch string) (delivery, bool) {
 	if c.delivery == "" {
 		return delivery{Epoch: epoch}, false
 	}
-	dl, err := loadDelivery(c.delivery, epoch)
+	dl, _, err := loadDelivery(c.delivery, epoch)
 	if err != nil {
 		c.log.Printf("delivery: %v; nothing pruned", err)
 		return delivery{Epoch: epoch}, true

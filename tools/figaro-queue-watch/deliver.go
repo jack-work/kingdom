@@ -22,6 +22,7 @@ type delivery struct {
 	Epoch      string      `json:"epoch"`
 	Acked      int64       `json:"acked"`
 	AckedTick  int64       `json:"acked_tick"`
+	Sent       int64       `json:"sent"`
 	Regressed  *regression `json:"regressed,omitempty"`
 	Conflict   string      `json:"conflict,omitempty"`
 	RetryAfter time.Time   `json:"retry_after,omitzero"`
@@ -65,24 +66,24 @@ func (d *delivery) failed(err error, now time.Time) {
 
 func deliveryPath(dir string) string { return filepath.Join(dir, "delivery.json") }
 
-func loadDelivery(dir, epoch string) (delivery, error) {
+func loadDelivery(dir, epoch string) (delivery, bool, error) {
 	d := delivery{Epoch: epoch}
 	raw, err := os.ReadFile(deliveryPath(dir))
 	if errors.Is(err, os.ErrNotExist) {
-		return d, nil
+		return d, false, nil
 	}
 	if err != nil {
-		return d, err
+		return d, false, err
 	}
 	var held delivery
 	if err := json.Unmarshal(raw, &held); err != nil {
-		return d, fmt.Errorf("delivery record: %w", err)
+		return d, false, fmt.Errorf("delivery record: %w", err)
 	}
 	if held.Epoch != epoch {
 		d.RetryAfter = held.RetryAfter
-		return d, nil
+		return d, false, nil
 	}
-	return held, nil
+	return held, true, nil
 }
 
 type sink interface {
@@ -134,7 +135,7 @@ func deliver(ctx context.Context, post courier, logger *log.Logger) int {
 		return exitFault
 	}
 	if epoch, err := post.box.epoch(); err == nil {
-		if d, err := loadDelivery(post.state, epoch); err == nil {
+		if d, _, err := loadDelivery(post.state, epoch); err == nil {
 			logger.Printf("delivered: epoch %s acked through %d", epoch, d.Acked)
 		}
 	}
@@ -156,7 +157,7 @@ func (c courier) snapshot(epoch string) (*snapshot, error) {
 }
 
 func (c courier) acked(epoch string) (position, error) {
-	d, err := loadDelivery(c.state, epoch)
+	d, _, err := loadDelivery(c.state, epoch)
 	if err != nil {
 		return position{Epoch: epoch}, err
 	}
@@ -172,13 +173,20 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	d, err := loadDelivery(c.state, epoch)
+	d, found, err := loadDelivery(c.state, epoch)
 	if err != nil {
 		return err
 	}
 	cur, err := c.acked(epoch)
 	if err != nil {
 		return err
+	}
+	seqs, err := c.box.seqs()
+	if err != nil {
+		return err
+	}
+	if !found && len(seqs) > 0 {
+		d.Sent = seqs[len(seqs)-1]
 	}
 	snap, err := c.snapshot(epoch)
 	if err != nil {
@@ -220,10 +228,6 @@ func (c courier) flush(ctx context.Context) error {
 		room = min(room, d.BatchMax)
 	}
 	var batch []transition
-	seqs, err := c.box.seqs()
-	if err != nil {
-		return err
-	}
 	events, err := c.box.load(seqs)
 	if err != nil {
 		return err
@@ -252,6 +256,11 @@ func (c courier) flush(ctx context.Context) error {
 		}
 		return nil
 	}
+	sent := cur.Seq
+	if len(batch) > 0 {
+		sent = batch[len(batch)-1].Seq
+	}
+	d.Sent = max(d.Sent, sent)
 	ack, err := c.sink.Send(ctx, snap, batch)
 	if r := (*refusal)(nil); errors.As(err, &r) && r.status == http.StatusRequestEntityTooLarge && len(batch) > 0 {
 		d.BatchMax = max(1, len(batch)/2)
@@ -259,15 +268,11 @@ func (c courier) flush(ctx context.Context) error {
 	if err != nil {
 		return fail(err)
 	}
-	sent := cur.Seq
-	if len(batch) > 0 {
-		sent = batch[len(batch)-1].Seq
-	}
 	if ack.Epoch != epoch {
 		return fail(fmt.Errorf("ack %d refused: it names another epoch than %s", ack.Seq, epoch))
 	}
-	if ack.Seq < 0 || ack.Seq > sent {
-		return fail(fmt.Errorf("ack %d refused: sent epoch %s through %d", ack.Seq, epoch, sent))
+	if ack.Seq < 0 || ack.Seq > d.Sent {
+		return fail(fmt.Errorf("ack %d refused: sent epoch %s through %d", ack.Seq, epoch, d.Sent))
 	}
 	if held {
 		return fail(stillHeld)
@@ -285,7 +290,7 @@ func (c courier) flush(ctx context.Context) error {
 		return fail(fmt.Errorf("ack %d is below the recorded ack %d of epoch %s: ack_regressed", ack.Seq, cur.Seq, epoch))
 	}
 	d.Acked = ack.Seq
-	if snap != nil && (ack.Seq == sent || ack.Seq > cur.Seq) {
+	if snap != nil && (ack.Seq >= sent || ack.Seq > cur.Seq) {
 		d.AckedTick = snap.Seq
 	}
 	d.Failures, d.LastError, d.RetryAfter = 0, "", time.Time{}

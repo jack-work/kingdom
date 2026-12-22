@@ -541,7 +541,7 @@ func TestClockFixtures(t *testing.T) {
 				if w := step.Want.Sends; w != nil && snk.calls != *w {
 					t.Fatalf("%s: the courier sent %d requests, want %d", where, snk.calls, *w)
 				}
-				if dl, _ := loadDelivery(deliver, st.Epoch); step.Want.Failures != nil && dl.Failures != *step.Want.Failures || step.Want.Conflict != nil && (dl.Conflict != "") != *step.Want.Conflict {
+				if dl, _, _ := loadDelivery(deliver, st.Epoch); step.Want.Failures != nil && dl.Failures != *step.Want.Failures || step.Want.Conflict != nil && (dl.Conflict != "") != *step.Want.Conflict {
 					t.Fatalf("%s: delivery record %+v, want failures %v conflict %v", where, dl, step.Want.Failures, step.Want.Conflict)
 				}
 				if step.LoseEvent != 0 && (err == nil || !strings.Contains(err.Error(), "refusing to send a hole") || len(snk.got)+len(snk.snaps) != 0) {

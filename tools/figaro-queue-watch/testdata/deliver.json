@@ -1,5 +1,5 @@
 {
-  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. 'skew' moves this host's clock off the real one, by minutes, for that step. 'record' overwrites keys of delivery.json. With 'agent_only' the clock does not tick before the agent runs, with 'no_prune_after' it does not prune after it. 'restore_to' puts the receiver back to an older cursor. The token command runs at most once per run and never while the agent waits. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
+  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. 'skew' moves this host's clock off the real one, by minutes, for that step. 'record' overwrites keys of delivery.json. 'lose_record' deletes delivery.json. 'batch' caps the records of one request. With 'agent_only' the clock does not tick before the agent runs, with 'no_prune_after' it does not prune after it. 'restore_to' puts the receiver back to an older cursor. The token command runs at most once per run and never while the agent waits. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
   "scenarios": [
     {
       "name": "REV 4: 9 lands before 8 so the ack stays 7; 8 lands and the ack is 9; a stale replay and a duplicate change nothing; a receiver restart keeps the cursor",
@@ -84,6 +84,24 @@
         {"append": 3, "want": {"acked": 3, "applied": 3, "kept": []}},
         {"restore_to": 1, "want": {"requests": 1, "sent": [], "error": true, "log_has": "ack_regressed", "acked": 3, "applied": 1}},
         {"append": 1, "want": {"requests": 1, "sent": [4], "error": true, "log_has": "events above 3 are still sent", "acked": 3, "applied": 1, "stored": [1, 4], "kept": [4]}}
+      ]
+    },
+    {
+      "name": "the record is lost with two batches unpruned: the receiver is ahead of the first resend, its ack counts and the agent goes on from there",
+      "batch": 5,
+      "steps": [
+        {"append": 9, "no_prune_after": true, "want": {"sent": [1, -4], "acked": 4, "kept": [1, -9]}},
+        {"agent_only": true, "no_prune_after": true, "want": {"sent": [5, -8], "acked": 8, "applied": 8, "kept": [1, -9]}},
+        {"agent_only": true, "lose_record": true, "want": {"requests": 1, "sent": [1, -4], "acked": 8, "applied": 8, "failures": 0, "kept": [9]}},
+        {"want": {"requests": 1, "sent": [9], "acked": 9, "kept": []}}
+      ]
+    },
+    {
+      "name": "a lost reply, then a smaller batch than the receiver holds: the ack above it was sent before and counts; one never sent does not",
+      "steps": [
+        {"append": 8, "lose_reply": true, "want": {"sent": [1, -8], "error": true, "acked": 0, "applied": 8, "failures": 1}},
+        {"record": {"batch_max": 4}, "append": 1, "want": {"requests": 1, "sent": [1, -4], "acked": 8, "failures": 0, "kept": [9]}},
+        {"ack_above": true, "want": {"requests": 1, "sent": [9], "error": true, "log_has": "ack 10 refused", "acked": 8, "failures": 1, "kept": [9]}}
       ]
     },
     {

@@ -62,6 +62,7 @@ type deliverStep struct {
 	TokenLeaks bool                       `json:"token_command_leaks"`
 	Skew       int                        `json:"skew"`
 	Record     map[string]json.RawMessage `json:"record"`
+	LoseRecord bool                       `json:"lose_record"`
 	AgentOnly  bool                       `json:"agent_only"`
 	NoPrune    bool                       `json:"no_prune_after"`
 	RestoreTo  *int64                     `json:"restore_to"`
@@ -72,6 +73,7 @@ type deliverScenario struct {
 	Name       string        `json:"name"`
 	Logical    int64         `json:"logical"`
 	RequestMax int64         `json:"request_max"`
+	Batch      int           `json:"batch"`
 	MaxRows    int64         `json:"max_rows"`
 	WireMax    int           `json:"wire_max"`
 	WireHour   int64         `json:"wire_per_hour"`
@@ -145,6 +147,9 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					t.Fatalf("%s: epoch %s after %s, new epoch wanted %v", where, epoch, lastEpoch, s.Want.NewEpoch)
 				}
 				lastEpoch = epoch
+				if s.LoseRecord {
+					os.Remove(deliveryPath(agentDir))
+				}
 				if s.Record != nil {
 					raw, err := os.ReadFile(deliveryPath(agentDir))
 					if err != nil {
@@ -243,7 +248,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 						token = leaks
 					}
 					snk := newHTTPSink(srv.URL+"/v1/logs", "merlin", token)
-					post := courier{box: box, status: filepath.Join(clockDir, "status.json"), state: agentDir, sink: snk, now: func() time.Time { return now }}
+					post := courier{box: box, status: filepath.Join(clockDir, "status.json"), state: agentDir, sink: snk, batch: sc.Batch, now: func() time.Time { return now }}
 					var agentLog strings.Builder
 					clockBefore, runsBefore := treeOf(t, clockDir), tokenRuns()
 					code := deliver(context.Background(), post, log.New(&agentLog, "", 0))
@@ -303,7 +308,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 						t.Fatalf("%s: sent %s, want %s", where, span(sent), span(expandSeqs(*w)))
 					}
 				}
-				d, _ := loadDelivery(agentDir, epoch)
+				d, _, _ := loadDelivery(agentDir, epoch)
 				if w := s.Want.Acked; w != nil && d.Acked != *w {
 					t.Fatalf("%s: acked %d, want %d", where, d.Acked, *w)
 				}
