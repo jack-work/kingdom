@@ -31,6 +31,7 @@ type deliverWant struct {
 	NewEpoch   bool     `json:"new_epoch"`
 	ReplayAck  string   `json:"replay_ack"`
 	LogHas     string   `json:"log_has"`
+	Tokens     *int     `json:"token_runs"`
 	LogLacks   string   `json:"log_lacks"`
 }
 
@@ -261,6 +262,9 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					}
 					if runs := tokenRuns() - runsBefore; runs > 1 || waiting && runs > 0 {
 						t.Fatalf("%s: the token command ran %d times, waiting %v", where, runs, waiting)
+					}
+					if w := s.Want.Tokens; w != nil && tokenRuns()-runsBefore != *w {
+						t.Fatalf("%s: the token command ran %d times, want %d", where, tokenRuns()-runsBefore, *w)
 					}
 					if strings.Contains(agentLog.String(), tokenPart) {
 						t.Fatalf("%s: the agent logged the token or a part of it", where)

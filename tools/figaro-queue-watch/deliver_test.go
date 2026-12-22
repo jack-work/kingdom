@@ -129,28 +129,34 @@ func TestTheCourierWritesOnlyItsOwnDirectory(t *testing.T) {
 	}
 }
 
-func TestARefusalRecordsABoundedRetryAndError(t *testing.T) {
+func TestAFailureRecordsABoundedWaitAndError(t *testing.T) {
 	now := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
 	for _, row := range []struct {
 		name     string
 		err      error
-		retry    time.Duration
+		before   int
+		wait     time.Duration
 		conflict bool
 	}{
-		{name: "429 with Retry-After 30", err: &refusal{status: 429, retry: 30 * time.Second}, retry: 30 * time.Second},
-		{name: "503 with Retry-After two hours waits two hours", err: &refusal{status: 503, retry: 2 * time.Hour}, retry: 2 * time.Hour},
-		{name: "a Retry-After of three days is held to 24 hours", err: &refusal{status: 429, retry: 72 * time.Hour}, retry: 24 * time.Hour},
-		{name: "409 holds the epoch", err: &refusal{status: 409, msg: "clock seq 9 reused with another event"}, conflict: true},
-		{name: "a 409 that is not figscope's is an ordinary failure", err: &refusal{status: 409, msg: "<html> Error 1001 DNS resolution error"}},
-		{name: "a network error records no retry", err: errors.New(strings.Repeat("x", 1000))},
+		{name: "a Retry-After below the first wait does not shorten it", err: &refusal{status: 429, retry: 30 * time.Second}, wait: 5 * time.Minute},
+		{name: "503 with Retry-After two hours waits two hours", err: &refusal{status: 503, retry: 2 * time.Hour}, wait: 2 * time.Hour},
+		{name: "a Retry-After of three days is held to 24 hours", err: &refusal{status: 429, retry: 72 * time.Hour}, wait: 24 * time.Hour},
+		{name: "409 holds the epoch", err: &refusal{status: 409, msg: "clock seq 9 reused with another event"}, wait: 5 * time.Minute, conflict: true},
+		{name: "a 409 that is not figscope's is an ordinary failure", err: &refusal{status: 409, msg: "<html> Error 1001 DNS resolution error"}, wait: 5 * time.Minute},
+		{name: "a network error waits five minutes", err: errors.New(strings.Repeat("x", 1000)), wait: 5 * time.Minute},
+		{name: "the second failure in a row waits ten", err: errors.New("x"), before: 1, wait: 10 * time.Minute},
+		{name: "the third twenty", err: errors.New("x"), before: 2, wait: 20 * time.Minute},
+		{name: "the fourth forty", err: errors.New("x"), before: 3, wait: 40 * time.Minute},
+		{name: "the fifth an hour", err: errors.New("x"), before: 4, wait: time.Hour},
+		{name: "the ten thousandth still an hour", err: errors.New("x"), before: 9999, wait: time.Hour},
 	} {
-		var d delivery
+		d := delivery{Failures: row.before}
 		d.failed(row.err, now)
-		if d.Failures != 1 || len(d.LastError) > lastErrorMax {
+		if d.Failures != row.before+1 || len(d.LastError) > lastErrorMax || d.LastError == "" {
 			t.Fatalf("%s: %+v", row.name, d)
 		}
-		if got := d.RetryAfter.Sub(now); row.retry > 0 && got != row.retry || row.retry == 0 && !d.RetryAfter.IsZero() {
-			t.Fatalf("%s: retry after %v, want %v", row.name, got, row.retry)
+		if got := d.RetryAfter.Sub(now); got != row.wait {
+			t.Fatalf("%s: waits %v, want %v", row.name, got, row.wait)
 		}
 		if (d.Conflict != "") != row.conflict {
 			t.Fatalf("%s: conflict %q", row.name, d.Conflict)

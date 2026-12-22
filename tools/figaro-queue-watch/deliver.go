@@ -34,6 +34,8 @@ type delivery struct {
 
 const (
 	retryAfterMax = 24 * time.Hour
+	backoffBase   = 5 * time.Minute
+	backoffMax    = time.Hour
 	lastErrorMax  = 300
 	clockConflict = "clock seq "
 )
@@ -46,23 +48,33 @@ type refusal struct {
 
 func (r *refusal) Error() string { return fmt.Sprintf("scope-ingest answered %d: %s", r.status, r.msg) }
 
-var errWaiting = errors.New("waiting for the receiver's Retry-After")
+var errWaiting = errors.New("waiting after a failure: nothing sent, no token command run")
+
+func backoff(failures int) time.Duration {
+	wait := backoffBase
+	for range failures - 1 {
+		wait = min(2*wait, backoffMax)
+	}
+	return wait
+}
 
 func (d *delivery) failed(err error, now time.Time) {
 	d.Failures++
-	d.LastError = err.Error()
-	if len(d.LastError) > lastErrorMax {
-		d.LastError = d.LastError[:lastErrorMax]
+	d.LastError = cut(err.Error(), lastErrorMax)
+	wait := backoff(d.Failures)
+	if r := (*refusal)(nil); errors.As(err, &r) {
+		wait = max(wait, min(r.retry, retryAfterMax))
+		if r.status == http.StatusConflict && strings.HasPrefix(r.msg, clockConflict) {
+			d.Conflict = d.LastError
+		}
 	}
-	var r *refusal
-	if !errors.As(err, &r) {
-		return
-	}
-	if r.status == http.StatusConflict && strings.HasPrefix(r.msg, clockConflict) {
-		d.Conflict = d.LastError
-	}
-	if r.retry > 0 {
-		d.RetryAfter = now.Add(min(r.retry, retryAfterMax)).UTC()
+	d.RetryAfter = now.Add(wait).UTC()
+}
+
+func (d *delivery) taken(problem error) {
+	d.Failures, d.LastError, d.RetryAfter = 0, "", time.Time{}
+	if problem != nil {
+		d.LastError = cut(problem.Error(), lastErrorMax)
 	}
 }
 
@@ -82,7 +94,7 @@ func loadDelivery(dir, epoch string) (delivery, bool, error) {
 		return d, false, fmt.Errorf("delivery record: %w", err)
 	}
 	if held.Epoch != epoch {
-		d.RetryAfter = held.RetryAfter
+		d.RetryAfter, d.Failures, d.LastError = held.RetryAfter, held.Failures, held.LastError
 		return d, false, nil
 	}
 	return held, true, nil
@@ -211,15 +223,15 @@ func (c courier) flush(ctx context.Context) error {
 	if now().Before(d.RetryAfter) {
 		return fmt.Errorf("%w, until %s", errWaiting, d.RetryAfter.Format(time.RFC3339))
 	}
+	save := func(err error) error {
+		return errors.Join(err, writeJSONAtomic(deliveryPath(c.state), d))
+	}
 	fail := func(err error) error {
 		d.failed(err, now())
 		if r := (*refusal)(nil); errors.As(err, &r) && r.retry > retryAfterMax {
 			c.note("the receiver asks for a wait of more than %s: held to that", retryAfterMax)
 		}
-		if werr := writeJSONAtomic(deliveryPath(c.state), d); werr != nil {
-			return errors.Join(err, werr)
-		}
-		return err
+		return save(err)
 	}
 	held := d.Regressed != nil
 	room := cmp.Or(c.batch, requestRecordMax)
@@ -277,7 +289,8 @@ func (c courier) flush(ctx context.Context) error {
 		return fail(fmt.Errorf("ack %d refused: sent epoch %s through %d", ack.Seq, epoch, d.Sent))
 	}
 	if held {
-		return fail(stillHeld)
+		d.taken(stillHeld)
+		return save(stillHeld)
 	}
 	pruned, err := c.box.prunedThrough(epoch)
 	if err != nil {
@@ -289,12 +302,14 @@ func (c courier) flush(ctx context.Context) error {
 	}
 	if ack.Seq < cur.Seq {
 		d.Regressed = &regression{Acked: cur.Seq, Got: ack.Seq}
-		return fail(fmt.Errorf("ack %d is below the recorded ack %d of epoch %s: ack_regressed", ack.Seq, cur.Seq, epoch))
+		err := fmt.Errorf("ack %d is below the recorded ack %d of epoch %s: ack_regressed", ack.Seq, cur.Seq, epoch)
+		d.taken(err)
+		return save(err)
 	}
 	d.Acked = ack.Seq
 	if snap != nil && (ack.Seq >= sent || ack.Seq > cur.Seq) {
 		d.AckedTick = snap.Seq
 	}
-	d.Failures, d.LastError, d.RetryAfter = 0, "", time.Time{}
-	return writeJSONAtomic(deliveryPath(c.state), d)
+	d.taken(nil)
+	return save(nil)
 }

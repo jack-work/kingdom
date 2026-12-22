@@ -19,9 +19,9 @@
         {"append": 3, "want": {"acked": 3, "kept": [], "ack_missing": false}},
         {"append": 2, "down": true, "want": {"requests": 0, "error": true, "acked": 3, "kept": [4, 5], "failures": 1, "ack_missing": false}},
         {"down": true, "want": {"error": true, "acked": 3, "kept": [4, 5], "failures": 2, "ack_missing": false}},
-        {"down": true, "want": {"error": true, "acked": 3, "kept": [4, 5], "failures": 3, "ack_missing": false}},
-        {"down": true, "want": {"error": true, "acked": 3, "kept": [4, 5], "failures": 4, "ack_missing": true}},
-        {"want": {"requests": 1, "sent": [4, 5], "acked": 5, "kept": [], "failures": 0, "ack_missing": true}},
+        {"down": true, "want": {"waiting": true, "acked": 3, "kept": [4, 5], "failures": 2, "ack_missing": false}},
+        {"down": true, "want": {"error": true, "acked": 3, "kept": [4, 5], "failures": 3, "ack_missing": true}},
+        {"after": 20, "want": {"requests": 1, "sent": [4, 5], "acked": 5, "kept": [], "failures": 0, "ack_missing": true}},
         {"want": {"requests": 1, "sent": [], "acked": 5, "ack_missing": false}}
       ]
     },
@@ -40,9 +40,9 @@
         {"append": 2, "want": {"acked": 2}},
         {"append": 1, "fail_commit": true, "want": {"sent": [3], "error": true, "acked": 2, "applied": 2, "failures": 1, "kept": [3]}},
         {"ack_above": true, "want": {"sent": [3], "error": true, "acked": 2, "applied": 3, "failures": 2, "kept": [3]}},
-        {"ack_headers": 2, "want": {"sent": [3], "error": true, "acked": 2, "failures": 3, "kept": [3]}},
-        {"ack_headers": 0, "want": {"sent": [3], "error": true, "acked": 2, "failures": 4, "kept": [3], "ack_missing": true}},
-        {"want": {"sent": [3], "acked": 3, "failures": 0, "kept": [], "ack_missing": true}},
+        {"after": 10, "ack_headers": 2, "want": {"sent": [3], "error": true, "acked": 2, "failures": 3, "kept": [3]}},
+        {"after": 20, "ack_headers": 0, "want": {"sent": [3], "error": true, "acked": 2, "failures": 4, "kept": [3], "ack_missing": true}},
+        {"after": 40, "want": {"sent": [3], "acked": 3, "failures": 0, "kept": [], "ack_missing": true}},
         {"want": {"sent": [], "acked": 3, "ack_missing": false}}
       ]
     },
@@ -105,14 +105,34 @@
       ]
     },
     {
-      "name": "a failing token command: no request, stderr capped in the log, ack_missing after more than three ticks",
+      "name": "a failing token command: no request, stderr capped in the log, a growing wait without another run of it, ack_missing after more than three ticks",
       "steps": [
         {"append": 1, "want": {"acked": 1}},
         {"append": 1, "token_fail": true, "want": {"requests": 0, "error": true, "log_has": "token command failed, nothing sent", "acked": 1, "failures": 1, "kept": [2], "ack_missing": false}},
-        {"token_fail": true, "want": {"requests": 0, "error": true, "failures": 2}},
-        {"token_fail": true, "want": {"requests": 0, "error": true, "failures": 3, "ack_missing": false}},
-        {"token_fail": true, "want": {"requests": 0, "error": true, "failures": 4, "kept": [2], "ack_missing": true}},
-        {"want": {"requests": 1, "sent": [2], "acked": 2, "failures": 0, "kept": []}}
+        {"token_fail": true, "want": {"requests": 0, "token_runs": 1, "error": true, "failures": 2}},
+        {"token_fail": true, "want": {"requests": 0, "token_runs": 0, "waiting": true, "failures": 2, "ack_missing": false}},
+        {"token_fail": true, "want": {"requests": 0, "token_runs": 1, "error": true, "failures": 3, "kept": [2], "ack_missing": true}},
+        {"after": 20, "want": {"requests": 1, "token_runs": 1, "sent": [2], "acked": 2, "failures": 0, "kept": []}}
+      ]
+    },
+    {
+      "name": "six failures in a row wait 5, 10, 20, 40, 60 and 60 minutes, token command and POST alike; a success clears the count",
+      "steps": [
+        {"append": 1, "token_fail": true, "want": {"token_runs": 1, "requests": 0, "error": true, "failures": 1}},
+        {"after": 4, "want": {"token_runs": 0, "requests": 0, "waiting": true, "failures": 1}},
+        {"after": 1, "status": 500, "want": {"token_runs": 1, "requests": 1, "error": true, "failures": 2}},
+        {"after": 9, "want": {"token_runs": 0, "requests": 0, "waiting": true, "failures": 2}},
+        {"after": 1, "token_fail": true, "want": {"token_runs": 1, "requests": 0, "error": true, "failures": 3}},
+        {"after": 19, "want": {"token_runs": 0, "requests": 0, "waiting": true}},
+        {"after": 1, "down": true, "want": {"token_runs": 1, "requests": 0, "error": true, "failures": 4}},
+        {"after": 39, "want": {"token_runs": 0, "requests": 0, "waiting": true}},
+        {"after": 1, "status": 401, "want": {"token_runs": 1, "requests": 1, "error": true, "failures": 5}},
+        {"after": 59, "want": {"token_runs": 0, "requests": 0, "waiting": true}},
+        {"after": 1, "status": 503, "retry_after": "60", "want": {"token_runs": 1, "requests": 1, "error": true, "failures": 6}},
+        {"after": 59, "want": {"token_runs": 0, "requests": 0, "waiting": true, "failures": 6}},
+        {"after": 1, "want": {"token_runs": 1, "requests": 1, "sent": [1], "acked": 1, "failures": 0, "kept": []}},
+        {"append": 1, "status": 500, "want": {"requests": 1, "error": true, "failures": 1}},
+        {"want": {"requests": 1, "sent": [2], "acked": 2, "failures": 0}}
       ]
     },
     {
@@ -135,7 +155,7 @@
       "steps": [
         {"append": 8, "want": {"requests": 1, "sent": [1, -8], "error": true, "acked": 0, "failures": 1, "kept": [1, -8]}},
         {"want": {"requests": 1, "sent": [1, -4], "error": true, "acked": 0, "failures": 2}},
-        {"want": {"requests": 1, "sent": [1, 2], "acked": 2, "failures": 0, "kept": [3, -8]}},
+        {"after": 10, "want": {"requests": 1, "sent": [1, 2], "acked": 2, "failures": 0, "kept": [3, -8]}},
         {"want": {"requests": 1, "sent": [3, 4], "acked": 4, "kept": [5, -8]}}
       ]
     },
@@ -211,7 +231,7 @@
       "steps": [
         {"append": 1, "want": {"acked": 1}},
         {"append": 1, "status": 429, "retry_after": "3600", "want": {"requests": 1, "error": true, "failures": 1}},
-        {"wipe": true, "append": 2, "want": {"new_epoch": true, "requests": 0, "waiting": true, "acked": 0, "kept": [1, 2]}},
+        {"wipe": true, "append": 2, "want": {"new_epoch": true, "requests": 0, "waiting": true, "acked": 0, "failures": 1, "kept": [1, 2]}},
         {"after": 54, "want": {"requests": 0, "waiting": true}},
         {"after": 1, "want": {"requests": 1, "sent": [1, 2], "acked": 2, "failures": 0, "kept": []}}
       ]

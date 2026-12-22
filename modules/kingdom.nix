@@ -290,7 +290,7 @@
         tokenCommand = lib.mkOption {
           type = lib.types.strMatching "[^'\"\\$%\n\r]*(%h[^'\"\\$%\n\r]*)*";
           default = "%h/go/bin/hush oauth get figscope-drop";
-          description = "Command printing the figscope-drop bearer token, as figscope's forwarder runs it. One line, no quotes, backslashes or dollars; %h is the only specifier. Of the home and the runtime directory it sees only %h/go/bin/hush, hush.toml, the profile and hush's agent socket.";
+          description = "Command printing the figscope-drop bearer token, as figscope's forwarder runs it. One line, no quotes, backslashes or dollars; %h is the only specifier. It runs at every delivery, every five minutes, so it must read a cached token and not mint one. Of the home and the runtime directory it sees only %h/go/bin/hush, hush.toml, the profile and hush's agent socket.";
         };
       };
 
