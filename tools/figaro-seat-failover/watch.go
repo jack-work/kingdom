@@ -227,6 +227,7 @@ func (w *watcher) holdsQuietSeat(ctx context.Context, id, visited string) (tell 
 
 func (w *watcher) visit(ctx context.Context, s seat, arias map[string]aria) seatStatus {
 	out := seatStatus{Name: s.Name, Role: s.Form}
+	w.dead[s.Form] = true
 	id, err := w.fig.Holder(ctx, s.Form)
 	if err != nil {
 		w.fault("%s: %v", s.Name, err)

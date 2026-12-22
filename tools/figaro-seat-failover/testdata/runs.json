@@ -576,6 +576,21 @@
     {"at": "2m", "seats": {"Lead": {"fails": "copilot: invalid_request_error: too many images (400)"}}, "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"king": ["Moved to copilot", "another turn since"]}}},
     {"at": "4m", "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["failed again soon after I moved it"]}}},
     {"at": "6m", "want": {"verdicts": {"Lead": "on Copilot"}}}
+  ]},
+  {"name": "the King dead and then not readable: his line waits, the copies go out and stay", "runs": [
+    {"at": "0m", "seats": {"King": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"lines_waiting": 1}},
+    {"at": "2m", "world": {"unreadable_board_reads": {"king": [1]}}, "want": {"fault": true, "verdicts": {"King": "unread"}, "lines_waiting": 1}},
+    {"at": "4m", "world": {"unreadable_role_reads": {"King": [1]}}, "want": {"fault": true, "verdicts": {"King": "unread"}, "lines_waiting": 1}},
+    {"at": "10m", "world": {"unreadable_board_reads": {"king": [1]}}, "want": {"fault": true, "sent": {"edge": ["The King has not got this message"], "lead": ["The King has not got this message"]}, "lines_waiting": 1}},
+    {"at": "12m", "seats": {"King": {"good": true}}, "want": {"sent": {"king": ["nowhere to move"]}}}
+  ]},
+  {"name": "the King's role falls vacant between his visit and the send: his line waits for the heir", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"between_read_and_move": {"King": {"vacant": true}}}, "want": {"moved": ["lead"], "sent": {"lead": ["Please go on with that turn"]}, "lines_waiting": 1, "logs": ["no living holder"]}},
+    {"at": "2m", "seats": {"King": {"holder": "heir"}}, "want": {"sent": {"heir": ["Lead", "Moved to copilot"]}}}
+  ]},
+  {"name": "the King's own board is refused: the second readers hear it, he may be dead", "runs": [
+    {"at": "0m", "seats": {"King": {"target_aria_on_its_board": true}}, "want": {"fault": true, "verdicts": {"King": "unread"}, "lines_waiting": 1}},
+    {"at": "10m", "want": {"fault": true, "sent": {"edge": ["The King has not got this message", "King ({king}) is not watched"], "lead": ["The King has not got this message"]}, "lines_waiting": 1}}
   ]}
  ]
 }
