@@ -41,10 +41,10 @@ Moves a role seat whose last turn died of quota or sign-in to Copilot, once.
            it moves nobody, and sends only what an act run left.
            By hand, start the unit: systemctl --user start figaro-seat-failover. Run from a figaro's shell this
            program is that figaro, not the owner, and figaro 0.105.0 refuses its moves.
-  status   what the last run saw; exit 1 if it is silent, faulty or paused.
+  status   what the last run saw; exit 1 if it is silent, faulty or paused, or if a line has waited ten minutes.
   pause    stop acting at once, also in a run that is under way. Lines wait too.
   resume   act again.
-Exit 0 fine, 1 fault, 2 usage. A line that waits for its reader is no fault: status and the clock-watch show it.
+Exit 0 fine, 1 fault, 2 usage. A line that waits for its reader is no fault of a run: status and the clock-watch show it.
 `
 
 func main() { os.Exit(run(os.Args[1:], "figaro", os.Stdout, os.Stderr)) }
@@ -223,8 +223,9 @@ func showStatus(dir string, asJSON bool, now time.Time, stdout, stderr io.Writer
 	since, why, paused := pausedSince(dir)
 	st.Paused = paused
 	silent := now.Sub(st.CleanAt) > silentPast || st.CleanAt.Sub(now) > silentPast
+	stuck := st.LinesWaiting > 0 && now.Sub(st.OldestLine) > silentPast
 	code := exitClean
-	if silent || paused || st.Fault != "" {
+	if silent || paused || stuck || st.Fault != "" {
 		code = exitFault
 	}
 	if asJSON {

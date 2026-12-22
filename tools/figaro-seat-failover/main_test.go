@@ -125,7 +125,12 @@ func TestVerbs(t *testing.T) {
 		{"status, clean", func() {
 			write(status{Mode: "act", CleanAt: clean, AttemptedAt: clean, Seats: []seatStatus{{Name: "Lead", Verdict: "well"}}})
 		}, []string{"status", "--state", dir}, exitClean, "well"},
-		{"status, a line waits", func() { write(status{Mode: "act", CleanAt: clean, LinesWaiting: 1, OldestLine: clean.Add(-time.Hour)}) }, []string{"status", "--state", dir}, exitClean, "the oldest line waits since"},
+		{"status, a line waits", func() {
+			write(status{Mode: "act", CleanAt: clean, LinesWaiting: 1, OldestLine: clean.Add(-9 * time.Minute)})
+		}, []string{"status", "--state", dir}, exitClean, "the oldest line waits since"},
+		{"status, a line waits too long", func() {
+			write(status{Mode: "act", CleanAt: clean, LinesWaiting: 1, OldestLine: clean.Add(-11 * time.Minute)})
+		}, []string{"status", "--state", dir}, exitFault, "the oldest line waits since"},
 		{"pause", nil, []string{"pause", "--state", dir, "a", "drill"}, exitClean, "paused"},
 		{"status, paused", nil, []string{"status", "--state", dir}, exitFault, "a drill"},
 		{"status, paused, JSON", nil, []string{"status", "-j", "--state", dir}, exitFault, `"paused": true`},
