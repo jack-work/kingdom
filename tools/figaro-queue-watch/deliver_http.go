@@ -178,14 +178,15 @@ func (s *httpSink) Send(ctx context.Context, snap *snapshot, batch []transition)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(clockHeader, "v1")
 	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Close = true
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return position{}, fmt.Errorf("not delivered: %s", quotable(err.Error(), tok, false, lastErrorMax))
 	}
 	defer resp.Body.Close()
-	reply, _ := io.ReadAll(io.LimitReader(resp.Body, replyReadMax))
+	reply, readErr := io.ReadAll(io.LimitReader(resp.Body, replyReadMax))
 	if resp.StatusCode/100 != 2 {
-		return position{}, &refusal{status: resp.StatusCode, retry: retryAfter(resp.Header.Get("Retry-After"), time.Now()), msg: quotable(string(reply), tok, len(reply) == replyReadMax, replyQuoteMax)}
+		return position{}, &refusal{status: resp.StatusCode, retry: retryAfter(resp.Header.Get("Retry-After"), time.Now()), msg: quotable(string(reply), tok, readErr != nil || len(reply) == replyReadMax, replyQuoteMax)}
 	}
 	return parseAck(resp.Header.Values(clockAckHeader), tok)
 }

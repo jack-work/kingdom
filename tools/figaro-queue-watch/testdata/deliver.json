@@ -285,6 +285,14 @@
       ]
     },
     {
+      "name": "a reply cut inside the echoed token, or followed by it, leaves no part of it in the log, net/http's own log or the state file",
+      "steps": [
+        {"append": 1, "page": "cut in the token", "want": {"requests": 1, "error": true, "log_has": "502: your token was", "failures": 1}},
+        {"after": 60, "page": "words after the reply", "want": {"requests": 1, "error": true, "log_has": "502: error", "failures": 2}},
+        {"after": 60, "want": {"requests": 1, "sent": [1], "acked": 1, "failures": 0}}
+      ]
+    },
+    {
       "name": "a reply or a token command that echoes the token leaves no trace of it in the log or the state file",
       "steps": [
         {"append": 1, "page": "body", "want": {"requests": 1, "error": true, "log_has": "Bearer [token] and [token]", "failures": 1}},

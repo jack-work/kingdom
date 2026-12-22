@@ -632,6 +632,7 @@ type seenRequest struct {
 	method string
 	events []int64
 	snap   bool
+	last   bool
 	raw    []byte
 }
 
@@ -686,7 +687,7 @@ func (rc *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req, bad := parseClockWire(raw)
-	got := seenRequest{header: r.Header.Clone(), path: r.URL.Path, method: r.Method, raw: raw, snap: req.snapshot != nil}
+	got := seenRequest{header: r.Header.Clone(), path: r.URL.Path, method: r.Method, raw: raw, snap: req.snapshot != nil, last: r.Close}
 	for _, e := range req.events {
 		got.events = append(got.events, e.seq)
 	}
@@ -744,6 +745,16 @@ func (rc *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "long body":
 		http.Error(w, strings.Repeat("x", 190)+rc.token, http.StatusBadGateway)
+		return
+	case "cut in the token", "words after the reply":
+		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+			head, body := "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 500\r\n\r\n", "your token was "+rc.token[:len(tokenPart)+2]
+			if f.page == "words after the reply" {
+				head, body = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 5\r\n\r\n", "error"+rc.token
+			}
+			io.WriteString(conn, head+body)
+			conn.Close()
+		}
 		return
 	case "not http":
 		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -90,6 +91,23 @@ const (
 	liveClockBytes = 32 << 20
 )
 
+type sharedLog struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *sharedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func (l *sharedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
+}
+
 func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "deliver.json"))
 	if err != nil {
@@ -104,6 +122,9 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 	if err := dec.Decode(&f); err != nil {
 		t.Fatal(err)
 	}
+	var stdLog sharedLog
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&stdLog)
 	base := time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
 	for _, sc := range f.Scenarios {
 		t.Run(sc.Name, func(t *testing.T) {
@@ -270,6 +291,12 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					if strings.Contains(agentLog.String(), tokenPart) {
 						t.Fatalf("%s: the agent logged the token or a part of it", where)
 					}
+					if s.Page == "words after the reply" {
+						time.Sleep(100 * time.Millisecond)
+					}
+					if strings.Contains(stdLog.String(), tokenPart) {
+						t.Fatalf("%s: net/http logged the token or a part of it", where)
+					}
 					for name, text := range treeOf(t, agentDir) {
 						if strings.Contains(text, tokenPart) {
 							t.Fatalf("%s: %s holds the token or a part of it", where, name)
@@ -295,8 +322,8 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					t.Fatalf("%s: the receiver saw %d requests, want %d", where, len(got), *w)
 				}
 				for _, r := range got {
-					if r.method != "POST" || r.path != "/v1/logs" || len(r.header.Values(clockHeader)) != 1 || r.header.Get(clockHeader) != "v1" || r.header.Get("Authorization") != "Bearer "+fixtureToken || r.header.Get("Content-Type") != "application/json" || !r.snap {
-						t.Fatalf("%s: request %s %s headers %v snapshot %v", where, r.method, r.path, r.header, r.snap)
+					if r.method != "POST" || r.path != "/v1/logs" || len(r.header.Values(clockHeader)) != 1 || r.header.Get(clockHeader) != "v1" || r.header.Get("Authorization") != "Bearer "+fixtureToken || r.header.Get("Content-Type") != "application/json" || !r.snap || !r.last {
+						t.Fatalf("%s: request %s %s headers %v snapshot %v, asks to close %v", where, r.method, r.path, r.header, r.snap, r.last)
 					}
 					for j := 1; j < len(r.events); j++ {
 						if r.events[j] != r.events[j-1]+1 {
