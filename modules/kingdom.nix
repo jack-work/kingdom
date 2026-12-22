@@ -288,9 +288,9 @@
       options.my.kingdom.clockDelivery = {
         enable = lib.mkEnableOption "the figaro-clock-deliver timer, which posts the clock's stream to scope-ingest and lets the clock prune and judge ack_missing";
         tokenCommand = lib.mkOption {
-          type = lib.types.strMatching "[^'\"\\$%]*(%h[^'\"\\$%]*)*";
+          type = lib.types.strMatching "[^'\"\\$%\n\r]*(%h[^'\"\\$%\n\r]*)*";
           default = "%h/go/bin/hush oauth get figscope-drop";
-          description = "Command printing the figscope-drop bearer token, as figscope's forwarder runs it. No quotes, backslashes or dollars; %h is the only specifier.";
+          description = "Command printing the figscope-drop bearer token, as figscope's forwarder runs it. One line, no quotes, backslashes or dollars; %h is the only specifier.";
         };
       };
 

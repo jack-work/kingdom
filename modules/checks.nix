@@ -578,18 +578,28 @@
                 deliveryHm.systemd.user.timers.figaro-clock-deliver
               ]
             );
-          assert
-            !(builtins.tryEval
-              (home [
-                sampleModule
-                {
-                  my.kingdom.clockDelivery = {
-                    enable = true;
-                    tokenCommand = "hush oauth get 'x'";
-                  };
-                }
-              ]).activationPackage.drvPath
-            ).success;
+          assert lib.all
+            (
+              command:
+              !(builtins.tryEval
+                (home [
+                  sampleModule
+                  {
+                    my.kingdom.clockDelivery = {
+                      enable = true;
+                      tokenCommand = command;
+                    };
+                  }
+                ]).activationPackage.drvPath
+              ).success
+            )
+            [
+              "hush oauth get 'x'"
+              "hush oauth get x\nExecStartPost=/bin/true"
+              "%h/go/bin/hush oauth get x\nExecStartPost=/bin/true"
+              "hush oauth get x\rExecStartPost=/bin/true"
+              "%h/go/bin/hush oauth get x\r"
+            ];
           assert refused (one {
             form = "@xyz";
           });
