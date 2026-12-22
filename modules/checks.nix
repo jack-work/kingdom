@@ -117,6 +117,43 @@
         figaro-queue-watch = self'.packages.figaro-queue-watch;
         figaro-receipt = self'.packages.figaro-receipt;
 
+        clock-delivery-off-stops-the-timer =
+          pkgs.runCommand "clock-delivery-off-stops-the-timer"
+            {
+              nativeBuildInputs = [
+                pkgs.sd-switch
+                (pkgs.writeShellScriptBin "systemctl" ''
+                  unit() { printf '%s\nDescription=%s\nActiveState=active\nRefuseManualStart=no\nRefuseManualStop=no\n' "Id=$1" "$1"; }
+                  case "$*" in
+                  "--user is-system-running") echo running ;;
+                  "--user show * --state active,activating")
+                    unit timers.target
+                    for u in $ACTIVE; do echo; unit "$u"; done
+                    ;;
+                  *) echo "sd-switch ran systemctl $*" >&2; exit 1 ;;
+                  esac
+                '')
+              ];
+              off = sampleHm.home-files;
+              on = deliveryHm.home-files;
+            }
+            ''
+              units=.config/systemd/user
+              test -z "$(find -L $off -name '*figaro-clock-deliver*')"
+              test "$(cd $on/$units && find . -name '*figaro-clock-deliver*' | sort | xargs)" = "./figaro-clock-deliver.service ./figaro-clock-deliver.timer ./timers.target.wants/figaro-clock-deliver.timer"
+
+              plan() { sd-switch --user --force-systemctl --dry-run --verbose --old-units "$1/$units" --new-units "$2/$units" | grep '^  ' | grep figaro-clock-deliver; }
+              clock="figaro-queue-watch.timer figaro-clock-watch.timer"
+
+              ACTIVE="$clock" plan $off $on | tee started
+              test "$(cut -d'(' -f1 started | xargs)" = "Start figaro-clock-deliver.timer"
+
+              export ACTIVE="$clock figaro-clock-deliver.timer figaro-clock-deliver.service"
+              plan $on $off | tee stopped
+              test "$(cut -d'(' -f1 stopped | xargs)" = "Stop figaro-clock-deliver.service Stop figaro-clock-deliver.timer"
+              touch $out
+            '';
+
         roster-renders =
           let
             rendered = rosterHm;
@@ -484,10 +521,11 @@
           assert !((home [ ]).config.systemd.user.services ? figaro-clock-watch);
           assert !((home [ ]).config.systemd.user.timers ? figaro-clock-deliver);
           assert !((home [ ]).config.systemd.user.services ? figaro-clock-deliver);
-          assert !(sampleHm.systemd.user.timers.figaro-clock-deliver ? Install);
+          assert !(sampleHm.systemd.user.timers ? figaro-clock-deliver);
+          assert !(sampleHm.systemd.user.services ? figaro-clock-deliver);
           assert deliveryHm.systemd.user.timers.figaro-clock-deliver.Install.WantedBy == [ "timers.target" ];
           assert
-            sampleHm.systemd.user.timers.figaro-clock-deliver.Timer == {
+            deliveryHm.systemd.user.timers.figaro-clock-deliver.Timer == {
               OnActiveSec = "4min";
               OnUnitActiveSec = "5min";
             };
@@ -495,50 +533,36 @@
             deliveryHm.systemd.user.services.figaro-clock-watch.Service.ExecStart == [
               "${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch --delivery /home/operator/.local/state/figaro-clock-deliver"
             ];
-          assert lib.all
-            (
-              hm:
-              hm.systemd.user.services.figaro-clock-deliver.Service.ExecStart == [
-                "${lib.getExe self'.packages.figaro-queue-watch} --deliver --clock-state /home/operator/.local/state/figaro-clock-watch --state /home/operator/.local/state/figaro-clock-deliver --token-command '%h/go/bin/hush oauth get figscope-drop'"
-              ]
-            )
-            [
-              sampleHm
-              deliveryHm
+          assert
+            deliveryHm.systemd.user.services.figaro-clock-deliver.Service.ExecStart == [
+              "${lib.getExe self'.packages.figaro-queue-watch} --deliver --clock-state /home/operator/.local/state/figaro-clock-watch --state /home/operator/.local/state/figaro-clock-deliver --token-command '%h/go/bin/hush oauth get figscope-drop'"
             ];
-          assert lib.all
-            (
-              hm:
-              removeAttrs hm.systemd.user.services.figaro-clock-deliver.Service [
-                "ExecStart"
-                "Environment"
-              ] == {
-                Type = "oneshot";
-                TimeoutStartSec = "2min";
-                UMask = "0077";
-                ProtectSystem = "strict";
-                ProtectHome = "read-only";
-                StateDirectory = "figaro-clock-deliver";
-                TemporaryFileSystem = [
-                  "%t:ro"
-                  "/dev/shm"
-                ];
-                BindReadOnlyPaths = "-%t/hush/agent.sock";
-                PrivateTmp = true;
-                PrivateDevices = true;
-                NoNewPrivileges = true;
-                LockPersonality = true;
-                RestrictSUIDSGID = true;
-                RestrictNamespaces = true;
-                RestrictRealtime = true;
-                RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
-                SystemCallArchitectures = "native";
-              }
-            )
-            [
-              sampleHm
-              deliveryHm
-            ];
+          assert
+            removeAttrs deliveryHm.systemd.user.services.figaro-clock-deliver.Service [
+              "ExecStart"
+              "Environment"
+            ] == {
+              Type = "oneshot";
+              TimeoutStartSec = "2min";
+              UMask = "0077";
+              ProtectSystem = "strict";
+              ProtectHome = "read-only";
+              StateDirectory = "figaro-clock-deliver";
+              TemporaryFileSystem = [
+                "%t:ro"
+                "/dev/shm"
+              ];
+              BindReadOnlyPaths = "-%t/hush/agent.sock";
+              PrivateTmp = true;
+              PrivateDevices = true;
+              NoNewPrivileges = true;
+              LockPersonality = true;
+              RestrictSUIDSGID = true;
+              RestrictNamespaces = true;
+              RestrictRealtime = true;
+              RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+              SystemCallArchitectures = "native";
+            };
           assert
             deliveryHm.systemd.user.services.figaro-clock-deliver.Service.Environment == [
               "PATH=${deliveryHm.home.profileDirectory}/bin"
@@ -558,7 +582,12 @@
             !(builtins.tryEval
               (home [
                 sampleModule
-                { my.kingdom.clockDelivery.tokenCommand = "hush oauth get 'x'"; }
+                {
+                  my.kingdom.clockDelivery = {
+                    enable = true;
+                    tokenCommand = "hush oauth get 'x'";
+                  };
+                }
               ]).activationPackage.drvPath
             ).success;
           assert refused (one {

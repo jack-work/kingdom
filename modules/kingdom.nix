@@ -593,7 +593,7 @@
           Install.WantedBy = [ "timers.target" ];
         };
 
-        systemd.user.services.figaro-clock-deliver = lib.mkIf applies {
+        systemd.user.services.figaro-clock-deliver = lib.mkIf (applies && delivery.enable) {
           Unit.Description = "Post the clock's snapshot and unacked events to scope-ingest and record the ack";
           Service = {
             Type = "oneshot";
@@ -624,16 +624,14 @@
           };
         };
 
-        systemd.user.timers.figaro-clock-deliver = lib.mkIf applies (
-          {
-            Unit.Description = "Deliver the clock's stream every five minutes";
-            Timer = {
-              OnActiveSec = "4min";
-              OnUnitActiveSec = "5min";
-            };
-          }
-          // lib.optionalAttrs delivery.enable { Install.WantedBy = [ "timers.target" ]; }
-        );
+        systemd.user.timers.figaro-clock-deliver = lib.mkIf (applies && delivery.enable) {
+          Unit.Description = "Deliver the clock's stream every five minutes";
+          Timer = {
+            OnActiveSec = "4min";
+            OnUnitActiveSec = "5min";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
       };
     };
 }
