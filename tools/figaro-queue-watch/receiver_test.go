@@ -745,6 +745,12 @@ func (rc *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "long body":
 		http.Error(w, strings.Repeat("x", 190)+rc.token, http.StatusBadGateway)
 		return
+	case "not http":
+		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+			io.WriteString(conn, rc.token+"\r\n\r\n")
+			conn.Close()
+		}
+		return
 	case "ack":
 		w.Header().Set(clockAckHeader, auth+" 1")
 		return

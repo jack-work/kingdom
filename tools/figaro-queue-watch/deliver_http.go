@@ -180,7 +180,7 @@ func (s *httpSink) Send(ctx context.Context, snap *snapshot, batch []transition)
 	req.Header.Set("Authorization", "Bearer "+tok)
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return position{}, fmt.Errorf("not delivered: %w", err)
+		return position{}, fmt.Errorf("not delivered: %s", quotable(err.Error(), tok, false, lastErrorMax))
 	}
 	defer resp.Body.Close()
 	reply, _ := io.ReadAll(io.LimitReader(resp.Body, replyReadMax))

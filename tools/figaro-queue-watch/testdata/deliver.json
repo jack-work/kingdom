@@ -292,6 +292,7 @@
         {"after": 60, "page": "ack", "want": {"requests": 1, "error": true, "log_has": "Bearer [token] 1", "failures": 3}},
         {"after": 60, "page": "ack epoch", "want": {"requests": 1, "error": true, "log_has": "[token] 1", "failures": 4}},
         {"after": 60, "token_command_leaks": true, "want": {"requests": 0, "error": true, "log_has": "debug: got [token]", "failures": 5}},
+        {"after": 60, "page": "not http", "want": {"requests": 1, "error": true, "log_has": "malformed HTTP response \"[token]\"", "failures": 6}},
         {"after": 60, "want": {"requests": 1, "sent": [1], "acked": 1, "failures": 0}}
       ]
     },
