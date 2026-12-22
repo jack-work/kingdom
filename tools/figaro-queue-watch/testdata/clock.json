@@ -361,7 +361,7 @@
       ]
     },
     {
-      "name": "an unacked event file lost from the outbox: the flush refuses the hole, sends nothing, prunes nothing and acks nothing",
+      "name": "an unacked event file lost from the outbox: the flush refuses the hole, sends nothing, prunes nothing and acks nothing, and the clock opens outbox_hole once and closes it when the file is back",
       "sink": true,
       "ticks": [
         {"at": "2026-03-01T02:00:00Z", "sink_down": true, "queues": {"side": {}, "work": {
@@ -370,7 +370,12 @@
           "cedar": {"state": "claimed", "claimed_by": "Pilot"}}},
          "want": {"open": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 3, "delivered": [], "sink_error": true, "kept": [1, 2, 3]}},
         {"at": "2026-03-01T02:05:00Z", "lose_event": 2,
-         "want": {"conditions": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 3, "delivered": [], "sink_error": true, "acked": 0, "kept": [1, 3]}}
+         "want": {"open": ["outbox/events/outbox_hole"], "conditions": ["outbox/events/outbox_hole", "work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "events_through": 4, "delivered": [], "sink_error": true, "acked": 0, "kept": [1, 3, 4]}},
+        {"at": "2026-03-01T02:10:00Z",
+         "want": {"conditions": ["outbox/events/outbox_hole", "work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"], "delivered": [], "sends": 0, "sink_error": true, "acked": 0, "kept": [1, 3, 4]}},
+        {"at": "2026-03-01T02:15:00Z", "put_event_back": true,
+         "want": {"resolve": ["outbox/events/outbox_hole"], "conditions": ["work/amber/malformed_claim", "work/birch/malformed_claim", "work/cedar/malformed_claim"],
+                  "delivered": ["work/amber/malformed_claim open", "work/birch/malformed_claim open", "work/cedar/malformed_claim open", "outbox/events/outbox_hole open", "outbox/events/outbox_hole resolve"], "acked": 5, "kept": [1, 2, 3]}}
       ]
     },
     {

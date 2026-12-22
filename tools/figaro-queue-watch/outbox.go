@@ -254,6 +254,28 @@ func (o outbox) unacked(acked int64) (int, error) {
 	return n, nil
 }
 
+func (o outbox) holed(epoch string, acked int64) (bool, error) {
+	pruned, err := o.prunedThrough(epoch)
+	if err != nil {
+		return false, err
+	}
+	seqs, err := o.seqs()
+	if err != nil {
+		return false, err
+	}
+	next := max(acked, pruned) + 1
+	for _, seq := range seqs {
+		if seq < next {
+			continue
+		}
+		if seq > next {
+			return true, nil
+		}
+		next++
+	}
+	return false, nil
+}
+
 func (o outbox) prune(ack position) error {
 	head, err := o.head()
 	if err != nil {

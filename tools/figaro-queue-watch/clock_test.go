@@ -76,6 +76,7 @@ type clockStep struct {
 	CorruptMid string                     `json:"corrupt_delivery_before_agent"`
 	LoseEpoch  bool                       `json:"lose_epoch"`
 	LoseEvent  int64                      `json:"lose_event"`
+	PutBack    bool                       `json:"put_event_back"`
 	Moves      int                        `json:"version_moves"`
 	Writers    map[string]fixtureWriter   `json:"writers"`
 	Owners     map[string][]string        `json:"owner_logs"`
@@ -384,7 +385,8 @@ func TestClockFixtures(t *testing.T) {
 			post := courier{box: box, status: filepath.Join(dir, "status.json"), state: deliver, sink: snk}
 			var lastEpoch string
 			var prevThrough, prevSeq int64
-			var beforeLast []byte
+			var beforeLast, lostEvent []byte
+			var lostSeq int64
 			for i, step := range sc.Ticks {
 				maps.Copy(reader.queues, step.Queues)
 				if step.Roster != nil {
@@ -420,7 +422,14 @@ func TestClockFixtures(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+				if step.PutBack {
+					if err := os.WriteFile(box.eventPath(lostSeq), lostEvent, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if step.LoseEvent != 0 {
+					lostSeq = step.LoseEvent
+					lostEvent, _ = os.ReadFile(box.eventPath(lostSeq))
 					if err := os.Remove(box.eventPath(step.LoseEvent)); err != nil {
 						t.Fatal(err)
 					}

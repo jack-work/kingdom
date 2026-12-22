@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -192,6 +193,27 @@ func (c courier) acked(epoch string) (position, error) {
 	return position{Epoch: epoch, Seq: max(d.Acked, pruned)}, err
 }
 
+func (c courier) unsent(epoch string, cur position) ([]transition, position, error) {
+	for listed := 1; ; listed++ {
+		seqs, err := c.box.seqs()
+		if err != nil {
+			return nil, cur, err
+		}
+		events, err := c.box.load(slices.DeleteFunc(seqs, func(seq int64) bool { return seq <= cur.Seq }))
+		if !errors.Is(err, os.ErrNotExist) {
+			return events, cur, err
+		}
+		if listed == 2 {
+			return nil, cur, fmt.Errorf("an event above the pruned mark is gone: refusing to send a hole: %w", err)
+		}
+		pruned, err := c.box.prunedThrough(epoch)
+		if err != nil {
+			return nil, cur, err
+		}
+		cur.Seq = max(cur.Seq, pruned)
+	}
+}
+
 func (c courier) flush(ctx context.Context) error {
 	epoch, err := c.box.epoch()
 	if errors.Is(err, os.ErrNotExist) {
@@ -258,7 +280,7 @@ func (c courier) flush(ctx context.Context) error {
 		room = min(room, d.BatchMax)
 	}
 	var batch []transition
-	events, err := c.box.load(seqs)
+	events, cur, err := c.unsent(epoch, cur)
 	if err != nil {
 		return err
 	}
@@ -267,7 +289,7 @@ func (c courier) flush(ctx context.Context) error {
 		size = snapshotRecord(snap).rowBytes()
 	}
 	for _, t := range events {
-		if t.Seq <= cur.Seq || len(batch) == room {
+		if len(batch) == room {
 			continue
 		}
 		if size += eventRecord(t.bounded()).rowBytes(); size > requestByteMax {

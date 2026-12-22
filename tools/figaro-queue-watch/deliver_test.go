@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -126,6 +127,73 @@ func TestTheCourierWritesOnlyItsOwnDirectory(t *testing.T) {
 	}
 	if got, _ := post.acked(head.Epoch); got.Seq != 3 {
 		t.Fatalf("acked %d, want 3", got.Seq)
+	}
+}
+
+func TestAnEventThatGoesBetweenTheListAndTheRead(t *testing.T) {
+	gone := func(t *testing.T, box outbox, seq int64) {
+		if err := os.Remove(box.eventPath(seq)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("nowhere", box.eventPath(seq)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, row := range []struct {
+		name  string
+		acked int64
+		race  func(*testing.T, outbox, string)
+		sent  []int64
+		hole  bool
+	}{
+		{name: "at or below the ack it is not needed", acked: 2, sent: []int64{3},
+			race: func(t *testing.T, box outbox, _ string) { gone(t, box, 1) }},
+		{name: "a prune between the two moves the mark: listed again and the rest is sent", sent: []int64{3},
+			race: func(t *testing.T, box outbox, epoch string) {
+				first, err := os.ReadFile(box.eventPath(1))
+				if err != nil {
+					t.Fatal(err)
+				}
+				os.Remove(box.eventPath(1))
+				if err := syscall.Mkfifo(box.eventPath(1), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				go func() {
+					w, err := os.OpenFile(box.eventPath(1), os.O_WRONLY, 0)
+					if err != nil {
+						return
+					}
+					defer w.Close()
+					writeJSONAtomic(box.prunedPath(), position{Epoch: epoch, Seq: 2})
+					os.Remove(box.eventPath(2))
+					w.Write(first)
+				}()
+			}},
+		{name: "above the mark it is a hole and nothing is sent", hole: true,
+			race: func(t *testing.T, box outbox, _ string) { gone(t, box, 2) }},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir, deliver := t.TempDir(), filepath.Join(t.TempDir(), "deliver")
+			box, head := seedOutbox(t, dir, flips("a", "-a", "b"))
+			if row.acked > 0 {
+				if err := writeJSONAtomic(deliveryPath(deliver), delivery{Epoch: head.Epoch, Acked: row.acked, Sent: 3}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			snk := &fakeSink{stored: map[string]map[int64]string{head.Epoch: {1: "x", 2: "x"}}, applied: map[string]int64{head.Epoch: 2}}
+			row.race(t, box, head.Epoch)
+			err := courier{box: box, status: filepath.Join(dir, "status.json"), state: deliver, sink: snk}.flush(context.Background())
+			if row.hole != (err != nil) || row.hole && (!strings.Contains(err.Error(), "refusing to send a hole") || snk.calls != 0) {
+				t.Fatalf("flush %v after %d sends, hole wanted %v", err, snk.calls, row.hole)
+			}
+			var sent []int64
+			for _, e := range snk.sent {
+				sent = append(sent, e.Seq)
+			}
+			if !slices.Equal(sent, row.sent) {
+				t.Fatalf("sent %v, want %v", sent, row.sent)
+			}
+		})
 	}
 }
 

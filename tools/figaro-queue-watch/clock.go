@@ -229,6 +229,13 @@ func (c *clock) judgeDelivery(seen *summary, box outbox, prev status, found bool
 	if dl.Conflict != "" {
 		seen.issue("ack_conflict", "outbox", "ack")
 	}
+	holed, err := box.holed(dl.Epoch, dl.Acked)
+	if err != nil {
+		return 0, err
+	}
+	if holed {
+		seen.issue("outbox_hole", "outbox", "events")
+	}
 	if dl.CorruptAt > 0 && tick-dl.CorruptAt <= 1 {
 		seen.issue(ackCorrupt, "outbox", "ack")
 	}
