@@ -1,5 +1,5 @@
 {
-  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. 'skew' moves this host's clock off the real one, by minutes, for that step. 'record' overwrites keys of delivery.json. 'lose_record' deletes delivery.json. 'batch' caps the records of one request. With 'agent_only' the clock does not tick before the agent runs, with 'no_prune_after' it does not prune after it. 'restore_to' puts the receiver back to an older cursor. The token command runs at most once per run and never while the agent waits. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
+  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. 'slow_s' is how long after the start of the run its request ends. 'skew' moves this host's clock off the real one, by minutes, for that step. 'record' overwrites keys of delivery.json. 'lose_record' deletes delivery.json. 'batch' caps the records of one request. With 'agent_only' the clock does not tick before the agent runs, with 'no_prune_after' it does not prune after it. 'restore_to' puts the receiver back to an older cursor. The token command runs at most once per run and never while the agent waits. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
   "scenarios": [
     {
       "name": "REV 4: 9 lands before 8 so the ack stays 7; 8 lands and the ack is 9; a stale replay and a duplicate change nothing; a receiver restart keeps the cursor",
@@ -116,11 +116,19 @@
       ]
     },
     {
-      "name": "six failures in a row wait 5, 10, 20, 40, 60 and 60 minutes, token command and POST alike; a success clears the count",
+      "name": "one failed send, 50 seconds into its run, does not cost the next run: accepted sends are 600 s apart, under the 900 s of a missed scan",
+      "steps": [
+        {"append": 1, "want": {"acked": 1}},
+        {"append": 1, "status": 500, "slow_s": 50, "want": {"requests": 1, "error": true, "failures": 1, "acked": 1}},
+        {"want": {"requests": 1, "sent": [2], "acked": 2, "failures": 0, "kept": []}}
+      ]
+    },
+    {
+      "name": "six failures in a row wait 4, 10, 20, 40, 60 and 60 minutes, token command and POST alike; a success clears the count",
       "steps": [
         {"append": 1, "token_fail": true, "want": {"token_runs": 1, "requests": 0, "error": true, "failures": 1}},
-        {"after": 4, "want": {"token_runs": 0, "requests": 0, "waiting": true, "failures": 1}},
-        {"after": 1, "status": 500, "want": {"token_runs": 1, "requests": 1, "error": true, "failures": 2}},
+        {"after": 3, "want": {"token_runs": 0, "requests": 0, "waiting": true, "failures": 1}},
+        {"after": 2, "status": 500, "want": {"token_runs": 1, "requests": 1, "error": true, "failures": 2}},
         {"after": 9, "want": {"token_runs": 0, "requests": 0, "waiting": true, "failures": 2}},
         {"after": 1, "token_fail": true, "want": {"token_runs": 1, "requests": 0, "error": true, "failures": 3}},
         {"after": 19, "want": {"token_runs": 0, "requests": 0, "waiting": true}},

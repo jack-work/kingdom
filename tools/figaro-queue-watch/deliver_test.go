@@ -255,12 +255,12 @@ func TestAFailureRecordsABoundedWaitAndError(t *testing.T) {
 		wait     time.Duration
 		conflict bool
 	}{
-		{name: "a Retry-After below the first wait does not shorten it", err: &refusal{status: 429, retry: 30 * time.Second}, wait: 5 * time.Minute},
+		{name: "a Retry-After below the first wait does not shorten it", err: &refusal{status: 429, retry: 30 * time.Second}, wait: 4 * time.Minute},
 		{name: "503 with Retry-After two hours waits two hours", err: &refusal{status: 503, retry: 2 * time.Hour}, wait: 2 * time.Hour},
 		{name: "a Retry-After of three days is held to 24 hours", err: &refusal{status: 429, retry: 72 * time.Hour}, wait: 24 * time.Hour},
-		{name: "409 holds the epoch", err: &refusal{status: 409, msg: "clock seq 9 reused with another event"}, wait: 5 * time.Minute, conflict: true},
-		{name: "a 409 that is not figscope's is an ordinary failure", err: &refusal{status: 409, msg: "<html> Error 1001 DNS resolution error"}, wait: 5 * time.Minute},
-		{name: "a network error waits five minutes", err: errors.New(strings.Repeat("x", 1000)), wait: 5 * time.Minute},
+		{name: "409 holds the epoch", err: &refusal{status: 409, msg: "clock seq 9 reused with another event"}, wait: 4 * time.Minute, conflict: true},
+		{name: "a 409 that is not figscope's is an ordinary failure", err: &refusal{status: 409, msg: "<html> Error 1001 DNS resolution error"}, wait: 4 * time.Minute},
+		{name: "a network error waits four minutes, less than the timer", err: errors.New(strings.Repeat("x", 1000)), wait: 4 * time.Minute},
 		{name: "the second failure in a row waits ten", err: errors.New("x"), before: 1, wait: 10 * time.Minute},
 		{name: "the third twenty", err: errors.New("x"), before: 2, wait: 20 * time.Minute},
 		{name: "the fourth forty", err: errors.New("x"), before: 3, wait: 40 * time.Minute},

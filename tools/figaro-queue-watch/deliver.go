@@ -36,6 +36,7 @@ type delivery struct {
 
 const (
 	retryAfterMax = 24 * time.Hour
+	firstWait     = 4 * time.Minute
 	backoffBase   = 5 * time.Minute
 	backoffMax    = time.Hour
 	lastErrorMax  = 300
@@ -53,6 +54,9 @@ func (r *refusal) Error() string { return fmt.Sprintf("scope-ingest answered %d:
 var errWaiting = errors.New("waiting after a failure: nothing sent, no token command run")
 
 func backoff(failures int) time.Duration {
+	if failures == 1 {
+		return firstWait
+	}
 	wait := backoffBase
 	for range failures - 1 {
 		wait = min(2*wait, backoffMax)

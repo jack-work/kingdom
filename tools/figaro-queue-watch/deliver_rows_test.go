@@ -64,6 +64,7 @@ type deliverStep struct {
 	Page       string                     `json:"page"`
 	TokenLeaks bool                       `json:"token_command_leaks"`
 	Skew       int                        `json:"skew"`
+	Slow       int                        `json:"slow_s"`
 	Record     map[string]json.RawMessage `json:"record"`
 	LoseRecord bool                       `json:"lose_record"`
 	AgentOnly  bool                       `json:"agent_only"`
@@ -271,9 +272,15 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 						token = leaks
 					}
 					snk := newHTTPSink(srv.URL+"/v1/logs", "merlin", token)
-					post := courier{box: box, status: filepath.Join(clockDir, "status.json"), state: agentDir, sink: snk, batch: sc.Batch, now: func() time.Time { return now }}
+					runsBefore := tokenRuns()
+					post := courier{box: box, status: filepath.Join(clockDir, "status.json"), state: agentDir, sink: snk, batch: sc.Batch, now: func() time.Time {
+						if tokenRuns() > runsBefore {
+							return now.Add(time.Duration(s.Slow) * time.Second)
+						}
+						return now
+					}}
 					var agentLog strings.Builder
-					clockBefore, runsBefore := treeOf(t, clockDir), tokenRuns()
+					clockBefore := treeOf(t, clockDir)
 					code := deliver(context.Background(), post, log.New(&agentLog, "", 0))
 					if after := treeOf(t, clockDir); !maps.Equal(clockBefore, after) {
 						t.Fatalf("%s: the agent changed the clock's directory", where)
