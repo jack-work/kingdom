@@ -390,7 +390,7 @@
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"reroute_fails": true}, "want": {"fault": true}},
     {"at": "2m", "world": {"reroute_fails": true}, "want": {"fault": true}},
     {"at": "4m", "world": {"reroute_fails_and_lands_after_the_run": true}, "want": {"fault": true, "sent": {"king": ["in three tries"]}}},
-    {"at": "6m", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Moved to copilot"]}}}
+    {"at": "6m", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["is on copilot/claude-opus-5.6 now, after my three tries", "!Moved to"]}}}
   ]},
   {"name": "act goes off right after a move: the shadow still delivers it", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
@@ -528,6 +528,21 @@
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
     {"at": "2m", "seats": {"Lead": {"provider": "rou2", "model": "claude-opus-5-6@auto"}}, "want": {"verdicts": {"Lead": "handled: moved"}, "sent": {"king": ["Lead"]}, "dropped_lines": 1}},
     {"at": "4m", "want": {"sent": {"king": ["Lead", "its route has changed"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "a seat that three tries could not move is put on Copilot by hand hours later: said as it is, no line to go on", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"reroute_fails": true}, "want": {"fault": true}},
+    {"at": "2m", "world": {"reroute_fails": true}, "want": {"fault": true}},
+    {"at": "4m", "world": {"reroute_fails": true}, "want": {"fault": true, "sent": {"king": ["in three tries"]}}},
+    {"at": "3h", "mode": "shadow", "seats": {"Lead": {"provider": "copilot", "model": "claude-opus-5.6"}}, "want": {"sent": {"king": ["is on copilot/claude-opus-5.6 now, after my three tries", "over two hours old, so I sent it no line", "!Moved to"]}}},
+    {"at": "182m", "want": {"verdicts": {"Lead": "on Copilot"}}}
+  ]},
+  {"name": "El Zapador is moved, the run dies and the next comes hours later: the Edge still checks him", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["zapador"], "fault": true}},
+    {"at": "3h", "want": {"verdicts": {"Zapador": "moved by an earlier run"}, "sent": {"edge": ["did not tell it to go on"], "king": ["Zapador", "a switch may be half done"]}}}
+  ]},
+  {"name": "the run dies after the reroute and the next comes hours later: reported, no line to go on", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
+    {"at": "3h", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"king": ["Moved to copilot", "over two hours old, so I sent it no line"]}}}
   ]}
  ]
 }

@@ -556,12 +556,15 @@ func (w *watcher) finish(ctx context.Context, v view, e *entry) bool {
 	if b.Provider != w.cfg.Provider {
 		return false
 	}
-	says := causeSays(e.Cause)
+	says, gaveUp := causeSays(e.Cause), e.Step == stepFailed
 	e.Step, e.At, e.To = stepMoved, w.now(), b.Provider+"/"+b.Model
 	w.dead[v.seat.Form] = false
 	r := report{Seat: v.seat.Name, Aria: v.holder.ID, Cause: says, To: e.To}
+	if gaveUp {
+		r.Cause, r.To, r.Note = "", "", "is on "+e.To+" now, after my three tries. It was dead: "+says+"."
+	}
 	if b.TTL != "0" {
-		r.Note = "Its system.ttl is " + orNone(b.TTL) + ", not 0."
+		r.Note = strings.TrimSpace(r.Note + " Its system.ttl is " + orNone(b.TTL) + ", not 0.")
 	}
 	about := &subject{Role: v.seat.Form, Aria: v.holder.ID, Failure: e.Failure, Provider: b.Provider}
 	holder, err := w.fig.Holder(ctx, v.seat.Form)
@@ -580,6 +583,8 @@ func (w *watcher) finish(ctx context.Context, v view, e *entry) bool {
 		for _, role := range tell {
 			w.sendLater(line{Role: role, About: about, Text: fmt.Sprintf("Seat failover (a program): %s (%s) FAILED midway (%s) and now runs on %s. I did not tell it to go on, because a switch may be half done. Please check that first, then wake it.", v.seat.Name, short(v.holder.ID), says, e.To)})
 		}
+	case w.now().Sub(e.Failed) > tooOld:
+		r.Note = strings.TrimSpace(r.Note + " Its failure is over two hours old, so I sent it no line to go on. It may need a hand.")
 	case unread != nil:
 		r.Note = strings.TrimSpace(r.Note + " I sent it no line to go on, because I could not read whether it also holds a seat where a switch may be half done. Please check it, then wake it.")
 	default:
