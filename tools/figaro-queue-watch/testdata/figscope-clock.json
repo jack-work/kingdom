@@ -1,0 +1,143 @@
+{
+  "about": "Clock path of the remote ingest (POST /v1/logs with Figscope-Clock: v1). Rows C1-C15, O1, F1, F2, B3 from 2026/12/20/figscope-clock-ack-design.md section 6, King rows from REV 5-7 of 2026/12/20/clock-watch-design-contract.md, and the consumed-file rows. Each step sends one request (or does what 'do' names) and states every answer it expects. Stream defaults to merlin, epoch to E, tenant is gluck (figscope-drop). Seq lists take [a, -b] for a..b. Ids are invented (c0ffee-<seq>).",
+  "cases": [
+    {"name": "C1 in order acks the contiguous run", "steps": [
+      {"range": [1, 7], "expect": {"status": 200, "ack": "E 7", "stored": [1, -7], "applied": 7, "max_seen": 7}}
+    ]},
+    {"name": "C2 C3 a gap holds the cursor until it fills", "steps": [
+      {"range": [1, 7], "expect": {"status": 200, "ack": "E 7"}},
+      {"events": [9], "expect": {"status": 200, "ack": "E 7", "stored": [1, -7, 9], "applied": 7, "max_seen": 9}},
+      {"events": [8], "expect": {"status": 200, "ack": "E 9", "stored": [1, -9], "applied": 9, "max_seen": 9}}
+    ]},
+    {"name": "C4 a stale replay changes nothing", "steps": [
+      {"range": [1, 9], "expect": {"status": 200, "ack": "E 9"}},
+      {"events": [5], "expect": {"status": 200, "ack": "E 9", "stored": [1, -9], "applied": 9}}
+    ]},
+    {"name": "C5 a duplicate of the newest is a no-op", "steps": [
+      {"range": [1, 9], "expect": {"status": 200, "ack": "E 9"}},
+      {"events": [9], "expect": {"status": 200, "ack": "E 9", "stored": [1, -9], "applied": 9}}
+    ]},
+    {"name": "C6 a seq reused with another event is refused whole", "steps": [
+      {"range": [1, 9], "expect": {"status": 200, "ack": "E 9"}},
+      {"events": [10, [9, "c0ffee-other"]], "expect": {"status": 409, "stored": [1, -9], "applied": 9, "max_seen": 9}}
+    ]},
+    {"name": "C7 a new epoch has its own cursor and leaves the old one", "steps": [
+      {"range": [1, 9], "expect": {"status": 200, "ack": "E 9"}},
+      {"epoch": "F", "events": [1], "expect": {"status": 200, "ack": "F 1", "stored": [1], "applied": 1}},
+      {"events": [9], "expect": {"status": 200, "ack": "E 9", "applied": 9}}
+    ]},
+    {"name": "C8 a failed commit stores nothing and acks nothing", "steps": [
+      {"range": [1, 3], "expect": {"status": 200, "ack": "E 3"}},
+      {"range": [4, 6], "fail_commit": true, "expect": {"status": 503, "ack": "", "stored": [1, -3], "applied": 3, "max_seen": 3}},
+      {"range": [4, 6], "expect": {"status": 200, "ack": "E 6", "stored": [1, -6]}}
+    ]},
+    {"name": "C9 a reply lost after a real commit: the resend is a no-op with the same ack", "steps": [
+      {"range": [1, 3], "expect": {"status": 200, "ack": "E 3"}},
+      {"do": "lose-reply", "range": [4, 6]},
+      {"range": [4, 6], "expect": {"status": 200, "ack": "E 6", "stored": [1, -6], "applied": 6, "max_seen": 6}}
+    ]},
+    {"name": "C10 a restart reloads the cursor", "steps": [
+      {"range": [1, 7], "expect": {"status": 200, "ack": "E 7"}},
+      {"events": [9], "expect": {"status": 200, "ack": "E 7"}},
+      {"do": "reopen"},
+      {"events": [9], "expect": {"status": 200, "ack": "E 7", "stored": [1, -7, 9], "applied": 7, "max_seen": 9}},
+      {"events": [8], "expect": {"status": 200, "ack": "E 9"}}
+    ]},
+    {"name": "C11 a cap full of acked rows of the same epoch stops acks and drops nothing", "logical": 6000, "steps": [
+      {"do": "fill", "fill": {"from": 1, "pad": 0}, "expect": {}},
+      {"next": true, "pad": 40, "expect": {"status": 503, "ack": ""}}
+    ]},
+    {"name": "C12 the clock header on a local listener is refused", "steps": [
+      {"listener": "local", "events": [1], "expect": {"status": 403, "ack": "", "clock_empty": true, "ordinary_logs": 0}}
+    ]},
+    {"name": "C13 the clock header on traces or metrics is refused", "steps": [
+      {"path": "/v1/metrics", "events": [1], "expect": {"status": 400, "ack": "", "clock_empty": true}},
+      {"path": "/v1/traces", "events": [1], "expect": {"status": 400, "ack": "", "clock_empty": true}}
+    ]},
+    {"name": "C14 malformed clock requests store nothing", "steps": [
+      {"events": [1, 2], "bad": "no-seq", "expect": {"status": 400, "ack": "", "clock_empty": true}},
+      {"events": [1, 2], "bad": "two-streams", "expect": {"status": 400, "ack": "", "clock_empty": true}},
+      {"events": [1], "pad": 1100, "expect": {"status": 400, "ack": "", "clock_empty": true}},
+      {"range": [1, 2000], "pad": 700, "expect": {"status": 413, "ack": "", "clock_empty": true}},
+      {"range": [1, 2001], "expect": {"status": 400, "ack": "", "clock_empty": true}}
+    ]},
+    {"name": "C15 the header selects only with exactly one v1", "steps": [
+      {"header": "v2", "events": [1], "expect": {"status": 400, "ack": "", "clock_empty": true}},
+      {"twice": true, "events": [1], "expect": {"status": 400, "ack": "", "clock_empty": true}},
+      {"listener": "disabled", "events": [1], "expect": {"status": 403, "ack": "", "ordinary_logs": 0}},
+      {"events": [1], "expect": {"status": 200, "ack": "E 1"}}
+    ]},
+    {"name": "O1 ordinary logs carrying clock attributes never reach the clock store", "steps": [
+      {"header": "", "events": [1, 2], "expect": {"status": 200, "ack": "", "ordinary_logs": 2, "clock_empty": true}}
+    ]},
+    {"name": "F1 the forwarder never sets the clock header", "kind": "forwarder"},
+    {"name": "F2 forward.go never names the clock header", "kind": "source-guard"},
+    {"name": "B3 budget and retention pruning never touch clock rows, and the budget counts the clock files", "kind": "budget"},
+
+    {"name": "K idle epoch: a snapshot alone gives freshness and ack 0", "steps": [
+      {"snapshot": {"t": 1797800000000000000, "seq": 0}, "expect": {"status": 200, "ack": "E 0", "applied": 0, "max_seen": 0, "latest_seq": 0, "stored": []}},
+      {"snapshot": {"t": 1797700000000000000, "seq": 5}, "expect": {"status": 200, "ack": "E 0", "latest_seq": 0}},
+      {"snapshot": {"t": 1797900000000000000, "seq": 3}, "expect": {"status": 200, "ack": "E 0", "latest_seq": 3}}
+    ]},
+    {"name": "K duplicate after prune is acked as applied, not reinserted, not 409", "steps": [
+      {"range": [1, 5], "expect": {"status": 200, "ack": "E 5"}},
+      {"do": "consumed", "consumed": "gluck merlin E 5\n", "expect": {"pruned": 5, "stored": []}},
+      {"events": [[3, "c0ffee-3"]], "expect": {"status": 200, "ack": "E 5", "stored": [], "applied": 5}},
+      {"events": [[3, "c0ffee-other"]], "expect": {"status": 200, "ack": "E 5", "stored": []}}
+    ]},
+    {"name": "K 7/9/8 under pressure: 9 is evicted, ack 8, the gap stays visible", "logical": 6000, "steps": [
+      {"range": [1, 7], "expect": {"status": 200, "ack": "E 7"}},
+      {"events": [9], "pad": 100, "expect": {"status": 200, "ack": "E 7", "stored": [1, -7, 9]}},
+      {"do": "fill", "stream": "filler", "fill": {"from": 1, "pad": 0}, "expect": {}},
+      {"events": [8], "pad": 50, "expect": {"status": 200, "ack": "E 8", "stored": [1, -8], "applied": 8, "max_seen": 9}},
+      {"events": [9], "pad": 100, "expect": {"status": 503, "ack": "", "stored": [1, -8], "applied": 8}}
+    ]},
+    {"name": "K 7/9/8 with room: 9 is kept, ack 9", "steps": [
+      {"range": [1, 7], "expect": {"status": 200, "ack": "E 7"}},
+      {"events": [9], "pad": 100, "expect": {"status": 200, "ack": "E 7"}},
+      {"events": [8], "pad": 50, "expect": {"status": 200, "ack": "E 9", "stored": [1, -9], "applied": 9, "max_seen": 9}}
+    ]},
+    {"name": "K a failed commit after eviction rolls the eviction back", "logical": 6000, "steps": [
+      {"range": [1, 7], "expect": {"status": 200, "ack": "E 7"}},
+      {"events": [9], "pad": 100, "expect": {"status": 200, "ack": "E 7"}},
+      {"do": "fill", "stream": "filler", "fill": {"from": 1, "pad": 0}, "expect": {}},
+      {"events": [8], "pad": 50, "fail_commit": true, "expect": {"status": 503, "ack": "", "stored": [1, -7, 9], "applied": 7, "max_seen": 9}}
+    ]},
+    {"name": "K a cap held by a previous epoch's acked rows: 503, no ack, no progress", "logical": 6000, "steps": [
+      {"do": "fill", "epoch": "D", "fill": {"from": 1, "pad": 0}, "expect": {}},
+      {"events": [1], "pad": 40, "expect": {"status": 503, "ack": "", "stored": []}},
+      {"epoch": "D", "events": [1], "expect": {"status": 200}}
+    ]},
+    {"name": "K a maximal missing batch makes progress under a full cap", "logical": 600000, "steps": [
+      {"events": [1], "expect": {"status": 200, "ack": "E 1"}},
+      {"do": "fill", "fill": {"from": 3000, "pad": 0}, "expect": {"applied": 1}},
+      {"range": [2, 2001], "expect": {"status": 200, "ack": "E 2001", "applied": 2001}}
+    ]},
+
+    {"name": "R consumed file missing prunes nothing", "steps": [
+      {"range": [1, 5], "expect": {"status": 200, "ack": "E 5"}},
+      {"do": "consumed", "expect": {"pruned": 0, "stored": [1, -5]}}
+    ]},
+    {"name": "R consumed file naming one stream prunes that stream only", "steps": [
+      {"range": [1, 3], "expect": {"status": 200}},
+      {"stream": "spare", "range": [1, 3], "expect": {"status": 200}},
+      {"do": "consumed", "consumed": "gluck merlin E 3\n", "expect": {"pruned": 3, "stored": [], "stored_in": {"stream": "spare", "epoch": "E", "seqs": [1, -3]}}}
+    ]},
+    {"name": "R a stale consumed cursor prunes up to it only", "steps": [
+      {"range": [1, 5], "expect": {"status": 200}},
+      {"do": "consumed", "consumed": "gluck merlin E 2\n", "expect": {"pruned": 2, "stored": [3, -5], "applied": 5}}
+    ]},
+    {"name": "R a consumed cursor past applied never prunes buffered rows or the cursor", "steps": [
+      {"range": [1, 5], "expect": {"status": 200}},
+      {"events": [7], "expect": {"status": 200, "ack": "E 5"}},
+      {"do": "consumed", "consumed": "gluck merlin E 9\n", "expect": {"pruned": 5, "stored": [7], "applied": 5, "max_seen": 7}}
+    ]},
+    {"name": "R a malformed line prunes nothing for its stream", "steps": [
+      {"range": [1, 3], "expect": {"status": 200}},
+      {"stream": "spare", "range": [1, 3], "expect": {"status": 200}},
+      {"do": "consumed", "consumed": "gluck merlin E three\ngluck spare E 3\n", "expect": {"pruned": 3, "stored": [1, -3], "stored_in": {"stream": "spare", "epoch": "E", "seqs": []}}},
+      {"do": "consumed", "consumed": "gluck merlin E 3 extra\n", "expect": {"pruned": 0, "stored": [1, -3]}},
+      {"do": "consumed", "consumed": "gluck merlin E 3\ngluck merlin E 2\n", "expect": {"pruned": 0, "stored": [1, -3]}}
+    ]}
+  ]
+}

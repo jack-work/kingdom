@@ -1,0 +1,113 @@
+{
+  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
+  "scenarios": [
+    {
+      "name": "REV 4: 9 lands before 8 so the ack stays 7; 8 lands and the ack is 9; a stale replay and a duplicate change nothing; a receiver restart keeps the cursor",
+      "steps": [
+        {"append": 7, "want": {"requests": 1, "sent": [1, 2, 3, 4, 5, 6, 7], "acked": 7, "applied": 7, "kept": []}},
+        {"append": 2, "drop": [8], "want": {"requests": 1, "sent": [8, 9], "acked": 7, "applied": 7, "stored": [1, 2, 3, 4, 5, 6, 7, 9], "kept": [8, 9]}},
+        {"want": {"requests": 1, "sent": [8, 9], "acked": 9, "applied": 9, "stored": [1, 2, 3, 4, 5, 6, 7, 8, 9], "kept": []}},
+        {"replay": 0, "want": {"replay_ack": "E 9", "requests": 1, "sent": [], "acked": 9, "applied": 9, "stored": [1, 2, 3, 4, 5, 6, 7, 8, 9]}},
+        {"append": 1, "lose_reply": true, "want": {"requests": 1, "sent": [10], "error": true, "acked": 9, "applied": 10, "failures": 1, "kept": [10]}},
+        {"want": {"requests": 1, "sent": [10], "acked": 10, "applied": 10, "failures": 0, "kept": []}},
+        {"append": 1, "restart": true, "want": {"requests": 1, "sent": [11], "acked": 11, "applied": 11, "kept": []}}
+      ]
+    },
+    {
+      "name": "REV 4: Spain down: nothing is acked or pruned, ack_missing after more than three ticks, then everything goes out in order",
+      "steps": [
+        {"append": 3, "want": {"acked": 3, "kept": [], "ack_missing": false}},
+        {"append": 2, "down": true, "want": {"requests": 0, "error": true, "acked": 3, "kept": [4, 5], "failures": 1, "ack_missing": false}},
+        {"down": true, "want": {"error": true, "acked": 3, "kept": [4, 5], "failures": 2, "ack_missing": false}},
+        {"down": true, "want": {"error": true, "acked": 3, "kept": [4, 5], "failures": 3, "ack_missing": false}},
+        {"down": true, "want": {"error": true, "acked": 3, "kept": [4, 5], "failures": 4, "ack_missing": true}},
+        {"want": {"requests": 1, "sent": [4, 5], "acked": 5, "kept": [], "failures": 0, "ack_missing": true}},
+        {"want": {"requests": 1, "sent": [], "acked": 5, "ack_missing": false}}
+      ]
+    },
+    {
+      "name": "REV 4: a wiped outbox starts a new epoch at seq 1; an ack naming another epoch is refused",
+      "steps": [
+        {"append": 3, "want": {"acked": 3, "applied": 3}},
+        {"wipe": true, "append": 2, "want": {"new_epoch": true, "sent": [1, 2], "acked": 2, "applied": 2, "stored": [1, 2], "kept": []}},
+        {"append": 1, "ack_epoch": "0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld00", "want": {"sent": [3], "error": true, "acked": 2, "applied": 3, "failures": 1, "kept": [3]}},
+        {"want": {"sent": [3], "acked": 3, "failures": 0, "kept": []}}
+      ]
+    },
+    {
+      "name": "REV 4a: a failed commit, an ack above the highest sent, two ack headers and a 2xx with none: nothing delivered, nothing pruned",
+      "steps": [
+        {"append": 2, "want": {"acked": 2}},
+        {"append": 1, "fail_commit": true, "want": {"sent": [3], "error": true, "acked": 2, "applied": 2, "failures": 1, "kept": [3]}},
+        {"ack_above": true, "want": {"sent": [3], "error": true, "acked": 2, "applied": 3, "failures": 2, "kept": [3]}},
+        {"ack_headers": 2, "want": {"sent": [3], "error": true, "acked": 2, "failures": 3, "kept": [3]}},
+        {"ack_headers": 0, "want": {"sent": [3], "error": true, "acked": 2, "failures": 4, "kept": [3], "ack_missing": true}},
+        {"want": {"sent": [3], "acked": 3, "failures": 0, "kept": [], "ack_missing": true}},
+        {"want": {"sent": [], "acked": 3, "ack_missing": false}}
+      ]
+    },
+    {
+      "name": "REV 6b: 7/9/8 under a full cap: 8 evicts the buffered 9 and the ack is 8; 9 gets no false ack while the cap is full; once the old rows are consumed 9 lands",
+      "logical": 8000,
+      "steps": [
+        {"append": 7, "want": {"acked": 7, "applied": 7}},
+        {"append": 2, "drop": [8], "want": {"sent": [8, 9], "acked": 7, "applied": 7, "stored": [1, 2, 3, 4, 5, 6, 7, 9], "kept": [8, 9]}},
+        {"fill": "filler", "want": {"sent": [8, 9], "acked": 8, "applied": 8, "stored": [1, 2, 3, 4, 5, 6, 7, 8], "kept": [9]}},
+        {"want": {"sent": [9], "acked": 8, "applied": 8, "stored": [1, 2, 3, 4, 5, 6, 7, 8], "kept": [9]}},
+        {"consume": "filler", "want": {"sent": [9], "acked": 9, "applied": 9, "kept": []}}
+      ]
+    },
+    {
+      "name": "a failing token command: no request, stderr capped in the log, ack_missing after more than three ticks",
+      "steps": [
+        {"append": 1, "want": {"acked": 1}},
+        {"append": 1, "token_fail": true, "want": {"requests": 0, "error": true, "log_has": "token command failed, nothing sent", "acked": 1, "failures": 1, "kept": [2], "ack_missing": false}},
+        {"token_fail": true, "want": {"requests": 0, "error": true, "failures": 2}},
+        {"token_fail": true, "want": {"requests": 0, "error": true, "failures": 3, "ack_missing": false}},
+        {"token_fail": true, "want": {"requests": 0, "error": true, "failures": 4, "kept": [2], "ack_missing": true}},
+        {"want": {"requests": 1, "sent": [2], "acked": 2, "failures": 0, "kept": []}}
+      ]
+    },
+    {
+      "name": "a 1 MiB logical cap, below what one full request carries: the 1999 events all go out, the receiver stores what fits and acks only that far",
+      "logical": 1048576,
+      "steps": [
+        {"append": 2000, "want": {"requests": 1, "sent": [1, -1999], "acked": 1840, "applied": 1840, "kept": [1841, -2000]}}
+      ]
+    },
+    {
+      "name": "1999 events and the snapshot make one request of 2000 records; the 2000th waits for the next run",
+      "steps": [
+        {"append": 2000, "want": {"requests": 1, "sent": [1, -1999], "acked": 1999, "applied": 1999, "kept": [2000]}},
+        {"want": {"requests": 1, "sent": [2000], "acked": 2000, "applied": 2000, "kept": []}}
+      ]
+    },
+    {
+      "name": "a 413 halves the batch until the receiver takes it",
+      "request_max": 2000,
+      "steps": [
+        {"append": 8, "want": {"requests": 1, "sent": [1, -8], "error": true, "acked": 0, "failures": 1, "kept": [1, -8]}},
+        {"want": {"requests": 1, "sent": [1, -4], "error": true, "acked": 0, "failures": 2}},
+        {"want": {"requests": 1, "sent": [1, 2], "acked": 2, "failures": 0, "kept": [3, -8]}},
+        {"want": {"requests": 1, "sent": [3, 4], "acked": 4, "kept": [5, -8]}}
+      ]
+    },
+    {
+      "name": "a 409: Spain holds another event at a seq, the epoch is held and nothing is sent on it again",
+      "steps": [
+        {"append": 2, "want": {"acked": 2}},
+        {"append": 1, "conflict_at": 3, "want": {"requests": 1, "sent": [3], "error": true, "conflict": true, "failures": 1, "acked": 2, "kept": [3]}},
+        {"append": 1, "want": {"requests": 0, "error": true, "conflict": true, "acked": 2, "kept": [3, 4]}}
+      ]
+    },
+    {
+      "name": "a 429 with Retry-After: no request and no token before the time, the first run after it sends",
+      "steps": [
+        {"append": 1, "want": {"acked": 1}},
+        {"append": 1, "status": 429, "retry_after": "600", "want": {"requests": 1, "sent": [2], "error": true, "failures": 1, "acked": 1}},
+        {"token_fail": true, "want": {"requests": 0, "waiting": true, "failures": 1, "acked": 1, "kept": [2]}},
+        {"want": {"requests": 1, "sent": [2], "acked": 2, "failures": 0, "kept": []}}
+      ]
+    }
+  ]
+}
