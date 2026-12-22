@@ -607,7 +607,10 @@
             ProtectSystem = "strict";
             ProtectHome = "read-only";
             StateDirectory = "figaro-clock-deliver";
-            TemporaryFileSystem = "%t:ro";
+            TemporaryFileSystem = [
+              "%t:ro"
+              "/dev/shm"
+            ];
             BindReadOnlyPaths = "-%t/hush/agent.sock";
             PrivateTmp = true;
             PrivateDevices = true;
