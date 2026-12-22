@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,6 +26,8 @@ const (
 	lostHold      = time.Hour
 	copyAfter     = 10 * time.Minute
 	clockSlack    = time.Minute
+	alarmStale    = 10 * time.Minute
+	alarmPatience = 20 * time.Minute
 	statusVersion = 1
 )
 
@@ -41,6 +45,7 @@ type config struct {
 	Seats    []seat `json:"seats"`
 
 	Second []string `json:"second_readers,omitempty"`
+	Alarm  string   `json:"alarm_state,omitempty"`
 }
 
 type options struct {
@@ -161,6 +166,7 @@ func (w *watcher) run(ctx context.Context, now time.Time, st *status) error {
 	for _, s := range w.cfg.Seats {
 		st.Seats = append(st.Seats, w.visit(ctx, s, arias))
 	}
+	w.watchAlarm(now)
 	w.writeReport(now)
 	if w.save() == nil {
 		w.deliver(ctx)
@@ -203,6 +209,33 @@ func (w *watcher) openLedger(now time.Time) error {
 	led.movesWithin(now, capWindow)
 	led.forgetOld(now)
 	return nil
+}
+
+func (w *watcher) watchAlarm(now time.Time) {
+	const key = "alarm"
+	if w.cfg.Alarm == "" {
+		return
+	}
+	var alarm struct {
+		LastRun time.Time `json:"last_run"`
+	}
+	raw, err := os.ReadFile(w.cfg.Alarm)
+	if err == nil {
+		err = json.Unmarshal(raw, &alarm)
+	}
+	if age := now.Sub(alarm.LastRun); err == nil && age <= alarmStale && age >= -clockSlack {
+		delete(w.led.Entries, key)
+		return
+	}
+	e := w.led.Entries[key]
+	if e == nil || e.Shadow && w.opt.act {
+		e = &entry{Step: stepSeen, Failed: now, At: now, Shadow: !w.opt.act}
+		w.led.Entries[key] = e
+	}
+	if e.Step == stepSeen && now.Sub(e.At) >= alarmPatience && !w.paused() {
+		e.Step = stepTold
+		w.tell(report{Seat: "The failover alarm", Note: "has not run for half an hour. If I fall silent now, nobody hears it: systemctl --user status figaro-failover-alarm.timer."})
+	}
 }
 
 func (w *watcher) holdsQuietSeat(ctx context.Context, id, visited string) (tell []string, quiet bool, unread error) {

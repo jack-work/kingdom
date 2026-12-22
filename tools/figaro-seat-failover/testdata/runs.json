@@ -605,6 +605,23 @@
   ]},
   {"name": "the Edge's role names its holder by a word: nobody knows who is quiet, so no line to go on", "runs": [
     {"at": "0m", "seats": {"Edge": {"target_aria": "abandoned-litter"}, "Lead": {"fails": "held"}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Edge": "skipped"}, "sent": {"king": ["Lead", "I could not read whether it also holds a seat", "Edge names its holder"]}}}
+  ]},
+  {"name": "the alarm stops: the King hears it once, and again if it comes back and stops", "with_alarm": true, "runs": [
+    {"at": "0m", "world": {"alarm_ran": "-4m"}, "want": {}},
+    {"at": "8m", "want": {}},
+    {"at": "26m", "want": {}},
+    {"at": "28m", "want": {"sent": {"king": ["The failover alarm has not run for half an hour"]}}},
+    {"at": "60m", "want": {}},
+    {"at": "62m", "world": {"alarm_ran": "61m"}, "want": {}},
+    {"at": "72m", "want": {}},
+    {"at": "92m", "want": {"sent": {"king": ["The failover alarm has not run"]}}}
+  ]},
+  {"name": "the alarm has never run: twenty minutes first, then the King; in shadow the log alone", "with_alarm": true, "mode": "shadow", "runs": [
+    {"at": "0m", "want": {}},
+    {"at": "18m", "want": {}},
+    {"at": "20m", "want": {"logs": ["SHADOW would tell the King", "The failover alarm has not run"]}},
+    {"at": "22m", "mode": "act", "want": {}},
+    {"at": "42m", "mode": "act", "want": {"sent": {"king": ["The failover alarm has not run"]}}}
   ]}
  ]
 }

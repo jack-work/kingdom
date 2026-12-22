@@ -28,6 +28,7 @@ type row struct {
 	Ask   *bool    `json:"second_try"`
 	Texts []string `json:"texts"`
 	Lost  string   `json:"ledger"`
+	Alarm bool     `json:"with_alarm"`
 	Runs  []runRow `json:"runs"`
 }
 
@@ -74,6 +75,7 @@ type worldChange struct {
 	Pause           *bool                 `json:"paused"`
 	PauseAfter      int                   `json:"pause_after_moves"`
 	PauseAfterSends int                   `json:"pause_after_sends"`
+	AlarmRan        string                `json:"alarm_ran"`
 
 	// Which reads of a role's form fail in this run, counted from 1; 0 is each of them.
 	Unreadable map[string][]int `json:"unreadable_role_reads"`
@@ -410,7 +412,16 @@ func (w *world) step(t *testing.T, r row, s runRow, where string) {
 		opt.texts = r.Texts
 	}
 	var logs bytes.Buffer
-	code := runOnce(testConfig(), opt, w.dir, w, func() time.Time { return w.now }, log.New(&logs, "", 0))
+	cfg := testConfig()
+	if r.Alarm {
+		cfg.Alarm = filepath.Join(w.dir, "alarm-state")
+	}
+	if ran := s.World.AlarmRan; ran != "" {
+		if err := writeJSON(cfg.Alarm, map[string]time.Time{"last_run": clock(t, ran)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code := runOnce(cfg, opt, w.dir, w, func() time.Time { return w.now }, log.New(&logs, "", 0))
 	if (code == exitFault) != s.Want.Fault {
 		t.Errorf("%s: exit %d, want a fault: %v\n%s", where, code, s.Want.Fault, &logs)
 	}

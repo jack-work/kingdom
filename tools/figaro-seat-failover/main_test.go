@@ -86,6 +86,8 @@ func TestSeatsFile(t *testing.T) {
 		{"second readers", strings.Replace(good, `"seats"`, `"second_readers":["@90000006000000000000000000000000"],"seats"`, 1), true},
 		{"the King as his own second reader", strings.Replace(good, `"seats"`, `"second_readers":["@90000001"],"seats"`, 1), false},
 		{"a second reader by name", strings.Replace(good, `"seats"`, `"second_readers":["Edge"],"seats"`, 1), false},
+		{"the alarm's state", strings.Replace(good, `"seats"`, `"alarm_state":"/s/alarm.json","seats"`, 1), true},
+		{"the alarm's state by a short path", strings.Replace(good, `"seats"`, `"alarm_state":"alarm.json","seats"`, 1), false},
 		{"no seats", `{"king":"","outfit":"o","provider":"p","seats":[]}`, false},
 		{"not JSON", `seats`, false},
 	} {

@@ -165,6 +165,9 @@ func loadConfig(path string) (config, error) {
 			return c, fmt.Errorf("seats %s: second reader %q is no exact form id, or is the King", path, r)
 		}
 	}
+	if c.Alarm != "" && !filepath.IsAbs(c.Alarm) {
+		return c, fmt.Errorf("seats %s: the alarm's state %q is no absolute path", path, c.Alarm)
+	}
 	if c.Seats[0].Form != c.King {
 		return c, fmt.Errorf("seats %s: the King's seat %q must come first", path, c.King)
 	}
