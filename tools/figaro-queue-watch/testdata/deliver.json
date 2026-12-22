@@ -1,5 +1,5 @@
 {
-  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
+  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
   "scenarios": [
     {
       "name": "REV 4: 9 lands before 8 so the ack stays 7; 8 lands and the ack is 9; a stale replay and a duplicate change nothing; a receiver restart keeps the cursor",
@@ -52,9 +52,9 @@
       "steps": [
         {"append": 7, "want": {"acked": 7, "applied": 7}},
         {"append": 2, "drop": [8], "want": {"sent": [8, 9], "acked": 7, "applied": 7, "stored": [1, 2, 3, 4, 5, 6, 7, 9], "kept": [8, 9]}},
-        {"fill": "filler", "want": {"sent": [8, 9], "acked": 8, "applied": 8, "stored": [1, 2, 3, 4, 5, 6, 7, 8], "kept": [9]}},
-        {"want": {"sent": [9], "acked": 8, "applied": 8, "stored": [1, 2, 3, 4, 5, 6, 7, 8], "kept": [9]}},
-        {"consume": "filler", "want": {"sent": [9], "acked": 9, "applied": 9, "kept": []}}
+        {"fill": "filler", "want": {"sent": [8, 9], "acked": 8, "applied": 8, "stored": [1, 2, 3, 4, 5, 6, 7, 8], "kept": [9], "ack_missing": false}},
+        {"want": {"sent": [9], "acked": 8, "applied": 8, "stored": [1, 2, 3, 4, 5, 6, 7, 8], "kept": [9], "ack_missing": false}},
+        {"consume": "filler", "want": {"sent": [9], "acked": 9, "applied": 9, "kept": [], "ack_missing": false}}
       ]
     },
     {
@@ -72,7 +72,7 @@
       "name": "a 1 MiB logical cap, below what one full request carries: the 1999 events all go out, the receiver stores what fits and acks only that far",
       "logical": 1048576,
       "steps": [
-        {"append": 2000, "want": {"requests": 1, "sent": [1, -1999], "acked": 1840, "applied": 1840, "kept": [1841, -2000]}}
+        {"append": 2000, "want": {"requests": 1, "sent": [1, -1999], "acked": 1840, "applied": 1840, "kept": [1841, -2000], "ack_missing": false}}
       ]
     },
     {
@@ -90,6 +90,41 @@
         {"want": {"requests": 1, "sent": [1, -4], "error": true, "acked": 0, "failures": 2}},
         {"want": {"requests": 1, "sent": [1, 2], "acked": 2, "failures": 0, "kept": [3, -8]}},
         {"want": {"requests": 1, "sent": [3, 4], "acked": 4, "kept": [5, -8]}}
+      ]
+    },
+    {
+      "name": "a full row limit answers 503 with Retry-After once nothing fits, and the event waits",
+      "max_rows": 4,
+      "steps": [
+        {"append": 3, "want": {"requests": 1, "sent": [1, 2, 3], "acked": 3, "applied": 3, "kept": []}},
+        {"append": 1, "want": {"requests": 1, "sent": [4], "error": true, "log_has": "clock store full", "acked": 3, "applied": 3, "failures": 1, "kept": [4]}}
+      ]
+    },
+    {
+      "name": "the hourly wire budget: a 429 with the receiver's own Retry-After, and the batch lands once it has passed",
+      "wire_per_hour": 7200,
+      "steps": [
+        {"append": 8, "want": {"requests": 1, "sent": [1, -8], "acked": 8}},
+        {"append": 5, "want": {"requests": 1, "sent": [9, -13], "error": true, "log_has": "ingest rate exceeded", "acked": 8, "failures": 1}},
+        {"after": 60, "want": {"requests": 1, "sent": [9, -13], "acked": 13, "failures": 0, "kept": []}}
+      ]
+    },
+    {
+      "name": "a request over the receiver's wire limit is a 413 and halves the batch",
+      "wire_max": 4000,
+      "steps": [
+        {"append": 8, "want": {"requests": 1, "sent": [1, -8], "error": true, "log_has": "body too large", "acked": 0, "failures": 1}},
+        {"want": {"requests": 1, "sent": [1, -4], "acked": 4, "failures": 0, "kept": [5, -8]}}
+      ]
+    },
+    {
+      "name": "an unknown client, a disabled clock, a busy clock and a log held by a reader: nothing delivered, nothing pruned",
+      "steps": [
+        {"append": 1, "unknown_client": true, "want": {"requests": 1, "error": true, "log_has": "403", "acked": 0, "failures": 1, "kept": [1]}},
+        {"after": 60, "clock_off": true, "want": {"requests": 1, "error": true, "log_has": "clock disabled", "acked": 0, "failures": 2, "kept": [1]}},
+        {"after": 60, "clock_busy": true, "want": {"requests": 1, "error": true, "log_has": "clock busy", "acked": 0, "failures": 3, "kept": [1]}},
+        {"after": 60, "log_held": true, "want": {"requests": 1, "error": true, "log_has": "held by a reader", "acked": 0, "failures": 4, "kept": [1]}},
+        {"after": 60, "want": {"requests": 1, "sent": [1], "acked": 1, "failures": 0, "kept": []}}
       ]
     },
     {

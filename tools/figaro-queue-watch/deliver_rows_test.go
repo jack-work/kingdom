@@ -53,6 +53,11 @@ type deliverStep struct {
 	Restart    bool        `json:"restart"`
 	Replay     *int        `json:"replay"`
 	ConflictAt int64       `json:"conflict_at"`
+	After      int         `json:"after"`
+	Unknown    bool        `json:"unknown_client"`
+	ClockOff   bool        `json:"clock_off"`
+	Busy       bool        `json:"clock_busy"`
+	LogHeld    bool        `json:"log_held"`
 	Want       deliverWant `json:"want"`
 }
 
@@ -60,6 +65,9 @@ type deliverScenario struct {
 	Name       string        `json:"name"`
 	Logical    int64         `json:"logical"`
 	RequestMax int64         `json:"request_max"`
+	MaxRows    int64         `json:"max_rows"`
+	WireMax    int           `json:"wire_max"`
+	WireHour   int64         `json:"wire_per_hour"`
 	Steps      []deliverStep `json:"steps"`
 }
 
@@ -93,7 +101,8 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 			clockDir, agentDir := t.TempDir(), filepath.Join(t.TempDir(), "deliver")
 			box := outbox{dir: filepath.Join(clockDir, "outbox")}
 			model := newReceiverModel(cmp.Or(sc.Logical, liveClockBytes/4), cmp.Or(sc.RequestMax, liveClockBytes/16))
-			rc := &receiver{model: model, token: fixtureToken}
+			model.maxRows = cmp.Or(sc.MaxRows, receiverMaxRows)
+			rc := newReceiver(model, fixtureToken, cmp.Or(sc.WireMax, receiverWireMax), cmp.Or(sc.WireHour, receiverWireHour))
 			srv := httptest.NewServer(rc)
 			defer func() { srv.Close() }()
 			good := tokenCommand("printf '%s\\n' " + fixtureToken)
@@ -102,9 +111,12 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 			found := false
 			lastEpoch := ""
 			made := 0
+			now := base
 			for i, s := range sc.Steps {
 				where := fmt.Sprintf("step %d", i)
-				now := base.Add(time.Duration(i) * 5 * time.Minute)
+				if i > 0 {
+					now = now.Add(time.Duration(cmp.Or(s.After, 5)) * time.Minute)
+				}
 				var logs strings.Builder
 				c := &clock{dir: clockDir, delivery: agentDir, log: log.New(&logs, "", 0)}
 				if s.Wipe {
@@ -173,7 +185,8 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					model.mu.Unlock()
 				}
 				rc.mu.Lock()
-				rc.faults = receiverFaults{down: s.Down, loseReply: s.LoseReply, failCommit: s.FailCommit, drop: s.Drop, ackEpoch: s.AckEpoch, ackAbove: s.AckAbove, ackHeaders: s.AckHeaders, status: s.Status, retryAfter: s.RetryAfter}
+				rc.now = now
+				rc.faults = receiverFaults{unknownClient: s.Unknown, clockOff: s.ClockOff, busy: s.Busy, logHeld: s.LogHeld, down: s.Down, loseReply: s.LoseReply, failCommit: s.FailCommit, drop: s.Drop, ackEpoch: s.AckEpoch, ackAbove: s.AckAbove, ackHeaders: s.AckHeaders, status: s.Status, retryAfter: s.RetryAfter}
 				before := len(rc.seen)
 				var replay []byte
 				if s.Replay != nil {
@@ -218,8 +231,11 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					}
 				}
 				rc.mu.Lock()
-				got := rc.seen[before:]
+				got, early := rc.seen[before:], rc.early
 				rc.mu.Unlock()
+				if early > 0 {
+					t.Fatalf("%s: a request came before the Retry-After the receiver had asked for", where)
+				}
 				if w := s.Want.Requests; w != nil && len(got) != *w {
 					t.Fatalf("%s: the receiver saw %d requests, want %d", where, len(got), *w)
 				}
