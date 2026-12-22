@@ -458,6 +458,10 @@ func (w *watcher) askFirst(v view, c cause) (string, bool) {
 		}
 		return "asked to try again", true
 	case w.opt.act && first.AskedAt.IsZero():
+		if now.Sub(first.At) > answerWithin && !first.Late && !w.paused() {
+			first.Late = true
+			w.tell(report{Seat: v.seat.Name, Aria: v.holder.ID, Note: "failed (" + c.says + "), and for ten minutes I could not send it the line to try again. It stands still until that goes out; the log says what it waits for."})
+		}
 		return "its second try waits to be sent", true
 	case now.Sub(first.At) > answerWithin && now.Sub(first.AskedAt) > answerWithin:
 		first.Step = stepTold

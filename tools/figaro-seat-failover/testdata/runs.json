@@ -436,8 +436,8 @@
   {"name": "the second try is not counted before its line has gone", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "failed: "}}},
     {"at": "2m", "world": {"send_fails": true}, "want": {"verdicts": {"Lead": "asked to try again"}, "lines_waiting": 1}},
-    {"at": "14m", "world": {"send_fails": true}, "want": {"verdicts": {"Lead": "its second try waits to be sent"}, "lines_waiting": 1}},
-    {"at": "16m", "want": {"verdicts": {"Lead": "its second try waits to be sent"}, "sent": {"lead": ["please go on"]}}},
+    {"at": "14m", "world": {"send_fails": true}, "want": {"verdicts": {"Lead": "its second try waits to be sent"}, "lines_waiting": 2}},
+    {"at": "16m", "want": {"verdicts": {"Lead": "its second try waits to be sent"}, "sent": {"lead": ["please go on"], "king": ["Lead", "I could not send it the line to try again"]}}},
     {"at": "24m", "want": {"verdicts": {"Lead": "asked to try again, waiting"}}},
     {"at": "28m", "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["no turn came of it"]}}}
   ]},
@@ -591,6 +591,13 @@
   {"name": "the King's own board is refused: the second readers hear it, he may be dead", "runs": [
     {"at": "0m", "seats": {"King": {"target_aria_on_its_board": true}}, "want": {"fault": true, "verdicts": {"King": "unread"}, "lines_waiting": 1}},
     {"at": "10m", "want": {"fault": true, "sent": {"edge": ["The King has not got this message", "King ({king}) is not watched"], "lead": ["The King has not got this message"]}, "lines_waiting": 1}}
+  ]},
+  {"name": "El Zapador's role stays unreadable: the King hears once, after ten minutes, of the seat that waits for it", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit", "failed_at": "-3m"}}, "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "verdicts": {"Lead": "asked to try again"}, "lines_waiting": 1}},
+    {"at": "10m", "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "lines_waiting": 1}},
+    {"at": "12m", "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "sent": {"king": ["Lead ({lead}) failed", "I could not send it the line to try again"]}, "lines_waiting": 1, "logs": ["the seat of Zapador"]}},
+    {"at": "14m", "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "lines_waiting": 1}},
+    {"at": "16m", "want": {"sent": {"lead": ["please go on"]}}}
   ]}
  ]
 }

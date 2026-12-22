@@ -49,6 +49,7 @@ type entry struct {
 	Step    step      `json:"step"`
 	At      time.Time `json:"at"`
 	AskedAt time.Time `json:"asked_at,omitzero"`
+	Late    bool      `json:"late_told,omitempty"`
 	From    string    `json:"from,omitempty"`
 	To      string    `json:"to,omitempty"`
 	Tries   int       `json:"tries,omitempty"`
