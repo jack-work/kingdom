@@ -226,6 +226,19 @@ func (m *receiverModel) prune(stream, epoch string, consumed int64) int64 {
 	return n
 }
 
+func (m *receiverModel) restore(stream, epoch string, applied int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := rcvKey{stream, epoch}
+	for q, e := range m.st.events[k] {
+		if q > applied {
+			delete(m.st.events[k], q)
+			m.st.bytes, m.st.rows = m.st.bytes-e.size, m.st.rows-1
+		}
+	}
+	m.st.cursor[k] = rcvCursor{applied: applied, maxSeen: applied}
+}
+
 type rcvConsumed struct{ tenant, stream, epoch string }
 
 // clock.go:504-553: a line that is not exactly four fields with a seq, or a

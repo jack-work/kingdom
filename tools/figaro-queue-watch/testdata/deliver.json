@@ -1,5 +1,5 @@
 {
-  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. 'skew' moves this host's clock off the real one, by minutes, for that step. The token command runs at most once per run and never while the agent waits. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
+  "about": "The delivery agent (courier + real HTTP sink + token command) against an httptest receiver that answers as figscope's clock path does at 7835fd4 (receiver_test.go, checked against figscope's own rows in figscope-clock.json). Each step is one tick: the clock prunes through the agent's last ack, appends 'append' resolve events and writes status.json; then the receiver faults are set and the agent runs once; then the clock prunes again and 'kept' is read. Ticks are 5 minutes apart unless 'after' gives the minutes. 'skew' moves this host's clock off the real one, by minutes, for that step. 'record' overwrites keys of delivery.json. With 'agent_only' the clock does not tick before the agent runs, with 'no_prune_after' it does not prune after it. 'restore_to' puts the receiver back to an older cursor. The token command runs at most once per run and never while the agent waits. No request may ever arrive before a Retry-After has passed. Seq lists compare as spans. 'E' in replay_ack stands for the current epoch.",
   "scenarios": [
     {
       "name": "REV 4: 9 lands before 8 so the ack stays 7; 8 lands and the ack is 9; a stale replay and a duplicate change nothing; a receiver restart keeps the cursor",
@@ -55,6 +55,35 @@
         {"fill": "filler", "want": {"sent": [8, 9], "acked": 8, "applied": 8, "stored": [1, 2, 3, 4, 5, 6, 7, 8], "kept": [9], "ack_missing": false}},
         {"want": {"sent": [9], "acked": 8, "applied": 8, "stored": [1, 2, 3, 4, 5, 6, 7, 8], "kept": [9], "ack_missing": false}},
         {"consume": "filler", "want": {"sent": [9], "acked": 9, "applied": 9, "kept": [], "ack_missing": false}}
+      ]
+    },
+    {
+      "name": "a full store that answers 200 with the old ack opens ack_missing, and resolves once the ack moves",
+      "logical": 8000,
+      "steps": [
+        {"append": 7, "want": {"acked": 7, "applied": 7}},
+        {"fill": "filler", "append": 1, "want": {"requests": 1, "sent": [8], "acked": 7, "applied": 7, "failures": 0, "kept": [8], "ack_missing": false}},
+        {"want": {"requests": 1, "sent": [8], "acked": 7, "ack_missing": false}},
+        {"want": {"requests": 1, "sent": [8], "acked": 7, "ack_missing": false}},
+        {"want": {"requests": 1, "sent": [8], "acked": 7, "failures": 0, "ack_missing": true}},
+        {"consume": "filler", "want": {"requests": 1, "sent": [8], "acked": 8, "applied": 8, "kept": [], "ack_missing": true}},
+        {"want": {"requests": 1, "sent": [], "acked": 8, "ack_missing": false}}
+      ]
+    },
+    {
+      "name": "the receiver falls back after an ack and before the clock has pruned: the ack steps back and every event is sent again",
+      "steps": [
+        {"append": 3, "no_prune_after": true, "want": {"acked": 3, "applied": 3, "kept": [1, 2, 3]}},
+        {"agent_only": true, "restore_to": 1, "want": {"requests": 1, "sent": [], "error": true, "log_has": "fell back from 3 to 1", "acked": 1, "applied": 1, "failures": 1, "kept": [2, 3]}},
+        {"want": {"requests": 1, "sent": [2, 3], "acked": 3, "applied": 3, "failures": 0, "stored": [1, 2, 3], "kept": []}}
+      ]
+    },
+    {
+      "name": "the receiver falls back below the pruned mark: the events are gone here, so it is ack_regressed and the ack stays",
+      "steps": [
+        {"append": 3, "want": {"acked": 3, "applied": 3, "kept": []}},
+        {"restore_to": 1, "want": {"requests": 1, "sent": [], "error": true, "log_has": "ack_regressed", "acked": 3, "applied": 1}},
+        {"append": 1, "want": {"requests": 1, "sent": [4], "error": true, "log_has": "events above 3 are still sent", "acked": 3, "applied": 1, "stored": [1, 4], "kept": [4]}}
       ]
     },
     {
@@ -182,7 +211,7 @@
       "name": "an acked_tick from the future is not trusted, so ack_missing still opens",
       "steps": [
         {"append": 1, "want": {"acked": 1}},
-        {"acked_tick": 99999, "append": 1, "skip_agent": true, "want": {"ack_missing": false}},
+        {"record": {"acked_tick": 99999}, "append": 1, "skip_agent": true, "want": {"ack_missing": false}},
         {"skip_agent": true, "want": {"ack_missing": false}},
         {"skip_agent": true, "want": {"ack_missing": false}},
         {"skip_agent": true, "want": {"ack_missing": true, "kept": [2]}},

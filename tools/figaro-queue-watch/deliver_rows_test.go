@@ -35,34 +35,37 @@ type deliverWant struct {
 }
 
 type deliverStep struct {
-	Append     int         `json:"append"`
-	Wipe       bool        `json:"wipe"`
-	SkipAgent  bool        `json:"skip_agent"`
-	TokenFail  bool        `json:"token_fail"`
-	Down       bool        `json:"down"`
-	LoseReply  bool        `json:"lose_reply"`
-	FailCommit bool        `json:"fail_commit"`
-	Drop       []int64     `json:"drop"`
-	AckEpoch   string      `json:"ack_epoch"`
-	AckAbove   bool        `json:"ack_above"`
-	AckHeaders *int        `json:"ack_headers"`
-	Status     int         `json:"status"`
-	RetryAfter string      `json:"retry_after"`
-	Fill       string      `json:"fill"`
-	Consume    string      `json:"consume"`
-	Restart    bool        `json:"restart"`
-	Replay     *int        `json:"replay"`
-	ConflictAt int64       `json:"conflict_at"`
-	After      int         `json:"after"`
-	Unknown    bool        `json:"unknown_client"`
-	ClockOff   bool        `json:"clock_off"`
-	Busy       bool        `json:"clock_busy"`
-	LogHeld    bool        `json:"log_held"`
-	Echo       string      `json:"echo_token"`
-	TokenLeaks bool        `json:"token_command_leaks"`
-	Skew       int         `json:"skew"`
-	AckedTick  int64       `json:"acked_tick"`
-	Want       deliverWant `json:"want"`
+	Append     int                        `json:"append"`
+	Wipe       bool                       `json:"wipe"`
+	SkipAgent  bool                       `json:"skip_agent"`
+	TokenFail  bool                       `json:"token_fail"`
+	Down       bool                       `json:"down"`
+	LoseReply  bool                       `json:"lose_reply"`
+	FailCommit bool                       `json:"fail_commit"`
+	Drop       []int64                    `json:"drop"`
+	AckEpoch   string                     `json:"ack_epoch"`
+	AckAbove   bool                       `json:"ack_above"`
+	AckHeaders *int                       `json:"ack_headers"`
+	Status     int                        `json:"status"`
+	RetryAfter string                     `json:"retry_after"`
+	Fill       string                     `json:"fill"`
+	Consume    string                     `json:"consume"`
+	Restart    bool                       `json:"restart"`
+	Replay     *int                       `json:"replay"`
+	ConflictAt int64                      `json:"conflict_at"`
+	After      int                        `json:"after"`
+	Unknown    bool                       `json:"unknown_client"`
+	ClockOff   bool                       `json:"clock_off"`
+	Busy       bool                       `json:"clock_busy"`
+	LogHeld    bool                       `json:"log_held"`
+	Echo       string                     `json:"echo_token"`
+	TokenLeaks bool                       `json:"token_command_leaks"`
+	Skew       int                        `json:"skew"`
+	Record     map[string]json.RawMessage `json:"record"`
+	AgentOnly  bool                       `json:"agent_only"`
+	NoPrune    bool                       `json:"no_prune_after"`
+	RestoreTo  *int64                     `json:"restore_to"`
+	Want       deliverWant                `json:"want"`
 }
 
 type deliverScenario struct {
@@ -142,45 +145,51 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					t.Fatalf("%s: epoch %s after %s, new epoch wanted %v", where, epoch, lastEpoch, s.Want.NewEpoch)
 				}
 				lastEpoch = epoch
-				if s.AckedTick > 0 {
-					d, err := loadDelivery(agentDir, epoch)
+				if s.Record != nil {
+					raw, err := os.ReadFile(deliveryPath(agentDir))
 					if err != nil {
 						t.Fatal(err)
 					}
-					d.AckedTick = s.AckedTick
-					if err := writeJSONAtomic(deliveryPath(agentDir), d); err != nil {
+					held := map[string]json.RawMessage{}
+					if err := json.Unmarshal(raw, &held); err != nil {
+						t.Fatal(err)
+					}
+					maps.Copy(held, s.Record)
+					if err := writeJSONAtomic(deliveryPath(agentDir), held); err != nil {
 						t.Fatal(err)
 					}
 				}
-				dl, faulted := c.takeAck(box, epoch)
-				if faulted {
-					t.Fatalf("%s: the clock could not take the ack: %s", where, logs.String())
-				}
-				var moves []transition
-				for range s.Append {
-					made++
-					moves = append(moves, transition{Key: fmt.Sprintf("work/e%04d/late", made), Queue: "work", Entry: fmt.Sprintf("e%04d", made), Condition: "late", Transition: resolved})
-				}
-				if _, err := box.append(moves, prev.Seq+1, now); err != nil {
-					t.Fatal(err)
-				}
-				seen := newSummary(now)
-				epochTick, err := c.judgeDelivery(&seen, box, prev, found, dl)
-				if err != nil {
-					t.Fatal(err)
-				}
-				missing := slices.ContainsFunc(seen.findings, func(f finding) bool { return f.Condition == "ack_missing" })
-				if w := s.Want.AckMissing; w != nil && missing != *w {
-					t.Fatalf("%s: ack_missing %v, want %v (tallies %v)", where, missing, *w, seen.tallies)
-				}
-				head, _ := box.head()
-				prev = status{Schema: statusSchema, Host: "merlin", CompletedAt: now, Seq: prev.Seq + 1, Epoch: epoch, EventsThrough: head.Seq, EpochTick: epochTick, Sources: map[string]string{"work": "ok"}, Conditions: []condition{}}
-				found = true
-				if err := box.recordTick(prev.Seq); err != nil {
-					t.Fatal(err)
-				}
-				if err := writeJSONAtomic(filepath.Join(clockDir, "status.json"), prev); err != nil {
-					t.Fatal(err)
+				if !s.AgentOnly {
+					dl, faulted := c.takeAck(box, epoch)
+					if faulted {
+						t.Fatalf("%s: the clock could not take the ack: %s", where, logs.String())
+					}
+					var moves []transition
+					for range s.Append {
+						made++
+						moves = append(moves, transition{Key: fmt.Sprintf("work/e%04d/late", made), Queue: "work", Entry: fmt.Sprintf("e%04d", made), Condition: "late", Transition: resolved})
+					}
+					if _, err := box.append(moves, prev.Seq+1, now); err != nil {
+						t.Fatal(err)
+					}
+					seen := newSummary(now)
+					epochTick, err := c.judgeDelivery(&seen, box, prev, found, dl)
+					if err != nil {
+						t.Fatal(err)
+					}
+					missing := slices.ContainsFunc(seen.findings, func(f finding) bool { return f.Condition == "ack_missing" })
+					if w := s.Want.AckMissing; w != nil && missing != *w {
+						t.Fatalf("%s: ack_missing %v, want %v (tallies %v)", where, missing, *w, seen.tallies)
+					}
+					head, _ := box.head()
+					prev = status{Schema: statusSchema, Host: "merlin", CompletedAt: now, Seq: prev.Seq + 1, Epoch: epoch, EventsThrough: head.Seq, EpochTick: epochTick, Sources: map[string]string{"work": "ok"}, Conditions: []condition{}}
+					found = true
+					if err := box.recordTick(prev.Seq); err != nil {
+						t.Fatal(err)
+					}
+					if err := writeJSONAtomic(filepath.Join(clockDir, "status.json"), prev); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if s.Restart {
 					srv.Close()
@@ -193,6 +202,9 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 							break
 						}
 					}
+				}
+				if s.RestoreTo != nil {
+					model.restore(clockStream, epoch, *s.RestoreTo)
 				}
 				if s.Consume != "" {
 					model.prune(s.Consume, "F", 1<<40)
@@ -301,8 +313,10 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 				if w := s.Want.Conflict; w != nil && (d.Conflict != "") != *w {
 					t.Fatalf("%s: conflict %q, want %v", where, d.Conflict, *w)
 				}
-				if _, faulted := c.takeAck(box, epoch); faulted {
-					t.Fatalf("%s: the clock could not take the ack: %s", where, logs.String())
+				if !s.NoPrune {
+					if _, faulted := c.takeAck(box, epoch); faulted {
+						t.Fatalf("%s: the clock could not take the ack: %s", where, logs.String())
+					}
 				}
 				if w := s.Want.Kept; w != nil {
 					if got, _ := box.seqs(); span(got) != span(expandSeqs(*w)) {

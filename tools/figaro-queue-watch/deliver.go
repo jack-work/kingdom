@@ -272,12 +272,20 @@ func (c courier) flush(ctx context.Context) error {
 	if held {
 		return fail(stillHeld)
 	}
+	pruned, err := c.box.prunedThrough(epoch)
+	if err != nil {
+		return err
+	}
+	if ack.Seq < cur.Seq && ack.Seq >= pruned {
+		d.Acked = ack.Seq
+		return fail(fmt.Errorf("the receiver fell back from %d to %d of epoch %s: events from %d are sent again", cur.Seq, ack.Seq, epoch, ack.Seq+1))
+	}
 	if ack.Seq < cur.Seq {
 		d.Regressed = &regression{Acked: cur.Seq, Got: ack.Seq}
 		return fail(fmt.Errorf("ack %d is below the recorded ack %d of epoch %s: ack_regressed", ack.Seq, cur.Seq, epoch))
 	}
 	d.Acked = ack.Seq
-	if snap != nil {
+	if snap != nil && (ack.Seq == sent || ack.Seq > cur.Seq) {
 		d.AckedTick = snap.Seq
 	}
 	d.Failures, d.LastError, d.RetryAfter = 0, "", time.Time{}
