@@ -170,9 +170,35 @@ func TestAnAckIsExactlyOneEpochAndSeq(t *testing.T) {
 		{[]string{"c0ffee 07"}, false},
 		{[]string{"c0ffee 7 8"}, false},
 		{[]string{"c0ffee 7, c0ffee 8"}, false},
+		{[]string{strings.Repeat("e", 64) + " 7"}, true},
+		{[]string{strings.Repeat("e", 65) + " 7"}, false},
+		{[]string{"the-token 7"}, false},
+		{[]string{strings.Repeat("\x1b", 4000)}, false},
 	} {
-		if _, err := parseAck(row.vals); (err == nil) != row.ok {
+		_, err := parseAck(row.vals, "the-token")
+		if err != nil && (len(err.Error()) > 600 || strings.Contains(err.Error(), "the-token") || strings.Contains(err.Error(), "\x1b")) {
+			t.Fatalf("%q: the error quotes the header unbounded, raw or with the token: %v", row.vals, err)
+		}
+		if (err == nil) != row.ok {
 			t.Fatalf("%q: %v, valid wanted %v", row.vals, err, row.ok)
+		}
+	}
+}
+
+func TestQuotedTextHoldsNoPartOfTheToken(t *testing.T) {
+	const tok = "sesame-opens-the-gate"
+	for _, row := range []struct {
+		name, text, want string
+		clipped          bool
+		limit            int
+	}{
+		{name: "the bare token", text: "denied " + tok + "\n for you", want: "denied [token] for you", limit: 200},
+		{name: "a bearer value that is only part of the token", text: "Authorization: Bearer " + tok[:12], want: "Authorization: Bearer [token]", limit: 200},
+		{name: "the limit falls inside the token", text: strings.Repeat("x", 30) + tok, want: strings.Repeat("x", 30) + "[t", limit: 32},
+		{name: "the read limit fell inside the token", text: "echo " + tok + " " + tok[:9], want: "echo [token]", clipped: true, limit: 200},
+	} {
+		if got := quotable(row.text, tok, row.clipped, row.limit); got != row.want {
+			t.Fatalf("%s: %q, want %q", row.name, got, row.want)
 		}
 	}
 }

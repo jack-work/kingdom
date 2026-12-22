@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -29,7 +30,24 @@ const (
 	tokenOutMax     = 16 << 10
 	tokenErrMax     = 512
 	postTimeout     = 30 * time.Second
+	replyQuoteMax   = 200
+	ackQuoteMax     = 100
+	epochMax        = 64
+	tokenMark       = "[token]"
 )
+
+var bearerValue = regexp.MustCompile(`(?i)bearer\s+\S+`)
+
+func quotable(text, secret string, clipped bool, limit int) string {
+	if secret != "" {
+		text = strings.ReplaceAll(text, secret, tokenMark)
+	}
+	words := strings.Fields(bearerValue.ReplaceAllString(text, "Bearer "+tokenMark))
+	if clipped && len(words) > 0 {
+		words = words[:len(words)-1]
+	}
+	return cut(strings.Join(words, " "), limit)
+}
 
 type clockRecord struct {
 	kind  string
@@ -166,20 +184,19 @@ func (s *httpSink) Send(ctx context.Context, snap *snapshot, batch []transition)
 	defer resp.Body.Close()
 	reply, _ := io.ReadAll(io.LimitReader(resp.Body, replyReadMax))
 	if resp.StatusCode/100 != 2 {
-		msg := strings.Join(strings.Fields(string(reply)), " ")
-		return position{}, &refusal{status: resp.StatusCode, retry: retryAfter(resp.Header.Get("Retry-After"), time.Now()), msg: msg[:min(len(msg), 200)]}
+		return position{}, &refusal{status: resp.StatusCode, retry: retryAfter(resp.Header.Get("Retry-After"), time.Now()), msg: quotable(string(reply), tok, len(reply) == replyReadMax, replyQuoteMax)}
 	}
-	return parseAck(resp.Header.Values(clockAckHeader))
+	return parseAck(resp.Header.Values(clockAckHeader), tok)
 }
 
-func parseAck(vals []string) (position, error) {
+func parseAck(vals []string, tok string) (position, error) {
 	if len(vals) != 1 {
 		return position{}, fmt.Errorf("not delivered: %d %s headers on a 2xx, want exactly one", len(vals), clockAckHeader)
 	}
 	epoch, seq, ok := strings.Cut(vals[0], " ")
 	n, err := strconv.ParseInt(seq, 10, 64)
-	if !ok || epoch == "" || err != nil || n < 0 || strconv.FormatInt(n, 10) != seq {
-		return position{}, fmt.Errorf("not delivered: %s %q is not \"<epoch> <seq>\"", clockAckHeader, vals[0])
+	if !ok || epoch == "" || len(epoch) > epochMax || strings.Contains(epoch, tok) || err != nil || n < 0 || strconv.FormatInt(n, 10) != seq {
+		return position{}, fmt.Errorf("not delivered: %s %q is not \"<epoch> <seq>\"", clockAckHeader, quotable(vals[0], tok, false, ackQuoteMax))
 	}
 	return position{Epoch: epoch, Seq: n}, nil
 }
@@ -223,7 +240,7 @@ func tokenCommand(command string) func(context.Context) (string, error) {
 		cmd.Stdout, cmd.Stderr = &out, &errOut
 		cmd.WaitDelay = 2 * time.Second
 		err := cmd.Run()
-		stderr := strings.Join(strings.Fields(errOut.buf.String()), " ")
+		stderr := quotable(errOut.buf.String(), strings.TrimSpace(out.buf.String()), errOut.extra, tokenErrMax)
 		switch {
 		case err != nil:
 			return "", fmt.Errorf("token command failed, nothing sent: %v; stderr %q", err, stderr)

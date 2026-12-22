@@ -244,8 +244,11 @@ func (c courier) flush(ctx context.Context) error {
 	if len(batch) > 0 {
 		sent = batch[len(batch)-1].Seq
 	}
-	if ack.Epoch != epoch || ack.Seq < 0 || ack.Seq > sent {
-		return fail(fmt.Errorf("ack %s %d refused: sent epoch %s through %d", ack.Epoch, ack.Seq, epoch, sent))
+	if ack.Epoch != epoch {
+		return fail(fmt.Errorf("ack %d refused: it names another epoch than %s", ack.Seq, epoch))
+	}
+	if ack.Seq < 0 || ack.Seq > sent {
+		return fail(fmt.Errorf("ack %d refused: sent epoch %s through %d", ack.Seq, epoch, sent))
 	}
 	if held {
 		return fail(stillHeld)

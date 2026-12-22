@@ -604,6 +604,7 @@ type receiverFaults struct {
 	down, loseReply, failCommit bool
 	unknownClient, clockOff     bool
 	busy, logHeld               bool
+	echo                        string
 	drop                        []int64
 	ackEpoch                    string
 	ackAbove                    bool
@@ -715,6 +716,21 @@ func (rc *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if bad != "" {
 		rc.refuse(w, http.StatusBadRequest, bad, 0)
+		return
+	}
+	auth := r.Header.Get("Authorization")
+	switch f.echo {
+	case "body":
+		http.Error(w, "edge error, your request had Authorization: "+auth+" and "+rc.token, http.StatusBadGateway)
+		return
+	case "long body":
+		http.Error(w, strings.Repeat("x", 190)+rc.token, http.StatusBadGateway)
+		return
+	case "ack":
+		w.Header().Set(clockAckHeader, auth+" 1")
+		return
+	case "ack epoch":
+		w.Header().Set(clockAckHeader, rc.token+" 1")
 		return
 	}
 	if f.status != 0 {

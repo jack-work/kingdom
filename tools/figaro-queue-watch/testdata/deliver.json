@@ -128,6 +128,17 @@
       ]
     },
     {
+      "name": "a reply or a token command that echoes the token leaves no trace of it in the log or the state file",
+      "steps": [
+        {"append": 1, "echo_token": "body", "want": {"requests": 1, "error": true, "log_has": "Bearer [token] and [token]", "failures": 1}},
+        {"after": 60, "echo_token": "long body", "want": {"requests": 1, "error": true, "log_has": "502", "failures": 2}},
+        {"after": 60, "echo_token": "ack", "want": {"requests": 1, "error": true, "log_has": "Bearer [token] 1", "failures": 3}},
+        {"after": 60, "echo_token": "ack epoch", "want": {"requests": 1, "error": true, "log_has": "[token] 1", "failures": 4}},
+        {"after": 60, "token_command_leaks": true, "want": {"requests": 0, "error": true, "log_has": "debug: got [token]", "failures": 5}},
+        {"after": 60, "want": {"requests": 1, "sent": [1], "acked": 1, "failures": 0}}
+      ]
+    },
+    {
       "name": "a 409: Spain holds another event at a seq, the epoch is held and nothing is sent on it again",
       "steps": [
         {"append": 2, "want": {"acked": 2}},

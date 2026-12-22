@@ -58,6 +58,8 @@ type deliverStep struct {
 	ClockOff   bool        `json:"clock_off"`
 	Busy       bool        `json:"clock_busy"`
 	LogHeld    bool        `json:"log_held"`
+	Echo       string      `json:"echo_token"`
+	TokenLeaks bool        `json:"token_command_leaks"`
 	Want       deliverWant `json:"want"`
 }
 
@@ -73,6 +75,7 @@ type deliverScenario struct {
 
 const (
 	fixtureToken   = "fixture-token-not-a-secret"
+	tokenPart      = "fixture-toke"
 	tokenNoise     = "hush: agent locked"
 	tokenNoiseRep  = 400
 	liveClockBytes = 32 << 20
@@ -107,6 +110,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 			defer func() { srv.Close() }()
 			good := tokenCommand("printf '%s\\n' " + fixtureToken)
 			bad := tokenCommand(fmt.Sprintf("i=0; while [ $i -lt %d ]; do printf '%%s ' '%s' >&2; i=$((i+1)); done; exit 1", tokenNoiseRep, tokenNoise))
+			leaks := tokenCommand("echo " + fixtureToken + "; echo 'debug: got " + fixtureToken + "' >&2; exit 1")
 			var prev status
 			found := false
 			lastEpoch := ""
@@ -186,7 +190,7 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 				}
 				rc.mu.Lock()
 				rc.now = now
-				rc.faults = receiverFaults{unknownClient: s.Unknown, clockOff: s.ClockOff, busy: s.Busy, logHeld: s.LogHeld, down: s.Down, loseReply: s.LoseReply, failCommit: s.FailCommit, drop: s.Drop, ackEpoch: s.AckEpoch, ackAbove: s.AckAbove, ackHeaders: s.AckHeaders, status: s.Status, retryAfter: s.RetryAfter}
+				rc.faults = receiverFaults{unknownClient: s.Unknown, clockOff: s.ClockOff, busy: s.Busy, logHeld: s.LogHeld, echo: s.Echo, down: s.Down, loseReply: s.LoseReply, failCommit: s.FailCommit, drop: s.Drop, ackEpoch: s.AckEpoch, ackAbove: s.AckAbove, ackHeaders: s.AckHeaders, status: s.Status, retryAfter: s.RetryAfter}
 				before := len(rc.seen)
 				var replay []byte
 				if s.Replay != nil {
@@ -205,6 +209,9 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					if s.TokenFail {
 						token = bad
 					}
+					if s.TokenLeaks {
+						token = leaks
+					}
 					snk := newHTTPSink(srv.URL+"/v1/logs", "merlin", token)
 					post := courier{box: box, status: filepath.Join(clockDir, "status.json"), state: agentDir, sink: snk, now: func() time.Time { return now }}
 					var agentLog strings.Builder
@@ -217,8 +224,13 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 					if waiting != s.Want.Waiting || !waiting && (code != exitClean) != s.Want.Error {
 						t.Fatalf("%s: agent exit %d log %q, error wanted %v waiting wanted %v", where, code, agentLog.String(), s.Want.Error, s.Want.Waiting)
 					}
-					if strings.Contains(agentLog.String(), fixtureToken) {
-						t.Fatalf("%s: the agent logged the token", where)
+					if strings.Contains(agentLog.String(), tokenPart) {
+						t.Fatalf("%s: the agent logged the token or a part of it", where)
+					}
+					for name, text := range treeOf(t, agentDir) {
+						if strings.Contains(text, tokenPart) {
+							t.Fatalf("%s: %s holds the token or a part of it", where, name)
+						}
 					}
 					if w := s.Want.LogHas; w != "" && !strings.Contains(agentLog.String(), w) {
 						t.Fatalf("%s: agent log %q lacks %q", where, agentLog.String(), w)
