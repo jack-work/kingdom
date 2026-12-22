@@ -314,10 +314,12 @@
           inherit (failover) outfit provider;
           second_readers = map (
             name:
-            if minted ? ${name} then
-              minted.${name}.form
-            else
+            if !minted ? ${name} then
               throw "my.kingdom.seatFailover.secondReaders names ${name}, which is no minted role"
+            else if minted.${name}.form == rootForm then
+              throw "my.kingdom.seatFailover.secondReaders names ${name}, the king himself, who is the one they stand in for"
+            else
+              minted.${name}.form
           ) failover.secondReaders;
           seats =
             map seatOf (

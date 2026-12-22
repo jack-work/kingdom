@@ -153,9 +153,27 @@
 
         seat-failover-reads-the-seats-the-kingdom-writes =
           let
-            exec = lib.head failoverHm.systemd.user.services.figaro-seat-failover.Service.ExecStart;
+            execOf = hm: lib.head hm.systemd.user.services.figaro-seat-failover.Service.ExecStart;
+            exec = execOf failoverHm;
+            readBy =
+              name:
+              builtins.tryEval (
+                execOf
+                  (home [
+                    sampleModule
+                    {
+                      my.kingdom.seatFailover = {
+                        enable = true;
+                        secondReaders = [ name ];
+                      };
+                    }
+                  ]).config
+              );
             seats = lib.head (builtins.match ".* --seats ([^ ]+) .*" exec);
           in
+          assert (readBy "lead").success;
+          assert !(readBy "crown").success;
+          assert !(readBy "nobody").success;
           pkgs.runCommand "seat-failover-reads-the-seats-the-kingdom-writes"
             {
               nativeBuildInputs = [
