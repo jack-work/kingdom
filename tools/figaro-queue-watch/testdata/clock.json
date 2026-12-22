@@ -386,6 +386,26 @@
       ]
     },
     {
+      "name": "a silent seat failover opens once and resolves when it runs clean again; a paused one shows; an unreadable status is unknown and holds what is open",
+      "failover_watched": true,
+      "ticks": [
+        {"at": "2026-03-01T02:00:00Z", "queues": {"work": {}, "side": {}}, "want": {"exit": 1, "conditions": [], "sources": {"roster": "ok", "provider": "ok", "manifest": "ok", "role-seats": "ok", "work": "ok", "side": "ok", "failover": "unknown"}}},
+        {"at": "2026-03-01T02:05:00Z", "failover_status": "{\"schema\": 1, \"mode\": \"act\", \"clean_at\": \"2026-03-01T02:04:30Z\"}", "want": {"conditions": [], "sources": {"roster": "ok", "provider": "ok", "manifest": "ok", "role-seats": "ok", "work": "ok", "side": "ok", "failover": "ok"}}},
+        {"at": "2026-03-01T02:14:00Z", "want": {"conditions": []}},
+        {"at": "2026-03-01T02:15:00Z", "want": {"open": ["failover/run/silent"]}},
+        {"at": "2026-03-01T02:20:00Z", "failover_status": "{", "want": {"exit": 1, "conditions": ["failover/run/silent"]}},
+        {"at": "2026-03-01T02:20:30Z", "failover_status": "{\"schema\": 2, \"mode\": \"act\", \"clean_at\": \"2026-03-01T02:20:00Z\"}", "want": {"exit": 1, "conditions": ["failover/run/silent"]}},
+        {"at": "2026-03-01T02:21:00Z", "failover_status": "{\"schema\": 1, \"mode\": \"act\", \"clean_at\": \"2026-03-01T02:23:00Z\"}", "want": {"exit": 1, "conditions": ["failover/run/silent"]}},
+        {"at": "2026-03-01T02:22:00Z", "failover_status": "{}", "want": {"exit": 1, "conditions": ["failover/run/silent"]}},
+        {"at": "2026-03-01T02:25:00Z", "failover_status": "{\"schema\": 1, \"mode\": \"act\", \"clean_at\": \"2026-03-01T02:24:00Z\", \"paused\": true}", "want": {"resolve": ["failover/run/silent"], "open": ["failover/run/paused"]}},
+        {"at": "2026-03-01T02:30:00Z", "failover_status": "{\"schema\": 1, \"mode\": \"act\", \"clean_at\": \"2026-03-01T02:29:00Z\"}", "want": {"resolve": ["failover/run/paused"]}},
+        {"at": "2026-03-01T02:31:00Z", "failover_status": "{\"schema\": 1, \"mode\": \"act\", \"clean_at\": \"2026-03-01T02:30:00Z\", \"lines_waiting\": 1, \"oldest_line_at\": \"2026-03-01T02:21:00Z\"}", "want": {"conditions": []}},
+        {"at": "2026-03-01T02:32:00Z", "want": {"open": ["failover/lines/undelivered"]}},
+        {"at": "2026-03-01T02:33:00Z", "failover_status": "{\"schema\": 1, \"mode\": \"act\", \"clean_at\": \"2026-03-01T02:32:30Z\"}", "want": {"resolve": ["failover/lines/undelivered"]}},
+        {"at": "2026-03-01T02:35:00Z", "failover_status": "{\"schema\": 1, \"mode\": \"act\"}", "want": {"open": ["failover/run/silent"]}}
+      ]
+    },
+    {
       "name": "ack_missing opens after more than three ticks without a valid ack, resolves on the next ack, and lives only in status and the snapshot",
       "sink": true,
       "ticks": [

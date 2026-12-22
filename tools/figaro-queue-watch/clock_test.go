@@ -82,6 +82,7 @@ type clockStep struct {
 	Writers    map[string]fixtureWriter   `json:"writers"`
 	Owners     map[string][]string        `json:"owner_logs"`
 	Tops       map[string]json.RawMessage `json:"tops"`
+	Failover   *string                    `json:"failover_status"`
 	Seats      json.RawMessage            `json:"seats"`
 	LoseSeats  bool                       `json:"lose_seats"`
 	LogFail    bool                       `json:"log_fail"`
@@ -99,6 +100,7 @@ type fixtureWriter struct {
 type clockScenario struct {
 	Name    string      `json:"name"`
 	Sink    bool        `json:"sink"`
+	Watched bool        `json:"failover_watched"`
 	Backlog int         `json:"backlog"`
 	Ticks   []clockStep `json:"ticks"`
 }
@@ -379,6 +381,10 @@ func TestClockFixtures(t *testing.T) {
 			snk := &fakeSink{}
 			backlog := cmp.Or(sc.Backlog, backlogCap)
 			box := outbox{dir: filepath.Join(dir, "outbox")}
+			failover := ""
+			if sc.Watched {
+				failover = t.TempDir()
+			}
 			deliver := ""
 			if sc.Sink {
 				deliver = filepath.Join(t.TempDir(), "deliver")
@@ -396,6 +402,11 @@ func TestClockFixtures(t *testing.T) {
 				reader.fail, reader.moves, reader.writers, reader.owners, reader.logFail, reader.tops = step.Fail, step.Moves, step.Writers, step.Owners, step.LogFail, step.Tops
 				if step.Seats != nil {
 					if err := os.WriteFile(seats, step.Seats, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if step.Failover != nil {
+					if err := os.WriteFile(filepath.Join(failover, "status.json"), []byte(*step.Failover), 0o600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -448,7 +459,7 @@ func TestClockFixtures(t *testing.T) {
 				asideBefore, _ := filepath.Glob(filepath.Join(dir, "status.json.corrupt-*"))
 				before, _ := box.seqs()
 				var logs bytes.Buffer
-				c := &clock{read: reader, dir: dir, delivery: deliver, seats: seats, host: "testhost", backlog: backlog, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
+				c := &clock{read: reader, dir: dir, delivery: deliver, failover: failover, seats: seats, host: "testhost", backlog: backlog, now: func() time.Time { return step.At }, log: log.New(&logs, "", 0)}
 				code := c.tick(context.Background(), f.Manifest, 0)
 				where := fmt.Sprintf("tick %d (%s)", i, step.At.Format(time.TimeOnly))
 				if code != step.Want.Exit {

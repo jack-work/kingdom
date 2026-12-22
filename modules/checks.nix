@@ -600,6 +600,9 @@
           assert !(sampleHm.systemd.user.timers ? figaro-seat-failover);
           assert !(builtins.any (p: lib.getName p == "figaro-seat-failover") sampleHm.home.packages);
           assert builtins.any (p: lib.getName p == "figaro-seat-failover") failoverHm.home.packages;
+          assert lib.hasSuffix
+            " --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch --failover /home/operator/.local/state/figaro-seat-failover"
+            (lib.head failoverHm.systemd.user.services.figaro-clock-watch.Service.ExecStart);
           assert failoverHm.systemd.user.timers.figaro-seat-failover.Timer.OnUnitActiveSec == "2min";
           assert failoverHm.systemd.user.timers.figaro-seat-failover.Install.WantedBy == [ "timers.target" ];
           assert

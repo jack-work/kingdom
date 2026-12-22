@@ -106,7 +106,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("figaro-queue-watch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run | --health | --clock] [--manifest <roles.json>] [--seats <role-seats.json>] [--state <dir>] [--delivery <dir>]")
+		fmt.Fprintln(stderr, "Usage: figaro-queue-watch [--dry-run | --health | --clock] [--manifest <roles.json>] [--seats <role-seats.json>] [--state <dir>] [--delivery <dir>] [--failover <dir>]")
 		fmt.Fprintln(stderr, "       figaro-queue-watch --deliver --token-command <cmd> [--clock-state <dir>] [--state <dir>]")
 		fmt.Fprintln(stderr, "\nTell each queue form's owner and studiers when its open entries change. Exit 0 ran, 1 fault, 2 usage.")
 		fmt.Fprintln(stderr)
@@ -116,6 +116,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	seats := fs.String("seats", "", "role seats file written by the kingdom, giving each role form its class for --clock (default role-seats.json beside --manifest)")
 	dir := fs.String("state", "", "where state is kept (default "+defaultState(stateName)+", or "+defaultState(clockStateName)+" with --clock)")
 	deliveryDir := fs.String("delivery", "", "with --clock: the delivery agent's state directory; the clock prunes the outbox through the agent's ack and judges ack_missing (unset: agent off, nothing read)")
+	failoverDir := fs.String("failover", "", "with --clock: figaro-seat-failover's state directory; the clock opens failover/run/silent after ten minutes without a clean run, failover/lines/undelivered when a message has waited ten minutes, and failover/run/paused while it is paused (unset: not watched)")
 	deliver := fs.Bool("deliver", false, "send the clock's snapshot and unacked events to "+ingestURL+" once and record the ack under --state; never calls figaro; exit 1 if nothing was acknowledged")
 	clockState := fs.String("clock-state", "", "with --deliver: the clock's state directory, read only (default "+defaultState(clockStateName)+")")
 	tokenCmd := fs.String("token-command", "", "with --deliver: shell command printing the bearer token for scope-ingest")
@@ -135,8 +136,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	logger := log.New(stderr, "figaro-queue-watch: ", 0)
 	if *deliver {
-		if *clockCheck || *health || *dryRun || *deliveryDir != "" {
-			fmt.Fprintln(stderr, "figaro-queue-watch: --deliver excludes --clock, --health, --dry-run and --delivery")
+		if *clockCheck || *health || *dryRun || *deliveryDir != "" || *failoverDir != "" {
+			fmt.Fprintln(stderr, "figaro-queue-watch: --deliver excludes --clock, --health, --dry-run, --delivery and --failover")
 			return exitUsage
 		}
 		host, _ := os.Hostname()
@@ -158,12 +159,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "figaro-queue-watch: --dry-run, --health and --clock exclude each other")
 		return exitUsage
 	}
-	if *deliveryDir != "" && !*clockCheck {
-		fmt.Fprintln(stderr, "figaro-queue-watch: --delivery goes with --clock")
+	if (*deliveryDir != "" || *failoverDir != "") && !*clockCheck {
+		fmt.Fprintln(stderr, "figaro-queue-watch: --delivery and --failover go with --clock")
 		return exitUsage
 	}
 	if *clockCheck {
-		return clockTick(m, len(problems), cmp.Or(*seats, filepath.Join(filepath.Dir(*path), "role-seats.json")), cmp.Or(*dir, defaultState(clockStateName)), *deliveryDir, logger)
+		return clockTick(m, len(problems), cmp.Or(*seats, filepath.Join(filepath.Dir(*path), "role-seats.json")), cmp.Or(*dir, defaultState(clockStateName)), *deliveryDir, *failoverDir, logger)
 	}
 	if *health {
 		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)

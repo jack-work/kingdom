@@ -65,6 +65,7 @@ type clock struct {
 	read     fleetReader
 	dir      string
 	delivery string
+	failover string
 	seats    string
 	host     string
 	backlog  int
@@ -123,6 +124,7 @@ func (c *clock) tick(ctx context.Context, m manifest, problems int) int {
 		seen.Missing = append(seen.Missing, roleSeatsSource)
 	}
 	seen.known[roleSeatsSource] = err == nil
+	c.judgeFailover(&seen, now)
 	judge := &receiptJudge{read: c.read, seats: seats, listed: seen.listed, now: now, budget: logReadsPerTick}
 	memory := judge.judge(ctx, &seen, prev.Receipts)
 	epoch, err := box.ensureEpoch()
@@ -427,7 +429,7 @@ func writeFileAtomic(path string, raw []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-func clockTick(m manifest, problems int, seats, dir, delivery string, logger *log.Logger) int {
+func clockTick(m manifest, problems int, seats, dir, delivery, failover string, logger *log.Logger) int {
 	unlock, err := lock(dir)
 	if errors.Is(err, errBusy) {
 		logger.Print(err)
@@ -441,6 +443,6 @@ func clockTick(m manifest, problems int, seats, dir, delivery string, logger *lo
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
 	host, _ := os.Hostname()
-	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, delivery: delivery, seats: seats, host: host, backlog: backlogCap, now: time.Now, log: logger}
+	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, delivery: delivery, failover: failover, seats: seats, host: host, backlog: backlogCap, now: time.Now, log: logger}
 	return c.tick(ctx, m, problems)
 }
