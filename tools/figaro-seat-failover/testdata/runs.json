@@ -1,0 +1,530 @@
+{
+ "texts": {
+  "held": "rou2: rou2_error: every hop of claude-opus-5-6@auto is held or cannot meet the request: north=plan_rejected,south=plan_rejected,east=plan_rejected (429)",
+  "minter": "rou2: rou2_error: upstream credential unavailable: minter sign-in needed (503)",
+  "userinfo": "rou2: rou2_error: invalid token: userinfo refused the token: 401 {} (401)",
+  "expired": "rou2: rou2_error: token expired (401)",
+  "limit": "rou2: rate_limit_error: This request would exceed your account's rate limit. Please try again later. (429)",
+  "signed out": "no credential available; first strategy error: rou2: sign-in expired, run: figaro provider login rou2",
+  "copilot out": "no credential available; first strategy error: copilot: sign-in expired, run: figaro provider login copilot"
+ },
+ "rows": [
+  {"name": "moves at once: held", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "verdicts": {"Lead": "moved"}, "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "held until its window"], "king": ["Lead ({lead})", "held until its window", "I never move a seat back"]}, "moves_in_hour": 1}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "on Copilot"}}},
+    {"at": "4m", "seats": {"Lead": {"good": true}}, "want": {"verdicts": {"Lead": "well"}}}
+  ]},
+  {"name": "moves at once: minter", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "minter"}}, "want": {"moved": ["lead"], "verdicts": {"Lead": "moved"}, "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "rou2 tried last is signed out"], "king": ["Lead ({lead})", "rou2 tried last is signed out", "I never move a seat back"]}, "moves_in_hour": 1}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "on Copilot"}}},
+    {"at": "4m", "seats": {"Lead": {"good": true}}, "want": {"verdicts": {"Lead": "well"}}}
+  ]},
+  {"name": "moves at once: auth", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "signed out", "category": "auth"}}, "want": {"moved": ["lead"], "verdicts": {"Lead": "moved"}, "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "signed out of the provider"], "king": ["Lead ({lead})", "signed out of the provider", "I never move a seat back"]}, "moves_in_hour": 1}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "on Copilot"}}},
+    {"at": "4m", "seats": {"Lead": {"good": true}}, "want": {"verdicts": {"Lead": "well"}}}
+  ]},
+  {"name": "moves at once: rate_limited", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "anthropic: 7-day rate limit reached; resets Mon 21 Dec 21:00 EST", "category": "rate_limited", "provider": "anthropic", "model": "claude-opus-5-5"}}, "want": {"moved": ["lead"], "verdicts": {"Lead": "moved"}, "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "window is used up"], "king": ["Lead ({lead})", "window is used up", "I never move a seat back"]}, "moves_in_hour": 1}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "on Copilot"}}},
+    {"at": "4m", "seats": {"Lead": {"good": true}}, "want": {"verdicts": {"Lead": "well"}}}
+  ]},
+  {"name": "second try, then moves: limit", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "asked to try again"}, "sent": {"lead": ["FAILED midway", "please go on", "Never rerun", "If this turn fails too"]}}},
+    {"at": "4m", "seats": {"Lead": {"fails": "limit"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "second try works, no move: limit", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "2m", "want": {"sent": {"lead": ["please go on"]}}},
+    {"at": "4m", "seats": {"Lead": {"good": true}}, "want": {"verdicts": {"Lead": "well"}}},
+    {"at": "20m", "seats": {"Lead": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "failed: "}}}
+  ]},
+  {"name": "second try, then moves: expired", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "expired"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "asked to try again"}, "sent": {"lead": ["FAILED midway", "please go on", "Never rerun", "If this turn fails too"]}}},
+    {"at": "4m", "seats": {"Lead": {"fails": "expired"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "second try works, no move: expired", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "expired"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "2m", "want": {"sent": {"lead": ["please go on"]}}},
+    {"at": "4m", "seats": {"Lead": {"good": true}}, "want": {"verdicts": {"Lead": "well"}}},
+    {"at": "20m", "seats": {"Lead": {"fails": "expired"}}, "want": {"verdicts": {"Lead": "failed: "}}}
+  ]},
+  {"name": "second try, then moves: userinfo", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "userinfo"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "asked to try again"}, "sent": {"lead": ["FAILED midway", "please go on", "Never rerun", "If this turn fails too"]}}},
+    {"at": "4m", "seats": {"Lead": {"fails": "userinfo"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "second try works, no move: userinfo", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "userinfo"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "2m", "want": {"sent": {"lead": ["please go on"]}}},
+    {"at": "4m", "seats": {"Lead": {"good": true}}, "want": {"verdicts": {"Lead": "well"}}},
+    {"at": "20m", "seats": {"Lead": {"fails": "userinfo"}}, "want": {"verdicts": {"Lead": "failed: "}}}
+  ]},
+  {"name": "the second try fails as signed out: moves", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "expired"}}, "want": {}},
+    {"at": "2m", "want": {"sent": {"lead": ["please go on"]}}},
+    {"at": "4m", "seats": {"Lead": {"fails": "signed out", "category": "auth"}}, "want": {"moved": ["lead"], "sent": {"lead": ["signed out of the provider"], "king": ["signed out of the provider"]}}}
+  ]},
+  {"name": "the second try fails for another reason: no move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {}},
+    {"at": "2m", "want": {"sent": {"lead": ["please go on"]}}},
+    {"at": "4m", "seats": {"Lead": {"fails": "rou2: HTTP 502: error code: 502"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "failed again after I asked it"]}}}
+  ]},
+  {"name": "somebody else's message was the second try", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {}},
+    {"at": "2m", "seats": {"Lead": {"fails": "limit"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "two failures inside one burst are one try", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {}},
+    {"at": "1m", "seats": {"Lead": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "3m", "want": {"sent": {"lead": ["please go on"]}}},
+    {"at": "9m", "want": {"verdicts": {"Lead": "asked to try again, waiting"}}},
+    {"at": "14m", "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "no turn came of it"]}}}
+  ]},
+  {"name": "no turn comes of the second try: the King is told, no move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {}},
+    {"at": "2m", "want": {"sent": {"lead": ["please go on"]}}},
+    {"at": "10m", "want": {"verdicts": {"Lead": "asked to try again, waiting"}}},
+    {"at": "14m", "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "no turn came of it"]}}},
+    {"at": "16m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "second try switched off: moves at once", "second_try": false, "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "a text switched off is told, not moved", "texts": ["held"], "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "minter"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "do not know"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "near miss, told and not moved: text inside a longer one", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: invalid_request_error: rou2: rou2_error: upstream credential unavailable: minter sign-in needed (503) (400)"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "!rou2: invalid_request_error: rou2: rou2_"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "near miss, told and not moved: a tail after the text", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: rou2_error: upstream credential unavailable: minter sign-in needed (503) "}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "!rou2: rou2_error: upstream credential un"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "near miss, told and not moved: a second line after the text", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: rate_limit_error: This request would exceed your account's rate limit. Please try again later. (429)\nmore"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "!rou2: rate_limit_error: This request wou"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "near miss, told and not moved: held, but one hop for parity", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: rou2_error: every hop of claude-opus-5-6@auto is held or cannot meet the request: north=plan_rejected,south=plan_rejected,east=parity:images (429)"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "!rou2: rou2_error: every hop of claude-op"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "near miss, told and not moved: held, another model", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: rou2_error: every hop of claude-sonnet-5-6@auto is held or cannot meet the request: north=plan_rejected,south=plan_rejected,east=plan_rejected (429)"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "!rou2: rou2_error: every hop of claude-so"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "near miss, told and not moved: held, no hop named", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: rou2_error: every hop of claude-opus-5-6@auto is held or cannot meet the request:  (429)"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "!rou2: rou2_error: every hop of claude-op"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "near miss, told and not moved: userinfo with another body", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: rou2_error: invalid token: userinfo refused the token: 401 {\"error\":\"x\"} (401)"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "!rou2: rou2_error: invalid token: userinf"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "near miss, told and not moved: another provider's word", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "copilot: rate_limit_error: This request would exceed your account's rate limit. Please try again later. (429)"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "!copilot: rate_limit_error: This request "]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "a listed text from another provider does not count", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "minter", "provider": "anthropic"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead"]}}}
+  ]},
+  {"name": "ordinary error, silent: a byte cap the aria set itself", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: request too large: 7.96 MiB (8345054 bytes), over the limit of 4.19 KiB (4290 bytes) (system.max_request_bytes)"}}, "want": {"verdicts": {"Lead": "failed, but not for quota"}}}
+  ]},
+  {"name": "ordinary error, silent: 502", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: HTTP 502: error code: 502"}}, "want": {"verdicts": {"Lead": "failed, but not for quota"}}}
+  ]},
+  {"name": "ordinary error, silent: timeout", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: the upstream cut the stream after 0 events, before a first byte (no byte arrived within 1m30s; system.first_byte_timeout raises it)", "category": "timeout"}}, "want": {"verdicts": {"Lead": "failed, but not for quota"}}}
+  ]},
+  {"name": "ordinary error, silent: refusal", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: the provider refused the completion (stop_reason=refusal): the conversation likely contains content the upstream filter rejected", "category": "refused"}}, "want": {"verdicts": {"Lead": "failed, but not for quota"}}}
+  ]},
+  {"name": "ordinary error, silent: too long", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: invalid_request_error: prompt is too long: 1000746 tokens > 1000000 maximum (400)"}}, "want": {"verdicts": {"Lead": "failed, but not for quota"}}}
+  ]},
+  {"name": "a timeout that quotes a listed text", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "category": "timeout"}}, "want": {"verdicts": {"Lead": "failed, but not for quota"}}}
+  ]},
+  {"name": "a failure inherited from the parent, then its own", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "born": "1m"}}, "want": {"verdicts": {"Lead": "well: the failure is its parent's"}}},
+    {"at": "2m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "a failure over two hours old: told once, not moved", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "failed_at": "-121m"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["two hours"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "just under two hours old: moves", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "failed_at": "-119m"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "busy when we look, fails again", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "state": "active"}}, "want": {"verdicts": {"Lead": "in a turn"}}},
+    {"at": "2m", "seats": {"Lead": {"fails": "held", "state": "idle"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "busy when we look, turn goes well", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "state": "active"}}, "want": {"verdicts": {"Lead": "in a turn"}}},
+    {"at": "2m", "seats": {"Lead": {"good": true, "state": "idle"}}, "want": {"verdicts": {"Lead": "well"}}}
+  ]},
+  {"name": "a turn starts between the read and the move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"between_read_and_move": {"Lead": {"state": "active"}}}, "want": {"verdicts": {"Lead": "in a turn"}}},
+    {"at": "2m", "seats": {"Lead": {"state": "idle", "good": true}}, "want": {"verdicts": {"Lead": "well"}}}
+  ]},
+  {"name": "new holder between the read and the move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"between_read_and_move": {"Lead": {"holder": "heir"}}}, "want": {"verdicts": {"Lead": "the role has a new holder"}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "well"}}}
+  ]},
+  {"name": "new holder right after the reroute: the old one gets no line, the heir is judged by itself", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"right_after_the_reroute": {"Lead": {"holder": "heir"}}}, "want": {"moved": ["lead"], "sent": {"king": ["Lead", "no longer holds the role", "{heir}"]}}},
+    {"at": "2m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["heir"], "sent": {"heir": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead ({heir})"]}}}
+  ]},
+  {"name": "skipped in silence: no holder", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "vacant": true}, "Knight": {"fails": "held"}}, "want": {"moved": ["knight"], "verdicts": {"Lead": "no living holder"}, "sent": {"knight": ["Please go on"], "king": ["Knight", "!Lead"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "no living holder"}}}
+  ]},
+  {"name": "skipped in silence: a retired holder", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "retired": true}, "Knight": {"fails": "held"}}, "want": {"moved": ["knight"], "verdicts": {"Lead": "no living holder"}, "sent": {"knight": ["Please go on"], "king": ["Knight", "!Lead"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "no living holder"}}}
+  ]},
+  {"name": "skipped in silence: a reaped holder", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "reaped": true}, "Knight": {"fails": "held"}}, "want": {"moved": ["knight"], "verdicts": {"Lead": "no living holder"}, "sent": {"knight": ["Please go on"], "king": ["Knight", "!Lead"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "no living holder"}}}
+  ]},
+  {"name": "skipped in silence: a holder figaro no longer lists", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "gone": true}, "Knight": {"fails": "held"}}, "want": {"moved": ["knight"], "verdicts": {"Lead": "no living holder"}, "sent": {"knight": ["Please go on"], "king": ["Knight", "!Lead"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "no living holder"}}}
+  ]},
+  {"name": "a holder whose birth is unknown is a fault, not a move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "birth_unknown": true}}, "want": {"fault": true, "verdicts": {"Lead": "unread"}}}
+  ]},
+  {"name": "the role is vacant right after the reroute", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"right_after_the_reroute": {"Lead": {"vacant": true}}}, "want": {"moved": ["lead"], "sent": {"king": ["Lead", "no longer holds the role: nobody does"]}}}
+  ]},
+  {"name": "the King's seat is dead: moved first, then told", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}, "King": {"fails": "held"}}, "want": {"moved": ["king", "lead"], "sent": {"king": ["#2", "Please go on", "2 with one cause"], "lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"]}}}
+  ]},
+  {"name": "the King is dead and cannot be moved: his line waits", "runs": [
+    {"at": "0m", "seats": {"King": {"fails": "held"}, "Knight": {"fails": "minter", "provider": "anthropic"}}, "world": {"reroute_fails": true}, "want": {"fault": true, "lines_waiting": 1, "verdicts": {"King": "dead"}, "moves_in_hour": 1}},
+    {"at": "2m", "want": {"moved": ["king"], "sent": {"king": ["#3", "Please go on", "Knight"]}, "moves_in_hour": 1}}
+  ]},
+  {"name": "El Zapador: moved, no line to go on, the Edge and the King told", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "want": {"moved": ["zapador"], "sent": {"edge": ["Zapador", "did not tell it to go on", "switch may be half done"], "king": ["Zapador", "no line to go on"]}}}
+  ]},
+  {"name": "El Zapador gets no second try: it would be a line to go on", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"fails": "limit"}}, "want": {"moved": ["zapador"], "sent": {"edge": ["Zapador"], "king": ["Zapador"]}}}
+  ]},
+  {"name": "a system.ttl other than 0 is reported", "runs": [
+    {"at": "0m", "seats": {"Herald": {"fails": "held", "ttl": "44h"}}, "want": {"moved": ["herald"], "sent": {"herald": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["system.ttl is 44h, not 0"]}}}
+  ]},
+  {"name": "Copilot is out: left alone, told once, no loop with the King", "runs": [
+    {"at": "0m", "seats": {"Lead": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "nowhere to move"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "on Copilot, and Copilot fails"}}},
+    {"at": "4m", "seats": {"King": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"lines_waiting": 1}},
+    {"at": "6m", "want": {"lines_waiting": 1}},
+    {"at": "8m", "seats": {"King": {"good": true}}, "want": {"sent": {"king": ["King", "nowhere to move"]}}}
+  ]},
+  {"name": "on Copilot with an old rou2 record: well", "runs": [
+    {"at": "0m", "seats": {"Lead": {"provider": "copilot", "fails": "minter"}}, "want": {"verdicts": {"Lead": "on Copilot"}}}
+  ]},
+  {"name": "all 15 fail at once: 13 moved in order, one message to the King, two wait for the cap", "runs": [
+    {"at": "0m", "world": {"all_fail": "held"}, "want": {"moved": ["king", "zapador", "edge", "lead", "knight", "inspector", "s7", "s8", "s9", "s10", "s11", "s12", "s13"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "edge": ["#2", "Please go on", "did not tell it"], "lead": ["Please go on"], "knight": ["Please go on"], "inspector": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "s13": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "dead", "Keel": "dead"}}},
+    {"at": "30m", "want": {"moves_in_hour": 13, "verdicts": {"Herald": "dead"}}},
+    {"at": "61m", "want": {"moved": ["herald", "keel"], "sent": {"herald": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "keel": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["2 with one cause"]}, "moves_in_hour": 2}}
+  ]},
+  {"name": "all fail and Copilot is dead too: each moved once, none twice", "runs": [
+    {"at": "0m", "world": {"all_fail": "held"}, "want": {"moved": ["king", "zapador", "edge", "lead", "knight", "inspector", "s7", "s8", "s9", "s10", "s11", "s12", "s13"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "edge": ["#2", "Please go on", "did not tell it"], "lead": ["Please go on"], "knight": ["Please go on"], "inspector": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "s13": ["Please go on"]}}},
+    {"at": "2m", "seats": {"King": {"fails": "copilot out", "category": "auth"}, "Lead": {"fails": "copilot out", "category": "auth"}}, "want": {"lines_waiting": 1, "verdicts": {"Lead": "told the King"}}},
+    {"at": "4m", "want": {"lines_waiting": 1}}
+  ]},
+  {"name": "figaro is down: nothing recorded", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"down": true}, "want": {"fault": true, "nothing_recorded": true}},
+    {"at": "2m", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "the reroute works but its answer is lost", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"reroute_works_but_errors": true}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}, "moves_in_hour": 1}},
+    {"at": "2m", "want": {"moves_in_hour": 1}}
+  ]},
+  {"name": "the reroute fails while figaro restarts: the same move again, counted once", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"reroute_fails": true}, "want": {"fault": true, "verdicts": {"Lead": "dead"}, "moves_in_hour": 1}},
+    {"at": "2m", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}, "moves_in_hour": 1}}
+  ]},
+  {"name": "the reroute of a second-try cause fails: the same move again, not a new try", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {}},
+    {"at": "2m", "seats": {"Lead": {"fails": "limit"}}, "world": {"reroute_fails": true}, "want": {"fault": true, "verdicts": {"Lead": "dead"}}},
+    {"at": "4m", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}, "moves_in_hour": 1}}
+  ]},
+  {"name": "three tries, then the King", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"reroute_fails": true}, "want": {"fault": true}},
+    {"at": "2m", "world": {"reroute_fails": true}, "want": {"fault": true}},
+    {"at": "4m", "world": {"reroute_fails": true}, "want": {"fault": true, "sent": {"king": ["could not move it in three tries"]}}},
+    {"at": "6m", "world": {"reroute_fails": true}, "want": {"verdicts": {"Lead": "handled"}}}
+  ]},
+  {"name": "lines are kept and sent once", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "world": {"send_works_but_errors": true}, "want": {"sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}, "lines_waiting": 2}},
+    {"at": "4m", "want": {}}
+  ]},
+  {"name": "paused: nothing goes out, resume acts", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"paused": true}, "want": {"verdicts": {"Lead": "paused: would move it"}}},
+    {"at": "2m", "seats": {"Knight": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "paused"}}},
+    {"at": "4m", "want": {"verdicts": {"Knight": "paused: would ask"}}},
+    {"at": "6m", "world": {"paused": false}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"], "knight": ["please go on"]}}}
+  ]},
+  {"name": "paused in the middle of a run: it stops there", "runs": [
+    {"at": "0m", "world": {"all_fail": "held", "pause_after_moves": 2}, "want": {"moved": ["king", "zapador"], "lines_waiting": 3, "verdicts": {"Edge": "paused: would move it"}}}
+  ]},
+  {"name": "no ledger: no moves for an hour, then it moves", "ledger": "missing", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"verdicts": {"Lead": "dead"}, "sent": {"king": ["there is no ledger", "I move none before"]}}},
+    {"at": "59m", "want": {"verdicts": {"Lead": "dead"}}},
+    {"at": "61m", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "corrupt ledger, cut short: set aside, no moves for an hour", "ledger": "{\"entries\":{\"a\":{\"ro", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"verdicts": {"Lead": "dead"}, "sent": {"king": ["the ledger is corrupt"]}}},
+    {"at": "61m", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "corrupt ledger, null: set aside, no moves for an hour", "ledger": "null", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"verdicts": {"Lead": "dead"}, "sent": {"king": ["the ledger is corrupt"]}}},
+    {"at": "61m", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "corrupt ledger, an empty entry: set aside, no moves for an hour", "ledger": "{\"entries\":{\"a\":null}}", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"verdicts": {"Lead": "dead"}, "sent": {"king": ["the ledger is corrupt"]}}},
+    {"at": "61m", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "shadow: same decisions, nothing sent or moved, logged once", "mode": "shadow", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}, "Knight": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "would move", "Knight": "failed: "}, "logs": ["SHADOW would move: Lead", "SHADOW would tell the King"]}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "handled", "Knight": "asked"}, "logs": ["SHADOW would ask: Knight"]}},
+    {"at": "4m", "mode": "act", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"], "knight": ["please go on"]}}}
+  ]},
+  {"name": "the successor of a moved seat is born on the dead route", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}},
+    {"at": "20m", "seats": {"Lead": {"holder": "heir", "born": "10m"}}, "want": {"verdicts": {"Lead": "well"}}},
+    {"at": "22m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["heir"], "sent": {"heir": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["{heir}"]}, "moves_in_hour": 2}}
+  ]},
+  {"name": "moved back to rou2 by hand and dead again: a new failure, a new move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}},
+    {"at": "10m", "seats": {"Lead": {"provider": "rou2", "model": "claude-opus-5-6@auto"}}, "want": {"verdicts": {"Lead": "handled: moved"}}},
+    {"at": "12m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}}}
+  ]},
+  {"name": "other seats' failures do not touch a well one", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"]}, "verdicts": {"Knight": "well", "King": "well"}}}
+  ]},
+  {"name": "busy: neither asked nor told while the turn runs", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit", "failed_at": "-5m", "state": "active"}, "Knight": {"fails": "rou2: HTTP 401: x", "state": "active"}}, "want": {"verdicts": {"Lead": "in a turn", "Knight": "in a turn"}}}
+  ]},
+  {"name": "a good turn ends between the read and the move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"between_read_and_move": {"Lead": {"good": true}}}, "want": {"verdicts": {"Lead": "changed since it was read"}}}
+  ]},
+  {"name": "a first try from long ago does not count", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "40m", "seats": {"Lead": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "failed: "}}}
+  ]},
+  {"name": "a failed move, then a new failure: moved and reported once", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"reroute_fails": true}, "want": {"fault": true, "moves_in_hour": 1}},
+    {"at": "2m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn"], "king": ["Lead"]}, "moves_in_hour": 2}},
+    {"at": "4m", "want": {"moves_in_hour": 2}}
+  ]},
+  {"name": "a line to a seat that is gone is dropped and shown for a day", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Lead": {"reaped": true}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1, "verdicts": {"Lead": "no living holder"}}},
+    {"at": "4m", "want": {"sent": {"king": ["Lead", "it is gone"]}, "dropped_lines": 1}},
+    {"at": "25h", "want": {"verdicts": {"Lead": "no living holder"}}}
+  ]},
+  {"name": "a holder whose board carries target-aria is a fault, never a move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "target_aria_on_its_board": true}, "Knight": {"fails": "held"}}, "want": {"fault": true, "moved": ["knight"], "verdicts": {"Lead": "unread"}, "sent": {"knight": ["FAILED midway", "Please go on with that turn"], "king": ["Knight", "!Lead"]}}}
+  ]},
+  {"name": "target-aria appears on the holder's board between the read and the move", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"between_read_and_move": {"Lead": {"target_aria_on_its_board": true}}}, "want": {"fault": true, "verdicts": {"Lead": "unread"}}}
+  ]},
+  {"name": "a line is dropped when the seat went on by itself, and the King hears it once", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Lead": {"good": true}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1}},
+    {"at": "4m", "want": {"sent": {"king": ["Lead", "got no line from me after all: that failure is over"]}, "dropped_lines": 1}},
+    {"at": "6m", "want": {"dropped_lines": 1}}
+  ]},
+  {"name": "a line kept over a pause is dropped when the seat failed anew", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Lead": {"fails": "copilot: Timed out reading request body. (408)"}}, "world": {"paused": true}, "want": {"lines_waiting": 2, "verdicts": {"Lead": "on Copilot"}}},
+    {"at": "4m", "world": {"paused": false}, "want": {"sent": {"king": ["#2", "Lead", "Moved to copilot", "failed again soon after"]}, "dropped_lines": 1, "verdicts": {"Lead": "told the King"}}},
+    {"at": "6m", "want": {"sent": {"king": ["got no line from me"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "a line waits while the seat is in a turn, then goes or is dropped", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Lead": {"state": "active"}}, "want": {"sent": {"king": ["Lead"]}, "lines_waiting": 1}},
+    {"at": "4m", "seats": {"Lead": {"state": "idle", "good": true}}, "want": {"dropped_lines": 1}}
+  ]},
+  {"name": "a line to a former holder is dropped", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Lead": {"holder": "heir"}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1, "verdicts": {"Lead": "well"}}},
+    {"at": "4m", "want": {"sent": {"king": ["another holder"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "the Edge's line about El Zapador is dropped once he has gone on", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["zapador"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Zapador": {"good": true}}, "want": {"sent": {"king": ["Zapador"]}, "dropped_lines": 1}},
+    {"at": "4m", "want": {"sent": {"king": ["got no line from me"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "El Zapador's figaro also holds another seat, under the hold: no line to go on from either", "ledger": "missing", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"holder": "twohats"}, "Lead": {"holder": "twohats", "fails": "limit"}}, "want": {"sent": {"king": ["there is no ledger"]}, "verdicts": {"Zapador": "dead", "Lead": "the same figaro as Zapador"}}},
+    {"at": "61m", "seats": {"Lead": {"fails": "limit"}}, "want": {"moved": ["twohats"], "sent": {"king": ["Zapador", "no line to go on"], "edge": ["did not tell it to go on"]}, "verdicts": {"Lead": "the same figaro as Zapador"}}}
+  ]},
+  {"name": "the King's figaro also holds El Zapador's seat: no line to go on", "runs": [
+    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Zapador": {"holder": "twohats", "fails": "held"}}, "want": {"moved": ["twohats"], "sent": {"twohats": ["King", "no line to go on", "!Please go on"], "edge": ["did not tell it to go on"]}}}
+  ]},
+  {"name": "shadow moves do not count for act: 13 moved two minutes later", "mode": "shadow", "runs": [
+    {"at": "0m", "world": {"all_fail": "held"}, "want": {"moves_in_hour": 0, "verdicts": {"Lead": "would move", "Keel": "dead"}, "logs": ["I moved 13 seats in an hour"]}},
+    {"at": "2m", "mode": "act", "want": {"moved": ["king", "zapador", "edge", "lead", "knight", "inspector", "s7", "s8", "s9", "s10", "s11", "s12", "s13"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "edge": ["#2", "Please go on", "did not tell it"], "lead": ["Please go on"], "knight": ["Please go on"], "inspector": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "s13": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "dead", "Keel": "dead"}}}
+  ]},
+  {"name": "the run dies after the reroute: the next one finishes the move, once", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true, "moves_in_hour": 1}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Lead", "Moved to copilot"]}, "moves_in_hour": 1}},
+    {"at": "4m", "want": {"moves_in_hour": 1, "verdicts": {"Lead": "on Copilot"}}}
+  ]},
+  {"name": "the run dies after the reroute and the seat goes on by itself: reported, no line to go on", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
+    {"at": "2m", "seats": {"Lead": {"good": true}}, "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"king": ["Lead", "another turn since"]}}}
+  ]},
+  {"name": "the third reroute lands after its run: finished late", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"reroute_fails": true}, "want": {"fault": true}},
+    {"at": "2m", "world": {"reroute_fails": true}, "want": {"fault": true}},
+    {"at": "4m", "world": {"reroute_fails_and_lands_after_the_run": true}, "want": {"fault": true, "sent": {"king": ["in three tries"]}}},
+    {"at": "6m", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Moved to copilot"]}}}
+  ]},
+  {"name": "act goes off right after a move: the shadow still delivers it", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "mode": "shadow", "want": {"sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Lead"]}}}
+  ]},
+  {"name": "act goes off while a move is under way: the shadow leaves it, act ends it", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"reroute_fails": true}, "want": {"fault": true, "moves_in_hour": 1}},
+    {"at": "2m", "mode": "shadow", "want": {"verdicts": {"Lead": "left from an act run: moving"}, "moves_in_hour": 1}},
+    {"at": "4m", "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Lead"]}, "moves_in_hour": 1}}
+  ]},
+  {"name": "a moved seat fails again for another reason: the King hears it once", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Lead"]}}},
+    {"at": "10m", "seats": {"Lead": {"fails": "copilot: invalid_request_error: too many images (400)"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["soon after I moved it"]}}},
+    {"at": "12m", "seats": {"Lead": {"fails": "copilot: invalid_request_error: too many images (400)"}}, "want": {"verdicts": {"Lead": "on Copilot"}}}
+  ]},
+  {"name": "a spent balance is told, not moved", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "rou2: invalid_request_error: Your credit balance is too low to access the Anthropic API. (400)"}}, "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["Lead", "do not know"]}}}
+  ]},
+  {"name": "a target-aria that is no full id is told once", "runs": [
+    {"at": "0m", "seats": {"Lead": {"target_aria": "abandoned-litter"}}, "want": {"verdicts": {"Lead": "skipped"}, "sent": {"king": ["Lead", "not a full figaro id"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "skipped"}}}
+  ]},
+  {"name": "a failure more than a minute in the future is a fault", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "failed_at": "2m"}}, "want": {"fault": true, "verdicts": {"Lead": "unread: its failure lies in the future"}}}
+  ]},
+  {"name": "a ledger from the future: the hold is an hour at most, its moves count from now", "ledger": "{\"entries\":{},\"moves\":[\"2026-12-23T09:00:00Z\"],\"lines\":[],\"hold_until\":\"2027-01-01T00:00:00Z\"}", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"verdicts": {"Lead": "dead"}, "moves_in_hour": 1}},
+    {"at": "61m", "seats": {"Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Lead"]}, "moves_in_hour": 1}}
+  ]},
+  {"name": "a King's line that waits ten minutes goes to the second readers too", "runs": [
+    {"at": "0m", "seats": {"King": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"lines_waiting": 1}},
+    {"at": "8m", "want": {"lines_waiting": 1}},
+    {"at": "10m", "want": {"lines_waiting": 1, "sent": {"edge": ["The King has not got this message", "nowhere to move"], "lead": ["The King has not got this message"]}}},
+    {"at": "12m", "want": {"lines_waiting": 1}},
+    {"at": "14m", "seats": {"King": {"good": true}}, "want": {"sent": {"king": ["nowhere to move"]}}}
+  ]},
+  {"name": "a line two hours old is dropped although the seat still stands there", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "121m", "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "the second try is not counted before its line has gone", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit"}}, "want": {"verdicts": {"Lead": "failed: "}}},
+    {"at": "2m", "world": {"send_fails": true}, "want": {"verdicts": {"Lead": "asked to try again"}, "lines_waiting": 1}},
+    {"at": "14m", "world": {"send_fails": true}, "want": {"verdicts": {"Lead": "its second try waits to be sent"}, "lines_waiting": 1}},
+    {"at": "16m", "want": {"verdicts": {"Lead": "its second try waits to be sent"}, "sent": {"lead": ["please go on"]}}},
+    {"at": "24m", "want": {"verdicts": {"Lead": "asked to try again, waiting"}}},
+    {"at": "28m", "want": {"verdicts": {"Lead": "told the King"}, "sent": {"king": ["no turn came of it"]}}}
+  ]},
+  {"name": "paused between two lines: the rest waits", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}, "Knight": {"fails": "held"}}, "world": {"pause_after_sends": 1}, "want": {"moved": ["lead", "knight"], "sent": {"lead": ["FAILED midway", "Please go on with that turn"]}, "lines_waiting": 2}},
+    {"at": "2m", "world": {"paused": false}, "want": {"sent": {"knight": ["FAILED midway", "Please go on with that turn"], "king": ["2 with one cause"]}}}
+  ]},
+  {"name": "a line to a figaro that has taken El Zapador's seat since is dropped", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Zapador": {"holder": "lead"}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1}},
+    {"at": "4m", "want": {"sent": {"king": ["Lead", "gets no line to go on"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "seats seen dead in shadow fail anew under act: 13 moved all the same", "mode": "shadow", "runs": [
+    {"at": "0m", "world": {"all_fail": "held"}, "want": {"moves_in_hour": 0}},
+    {"at": "2m", "mode": "act", "world": {"all_fail": "held"}, "want": {"moved": ["king", "zapador", "edge", "lead", "knight", "inspector", "s7", "s8", "s9", "s10", "s11", "s12", "s13"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "edge": ["#2", "Please go on", "did not tell it"], "lead": ["Please go on"], "knight": ["Please go on"], "inspector": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "s13": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "dead", "Keel": "dead"}}}
+  ]},
+  {"name": "the run dies after the reroute and act goes off: the shadow finishes it and says so", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
+    {"at": "2m", "mode": "shadow", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Lead", "Moved to copilot"]}}}
+  ]},
+  {"name": "the King and the Edge dead together: the Edge's copy ends once the King has his line", "runs": [
+    {"at": "0m", "seats": {"King": {"provider": "copilot", "fails": "copilot out", "category": "auth"}, "Edge": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"lines_waiting": 1}},
+    {"at": "10m", "want": {"sent": {"lead": ["The King has not got this message"]}, "lines_waiting": 2}},
+    {"at": "12m", "seats": {"King": {"good": true}}, "want": {"sent": {"king": ["nowhere to move"]}, "logs": ["the King has his message"]}},
+    {"at": "14m", "seats": {"Edge": {"good": true}}, "want": {"verdicts": {"Edge": "well"}}}
+  ]},
+  {"name": "a pause over ten minutes: at resume the King gets his line and nobody a copy", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"pause_after_moves": 1}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "11m", "want": {"lines_waiting": 4}},
+    {"at": "13m", "world": {"paused": false}, "want": {"sent": {"lead": ["Please go on with that turn"], "king": ["Lead", "Moved to copilot"]}}}
+  ]},
+  {"name": "El Zapador's role cannot be read when his figaro is asked under another seat: the line is dropped at the send", "runs": [
+    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Zapador": {"holder": "twohats", "fails": "limit", "failed_at": "-3m"}}, "world": {"unreadable_role_reads": {"Zapador": [1]}}, "want": {"fault": true, "verdicts": {"King": "asked to try again", "Zapador": "the same figaro as King"}, "dropped_lines": 1}},
+    {"at": "2m", "want": {"moved": ["twohats"], "sent": {"twohats": ["gets no line to go on", "no line to go on, because a switch may be half done", "!lease go on"], "edge": ["did not tell it to go on"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "El Zapador's role cannot be read in the whole run: the line to go on waits", "runs": [
+    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Zapador": {"holder": "twohats", "fails": "limit", "failed_at": "-3m"}, "Knight": {"fails": "rou2: HTTP 502: error code: 502"}}, "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "verdicts": {"King": "asked to try again", "Zapador": "unread", "Knight": "failed, but not for quota"}, "lines_waiting": 1, "logs": ["whether {twohats} holds the seat of Zapador"]}},
+    {"at": "2m", "want": {"moved": ["twohats"], "sent": {"twohats": ["no line to go on, because a switch may be half done", "!lease go on"], "edge": ["did not tell it to go on"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "a move while El Zapador's role cannot be read: no line to go on, the King hears why", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Lead": "moved", "Zapador": "unread"}, "sent": {"king": ["Lead", "Moved to copilot", "I could not read whether it also holds a seat", "Please check it, then wake it"]}}},
+    {"at": "2m", "want": {"verdicts": {"Lead": "on Copilot"}}}
+  ]},
+  {"name": "El Zapador's role is read at first and not after the move of another: no line to go on, and a fault", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Zapador": [2]}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Lead": "moved", "Zapador": "well"}, "sent": {"king": ["Lead", "I could not read whether it also holds a seat"]}}}
+  ]},
+  {"name": "El Zapador's own role cannot be read right after his move: he is quiet all the same", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Zapador": [3, 4]}}, "want": {"moved": ["zapador"], "sent": {"king": ["Zapador", "because a switch may be half done"]}, "lines_waiting": 1}},
+    {"at": "2m", "want": {"sent": {"edge": ["did not tell it to go on"]}}}
+  ]},
+  {"name": "a line two hours old is dropped although the seat is in a turn", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "121m", "seats": {"Lead": {"state": "active"}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "a line two hours old is dropped although its reader's role is vacant", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"fails": "held"}, "Edge": {"vacant": true}}, "want": {"moved": ["zapador"], "sent": {"king": ["Zapador"]}, "lines_waiting": 1}},
+    {"at": "119m", "want": {"lines_waiting": 1}},
+    {"at": "121m", "want": {"dropped_lines": 1}}
+  ]},
+  {"name": "a line that arrived although its answer was lost is no drop two hours later", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_works_but_errors": true}, "want": {"moved": ["lead"], "sent": {"lead": ["Please go on with that turn"], "king": ["Lead"]}, "lines_waiting": 2}},
+    {"at": "121m", "want": {}},
+    {"at": "123m", "want": {}}
+  ]},
+  {"name": "a line two hours old is dropped although its reader is dead", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"fails": "held"}, "Edge": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"moved": ["zapador"], "sent": {"king": ["Zapador", "Edge"]}, "lines_waiting": 1}},
+    {"at": "60m", "seats": {"Edge": {"fails": "copilot out", "category": "auth"}}, "want": {"sent": {"king": ["nowhere to move"]}, "lines_waiting": 1, "logs": ["its reader is dead"]}},
+    {"at": "121m", "want": {"dropped_lines": 1}},
+    {"at": "123m", "want": {"sent": {"king": ["Edge got no line from me after all", "two hours old"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "a line sent once, two hours old, and nobody can say whether it arrived", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "119m", "world": {"landed_cannot_be_asked": true}, "want": {"sent": {"edge": ["The King has not got this message"], "lead": ["The King has not got this message"]}, "lines_waiting": 2}},
+    {"at": "121m", "world": {"landed_cannot_be_asked": true}, "want": {"lines_waiting": 1, "dropped_lines": 1}},
+    {"at": "123m", "want": {"sent": {"king": ["#2", "Moved to copilot", "I cannot tell whether it arrived", "!got no line"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "a line sent once to a role that is vacant since: dropped at two hours, arrival unknown", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["zapador"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Edge": {"vacant": true}}, "want": {"sent": {"king": ["Zapador"]}, "lines_waiting": 1}},
+    {"at": "121m", "want": {"dropped_lines": 1}},
+    {"at": "123m", "want": {"sent": {"king": ["Edge was sent a line", "I cannot tell whether it arrived"]}, "dropped_lines": 1}}
+  ]},
+  {"name": "a King's line never ages out", "runs": [
+    {"at": "0m", "seats": {"King": {"vacant": true}, "Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["Please go on with that turn"]}, "lines_waiting": 1}},
+    {"at": "181m", "seats": {"King": {"holder": "heir"}, "Lead": {"good": true}}, "want": {"sent": {"heir": ["Lead", "Moved to copilot"]}}}
+  ]},
+  {"name": "a line is dropped when the seat's route was changed by hand", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Lead": {"provider": "rou2", "model": "claude-opus-5-6@auto"}}, "want": {"verdicts": {"Lead": "handled: moved"}, "sent": {"king": ["Lead"]}, "dropped_lines": 1}},
+    {"at": "4m", "want": {"sent": {"king": ["Lead", "its route has changed"]}, "dropped_lines": 1}}
+  ]}
+ ]
+}

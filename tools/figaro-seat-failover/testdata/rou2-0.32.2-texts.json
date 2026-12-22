@@ -1,0 +1,10 @@
+{
+  "rou2": "v0.32.2",
+  "texts": {
+    "held": "rou2_error: every hop of claude-opus-5-6@auto is held or cannot meet the request: north=plan_rejected,south=plan_rejected (429)",
+    "limit": "rate_limit_error: This request would exceed your account's rate limit. Please try again later. (429)",
+    "minter": "rou2_error: upstream credential unavailable: minter sign-in needed (503)",
+    "expired": "rou2_error: token expired (401)",
+    "userinfo": "rou2_error: invalid token: userinfo refused the token: 401 {} (401)"
+  }
+}

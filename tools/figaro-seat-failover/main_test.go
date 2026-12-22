@@ -1,0 +1,284 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestSecondRunLeavesAtTheLock(t *testing.T) {
+	w := newWorld(t, nil)
+	unlock, err := lock(w.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	var logs bytes.Buffer
+	if code := runOnce(testConfig(), options{act: true}, w.dir, w, time.Now, log.New(&logs, "", 0)); code != exitClean || !strings.Contains(logs.String(), "another run") {
+		t.Fatalf("exit %d, log %q", code, &logs)
+	}
+	if len(w.reads) > 0 {
+		t.Fatal("the second run read figaro")
+	}
+}
+
+func TestNoMoveWithoutALedgerOnDisk(t *testing.T) {
+	w := newWorld(t, loadFixture(t).Texts)
+	w.apply(t, map[string]seatChange{"Lead": {Fails: "held"}})
+	if err := writeJSON(filepath.Join(w.dir, ledgerFile), newLedger()); err != nil {
+		t.Fatal(err)
+	}
+	w.change.OnRecheck = map[string]seatChange{"Lead": {}}
+	readOnly := func() time.Time { os.Chmod(w.dir, 0o500); return w.now }
+	defer os.Chmod(w.dir, 0o700)
+	w.reads = map[string]int{}
+	if code := runOnce(testConfig(), options{act: true, ask: true, texts: textNames()}, w.dir, w, readOnly, log.New(io.Discard, "", 0)); code != exitFault || len(w.moved)+len(w.sent) > 0 {
+		t.Fatalf("exit %d, moved %v, sent %v", code, w.moved, w.sent)
+	}
+}
+
+func TestAQuietRunLeavesTheLedgerFileAlone(t *testing.T) {
+	w := newWorld(t, loadFixture(t).Texts)
+	w.apply(t, map[string]seatChange{"Lead": {Fails: "held"}, "Knight": {Fails: "rou2: HTTP 502: error code: 502"}})
+	path := filepath.Join(w.dir, ledgerFile)
+	if err := writeJSON(path, newLedger()); err != nil {
+		t.Fatal(err)
+	}
+	var files []os.FileInfo
+	for range 3 {
+		w.reads = map[string]int{}
+		if code := runOnce(testConfig(), options{act: true, texts: textNames()}, w.dir, w, func() time.Time { return w.now }, log.New(io.Discard, "", 0)); code != exitClean {
+			t.Fatal(code)
+		}
+		w.now = w.now.Add(2 * time.Minute)
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, info)
+	}
+	if !os.SameFile(files[1], files[2]) {
+		t.Error("a run that changed nothing wrote the ledger again")
+	}
+}
+
+func TestSeatsFile(t *testing.T) {
+	good := `{"king":"@96447061","outfit":"default-copilot","provider":"copilot","seats":[{"name":"King","form":"@96447061"},{"name":"Zapador","form":"@f2b4123533d8e69c386112f5c89ffb25","quiet":true,"tell":["@460d7227d652f5af0603f96290376b01"]}]}`
+	for _, r := range []struct {
+		name, text string
+		ok         bool
+	}{
+		{"as the kingdom writes it", good, true},
+		{"the King is not first", strings.Replace(good, `"king":"@96447061"`, `"king":"@f2b4123533d8e69c386112f5c89ffb25"`, 1), false},
+		{"no outfit", strings.Replace(good, "default-copilot", "", 1), false},
+		{"a role by name", strings.Replace(good, `"form":"@f2b4123533d8e69c386112f5c89ffb25"`, `"form":"@Zapador"`, 1), false},
+		{"a seat twice", strings.Replace(good, "@f2b4123533d8e69c386112f5c89ffb25", "@96447061", 1), false},
+		{"an unknown key", strings.Replace(good, `"quiet"`, `"silent"`, 1), false},
+		{"second readers", strings.Replace(good, `"seats"`, `"second_readers":["@460d7227d652f5af0603f96290376b01"],"seats"`, 1), true},
+		{"the King as his own second reader", strings.Replace(good, `"seats"`, `"second_readers":["@96447061"],"seats"`, 1), false},
+		{"a second reader by name", strings.Replace(good, `"seats"`, `"second_readers":["Edge"],"seats"`, 1), false},
+		{"no seats", `{"king":"","outfit":"o","provider":"p","seats":[]}`, false},
+		{"not JSON", `seats`, false},
+	} {
+		path := filepath.Join(t.TempDir(), "seats.json")
+		os.WriteFile(path, []byte(r.text), 0o600)
+		if _, err := loadConfig(path); (err == nil) != r.ok {
+			t.Errorf("%s: %v", r.name, err)
+		}
+	}
+}
+
+func TestVerbs(t *testing.T) {
+	dir := t.TempDir()
+	call := func(args ...string) (int, string) {
+		var out bytes.Buffer
+		return run(args, &out, &out), out.String()
+	}
+	clean := time.Now()
+	write := func(st status) {
+		if err := writeJSON(filepath.Join(dir, statusFile), st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range []struct {
+		name string
+		do   func()
+		args []string
+		code int
+		has  string
+	}{
+		{"no verb", nil, nil, exitUsage, "Usage"},
+		{"unknown verb", nil, []string{"move"}, exitUsage, "no verb"},
+		{"help", nil, []string{"--help"}, exitClean, "Usage"},
+		{"unknown text name", nil, []string{"run", "--texts", "held,nope"}, exitUsage, "nope"},
+		{"no seats file", nil, []string{"run", "--state", dir}, exitFault, "seats"},
+		{"status before any run", nil, []string{"status", "--state", dir}, exitFault, "no run"},
+		{"status, clean", func() {
+			write(status{Mode: "act", CleanAt: clean, AttemptedAt: clean, Seats: []seatStatus{{Name: "Lead", Verdict: "well"}}})
+		}, []string{"status", "--state", dir}, exitClean, "well"},
+		{"status, a line waits", func() { write(status{Mode: "act", CleanAt: clean, LinesWaiting: 1, OldestLine: clean.Add(-time.Hour)}) }, []string{"status", "--state", dir}, exitClean, "the oldest line waits since"},
+		{"pause", nil, []string{"pause", "--state", dir, "a", "drill"}, exitClean, "paused"},
+		{"status, paused", nil, []string{"status", "--state", dir}, exitFault, "a drill"},
+		{"status, paused, JSON", nil, []string{"status", "-j", "--state", dir}, exitFault, `"paused": true`},
+		{"resume", nil, []string{"resume", "--state", dir}, exitClean, "not paused"},
+		{"resume twice", nil, []string{"resume", "--state", dir}, exitClean, "not paused"},
+		{"status, silent", func() { write(status{Mode: "act", CleanAt: clean.Add(-11 * time.Minute)}) }, []string{"status", "--state", dir}, exitFault, "SILENT"},
+		{"status, a clean run in the future", func() { write(status{Mode: "act", CleanAt: clean.Add(time.Hour)}) }, []string{"status", "--state", dir}, exitFault, "SILENT"},
+		{"status, a dropped line", func() {
+			write(status{Mode: "act", CleanAt: clean, Dropped: []dropped{{To: "0064bfac", Why: "it is gone", At: clean}}})
+		}, []string{"status", "--state", dir}, exitClean, "dropped a line to 0064bfac"},
+		{"status, faulty", func() { write(status{Mode: "act", CleanAt: clean, Fault: "x broke"}) }, []string{"status", "--state", dir}, exitFault, "x broke"},
+	} {
+		if r.do != nil {
+			r.do()
+		}
+		if code, out := call(r.args...); code != r.code || !strings.Contains(out, r.has) {
+			t.Errorf("%s: exit %d, want %d, output %q, want %q", r.name, code, r.code, out, r.has)
+		}
+	}
+}
+
+func fakeCLI(t *testing.T, script string) cli {
+	path := filepath.Join(t.TempDir(), "figaro")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command(path).Run(); err != nil && !strings.Contains(err.Error(), "exit status") {
+		t.Skip("cannot run a script here:", err)
+	}
+	return cli{bin: path}
+}
+
+func TestCallsAreTheOwnersAndStartNoDaemon(t *testing.T) {
+	t.Setenv("FIGARO_ARIA", "someone")
+	t.Setenv(noSelfSpawn, "0")
+	c := fakeCLI(t, `echo "[{\"id\":\"$1 aria=$FIGARO_ARIA caller=$FIGARO_CALLER spawn=$FIGARO_NO_SELF_SPAWN\"}]"`)
+	got, err := c.Arias(context.Background())
+	if _, ok := got["list aria= caller=figaro-seat-failover spawn=1"]; err != nil || !ok {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
+func TestAnEmptyListIsAFaultNotFifteenVacantRoles(t *testing.T) {
+	if _, err := fakeCLI(t, "echo '[]'").Arias(context.Background()); err == nil {
+		t.Fatal("an empty list passed")
+	}
+}
+
+func TestARoleFormWithoutAHolderIsVacantNotAFault(t *testing.T) {
+	for _, r := range []struct{ form, id string }{
+		{`{"role-name":"Herald"}`, ""},
+		{`{"target-aria":null}`, ""},
+		{`{"Target-Aria":"0064bfac72879c3667dd33bbbf427368"}`, ""},
+		{`{"target-aria":"0064bfac72879c3667dd33bbbf427368","TARGET-ARIA":"cbe11c3da09e8b51c22e6f0574b04bc3"}`, "0064bfac72879c3667dd33bbbf427368"},
+	} {
+		if id, err := fakeCLI(t, "echo '"+r.form+"'").Holder(context.Background(), "@2c164594"); id != r.id || err != nil {
+			t.Errorf("%s: %q %v, want %q", r.form, id, err, r.id)
+		}
+	}
+	if _, err := fakeCLI(t, `echo '{"target-aria":7}'`).Holder(context.Background(), "@2c164594"); err == nil {
+		t.Error("a number passed for a holder")
+	}
+}
+
+func TestTheFaultIsNotTheWarningBeforeIt(t *testing.T) {
+	c := fakeCLI(t, "echo 'warning: otel init: open traces: read-only file system' >&2; echo 'error: reroute: no' >&2; exit 1")
+	if err := c.Reroute(context.Background(), "a", "o"); err == nil || err.Error() != "figaro reroute: error: reroute: no" {
+		t.Fatal(err)
+	}
+}
+
+// Boards the daemon really wrote on Merlin on 2026-12-22, read from the test
+// figaro fe4e38f8 on figaro 0.104.4; only system.ttl was kept beside the route.
+func TestRealBoards(t *testing.T) {
+	for _, r := range []struct{ file, cause string }{
+		{"board-token-expired.json", "expired"},
+		{"board-signed-out.json", "signed-out"},
+	} {
+		raw, err := os.ReadFile(filepath.Join("testdata", r.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := parseBoard(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c, ok := causeOf(*b.Failure, b.Provider, b.Model, textNames()); !ok || c.name != r.cause || b.TTL != "24h" {
+			t.Errorf("%s: %+v %v, ttl %q", r.file, c, ok, b.TTL)
+		}
+	}
+	raw, err := os.ReadFile("testdata/board-good-turn-after.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := parseBoard(raw); err != nil || b.Failure != nil {
+		t.Errorf("after a good turn the daemon leaves an empty record: %+v %v", b.Failure, err)
+	}
+	b, err := parseBoard([]byte(`{"system":{"provider":"copilot","model":"m","ttl":0}}`))
+	if err != nil || b.TTL != "0" || b.Failure != nil {
+		t.Errorf("a numeric ttl: %+v %v", b, err)
+	}
+}
+
+// What rou2's own code printed for each text, at the version Spain runs. rou2
+// pins the same texts in its own tests, so a rewording goes red there first.
+func TestTheTextsRou2Prints(t *testing.T) {
+	var printed struct {
+		Rou2  string            `json:"rou2"`
+		Texts map[string]string `json:"texts"`
+	}
+	raw, err := os.ReadFile("testdata/rou2-0.32.2-texts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &printed); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range causes() {
+		text := printed.Texts[c.name]
+		got, ok := causeOf(failure{Category: categoryText, Reason: "rou2: " + text}, rou2Provider, "claude-opus-5-6@auto", []string{c.name})
+		if !ok || got.name != c.name {
+			t.Errorf("rou2 %s prints %q for %s, which matches %+v", printed.Rou2, text, c.name, got)
+		}
+	}
+	if len(printed.Texts) != len(causes()) {
+		t.Errorf("%d texts printed, %d matched", len(printed.Texts), len(causes()))
+	}
+}
+
+func TestBoards(t *testing.T) {
+	raw, err := os.ReadFile("testdata/boards.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []struct {
+		Name   string          `json:"name"`
+		Board  json.RawMessage `json:"board"`
+		Fault  string          `json:"fault"`
+		Failed bool            `json:"failed"`
+		TTL    string          `json:"ttl"`
+	}
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		b, err := parseBoard(r.Board)
+		if r.Fault != "" {
+			if err == nil || !strings.Contains(err.Error(), r.Fault) {
+				t.Errorf("%s: %v, want a fault with %q", r.Name, err, r.Fault)
+			}
+			continue
+		}
+		if err != nil || (b.Failure != nil) != r.Failed || b.TTL != r.TTL {
+			t.Errorf("%s: failure %+v, ttl %q, %v", r.Name, b.Failure, b.TTL, err)
+		}
+	}
+}

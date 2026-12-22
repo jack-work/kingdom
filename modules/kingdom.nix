@@ -6,6 +6,7 @@
       cfg = hm.config.my.roles;
       applies = hm.config.my.kingdom.mode == "apply";
       delivery = hm.config.my.kingdom.clockDelivery;
+      failover = hm.config.my.kingdom.seatFailover;
       figaroPkg = hm.config.my.figaro.package or null;
       toml = pkgs.formats.toml { };
       text = d: if builtins.isPath d then lib.removeSuffix "\n" (builtins.readFile d) else d;
@@ -287,8 +288,104 @@
       };
 
       queueWatch = pkgs.callPackage ../tools/figaro-queue-watch { };
+      seatFailover = pkgs.callPackage ../tools/figaro-seat-failover { };
+
+      failoverSeats =
+        let
+          held = seat: lib.attrValues (lib.filterAttrs (_: r: r.seat == seat) minted);
+          first = [
+            "king"
+            "executor"
+            "edge"
+          ];
+          seatOf =
+            r:
+            {
+              name = r.title;
+              inherit (r) form;
+            }
+            // lib.optionalAttrs (r.seat == "executor") {
+              quiet = true;
+              tell = map (e: e.form) (held "edge");
+            };
+        in
+        {
+          king = rootForm;
+          inherit (failover) outfit provider;
+          second_readers = map (
+            name:
+            if minted ? ${name} then
+              minted.${name}.form
+            else
+              throw "my.kingdom.seatFailover.secondReaders names ${name}, which is no minted role"
+          ) failover.secondReaders;
+          seats =
+            map seatOf (
+              lib.concatMap held first ++ lib.attrValues (lib.filterAttrs (_: r: !lib.elem r.seat first) minted)
+            )
+            ++ failover.extraSeats;
+        };
     in
     {
+      options.my.kingdom.seatFailover = {
+        enable = lib.mkEnableOption "the figaro-seat-failover timer, which finds role seats whose last turn died of quota or sign-in; without act it only logs what it would do";
+        act = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Move such a seat to seatFailover.outfit, once per failure, and tell the king. Off is the shadow.";
+        };
+        texts = lib.mkOption {
+          type = lib.types.listOf (
+            lib.types.enum [
+              "held"
+              "minter"
+              "userinfo"
+              "expired"
+              "limit"
+            ]
+          );
+          default = [
+            "held"
+            "minter"
+            "userinfo"
+            "expired"
+            "limit"
+          ];
+          description = "The rou2 refusals that count although figaro files them as provider_error. Empty once figaro types them.";
+        };
+        secondTry = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Ask a seat to go on once before it is moved, when the refusal may clear by itself.";
+        };
+        outfit = lib.mkOption {
+          type = lib.types.str;
+          default = "default-copilot";
+        };
+        provider = lib.mkOption {
+          type = lib.types.str;
+          default = "copilot";
+          description = "The provider the outfit names; a seat already on it is never moved.";
+        };
+        secondReaders = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "Role names that also get a message the king has not received within ten minutes, for when his own seat is the dead one.";
+        };
+        extraSeats = lib.mkOption {
+          default = [ ];
+          description = "Role forms to watch that the roster does not declare. They come last when many seats fail at once.";
+          type = lib.types.listOf (
+            lib.types.submodule {
+              options = {
+                name = lib.mkOption { type = lib.types.str; };
+                form = lib.mkOption { type = lib.types.strMatching "@([0-9a-f]{8}|[0-9a-f]{32})"; };
+              };
+            }
+          );
+        };
+      };
+
       options.my.kingdom.clockDelivery = {
         enable = lib.mkEnableOption "the figaro-clock-deliver timer, which posts the clock's stream to scope-ingest and lets the clock prune and judge ack_missing";
         tokenCommand = lib.mkOption {
@@ -499,30 +596,38 @@
       };
 
       config = lib.mkIf (cfg.roles != { }) {
-        assertions = map (f: {
-          assertion = false;
-          message = "my.roles: ${f}";
-        }) faults;
+        assertions =
+          map (f: {
+            assertion = false;
+            message = "my.roles: ${f}";
+          }) faults
+          ++ lib.optional failover.enable {
+            assertion = rootForm != null;
+            message = "my.kingdom.seatFailover: no minted king, so nobody would be told of a move";
+          };
 
-        home.packages = lib.mkIf applies [
-          (pkgs.callPackage ../tools/figaro-apply { })
-          queueWatch
-          (pkgs.writeShellApplication {
-            name = "figaro-roles-handoff-check";
-            runtimeInputs = [ pkgs.jq ] ++ lib.optional (figaroPkg != null) figaroPkg;
-            text = ''
-              roles=''${1:-''${XDG_CONFIG_HOME:-$HOME/.config}/figaro/roles.json}
-              root=${lib.escapeShellArg cfg.handoffRoot}
-              jq -r '.roles[] | "\(.name) \(.form)"' "$roles" | while read -r name form; do
-                handoff=$(figaro state show --id "$form" -j 2>/dev/null | jq -r '.handoff // empty') || handoff=""
-                case "$handoff" in
-                  "" | "$root"/*) ;;
-                  *) echo "warn: $name ($form) handoff $handoff is not under $root" ;;
-                esac
-              done
-            '';
-          })
-        ];
+        home.packages = lib.mkIf applies (
+          lib.optional failover.enable seatFailover
+          ++ [
+            (pkgs.callPackage ../tools/figaro-apply { })
+            queueWatch
+            (pkgs.writeShellApplication {
+              name = "figaro-roles-handoff-check";
+              runtimeInputs = [ pkgs.jq ] ++ lib.optional (figaroPkg != null) figaroPkg;
+              text = ''
+                roles=''${1:-''${XDG_CONFIG_HOME:-$HOME/.config}/figaro/roles.json}
+                root=${lib.escapeShellArg cfg.handoffRoot}
+                jq -r '.roles[] | "\(.name) \(.form)"' "$roles" | while read -r name form; do
+                  handoff=$(figaro state show --id "$form" -j 2>/dev/null | jq -r '.handoff // empty') || handoff=""
+                  case "$handoff" in
+                    "" | "$root"/*) ;;
+                    *) echo "warn: $name ($form) handoff $handoff is not under $root" ;;
+                  esac
+                done
+              '';
+            })
+          ]
+        );
 
         xdg.configFile = lib.mkIf applies (
           {
@@ -593,6 +698,42 @@
           Timer = {
             OnActiveSec = "3min";
             OnUnitActiveSec = "5min";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+
+        systemd.user.services.figaro-seat-failover = lib.mkIf (applies && failover.enable) {
+          Unit.Description = "Move role seats whose last turn died of quota or sign-in to another provider";
+          Service = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe seatFailover} run${lib.optionalString failover.act " --act"} --seats ${pkgs.writeText "failover-seats.json" (builtins.toJSON failoverSeats)} --texts=${lib.concatStringsSep "," failover.texts} --second-try=${lib.boolToString failover.secondTry} --state ${hm.config.xdg.stateHome}/figaro-seat-failover";
+            Environment = [
+              "PATH=${hm.config.home.profileDirectory}/bin"
+              "FIGARO_NO_SELF_SPAWN=1"
+            ];
+            TimeoutStartSec = "2min";
+            UMask = "0077";
+            ProtectSystem = "strict";
+            ProtectHome = "read-only";
+            StateDirectory = "figaro-seat-failover";
+            NoNewPrivileges = true;
+            PrivateTmp = true;
+            PrivateDevices = true;
+            TemporaryFileSystem = "/dev/shm";
+            PrivateNetwork = true;
+            LockPersonality = true;
+            RestrictSUIDSGID = true;
+            RestrictAddressFamilies = "AF_UNIX";
+            SystemCallArchitectures = "native";
+          };
+        };
+
+        systemd.user.timers.figaro-seat-failover = lib.mkIf (applies && failover.enable) {
+          Unit.Description = "Check the role seats every two minutes";
+          Timer = {
+            OnActiveSec = "1min";
+            OnUnitActiveSec = "2min";
+            AccuracySec = "10s";
           };
           Install.WantedBy = [ "timers.target" ];
         };

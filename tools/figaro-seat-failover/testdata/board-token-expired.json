@@ -1,0 +1,19 @@
+{
+  "system": {
+    "provider": "rou2",
+    "model": "claude-opus-5-5@auto",
+    "ttl": "24h"
+  },
+  "runtime": {
+    "failure": {
+      "at": 1797948014506,
+      "category": "provider_error",
+      "reason": "rou2: rou2_error: token expired (401)",
+      "turn": 1
+    },
+    "route": [
+      "rou2",
+      "claude-opus-5-5@auto"
+    ]
+  }
+}

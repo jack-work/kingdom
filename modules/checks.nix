@@ -105,6 +105,39 @@
           { my.kingdom.clockDelivery.enable = true; }
         ]).config;
 
+      failoverHm =
+        (home [
+          sampleModule
+          {
+            my.kingdom.seatFailover = {
+              enable = true;
+              secondReaders = [
+                "bridge"
+                "lead"
+              ];
+              extraSeats = [
+                {
+                  name = "Answerer";
+                  form = "@12121212";
+                }
+              ];
+            };
+            my.roles.roles = {
+              bridge = {
+                form = "@e0e0e0e0";
+                title = "Bridge";
+                seat = "edge";
+              };
+              sapper = {
+                form = "@5a5a5a5a";
+                title = "Sapper";
+                seat = "executor";
+                regiment = "backend";
+              };
+            };
+          }
+        ]).config;
+
       rosterHm =
         (home [
           config.flake.modules.homeManager.roster
@@ -116,6 +149,31 @@
         figaro-apply = self'.packages.figaro-apply;
         figaro-queue-watch = self'.packages.figaro-queue-watch;
         figaro-receipt = self'.packages.figaro-receipt;
+        figaro-seat-failover = self'.packages.figaro-seat-failover;
+
+        seat-failover-reads-the-seats-the-kingdom-writes =
+          let
+            exec = lib.head failoverHm.systemd.user.services.figaro-seat-failover.Service.ExecStart;
+            seats = lib.head (builtins.match ".* --seats ([^ ]+) .*" exec);
+          in
+          pkgs.runCommand "seat-failover-reads-the-seats-the-kingdom-writes"
+            {
+              nativeBuildInputs = [
+                pkgs.jq
+                (pkgs.writeShellScriptBin "figaro" "echo 'error: no daemon here' >&2; exit 1")
+              ];
+            }
+            ''
+              jq -e '.king == "@aaaaaaaa" and .outfit == "default-copilot" and .provider == "copilot" and .second_readers == ["@e0e0e0e0", "@0123456789abcdef0123456789abcdef"]' ${seats}
+              test "$(jq -r '[.seats[].name] | join(" ")' ${seats})" = "Crown Sapper Bridge Clerk Inspector Lead Answerer"
+              jq -e '[.seats[] | select(.quiet)] == [{name: "Sapper", form: "@5a5a5a5a", quiet: true, tell: ["@e0e0e0e0"]}]' ${seats}
+              rc=0
+              ${builtins.replaceStrings [ "/home/operator/.local/state" ] [ "$TMPDIR" ] exec} 2> err || rc=$?
+              cat err
+              test $rc = 1
+              grep -q "figaro list: error: no daemon here" err
+              touch $out
+            '';
 
         clock-delivery-off-stops-the-timer =
           pkgs.runCommand "clock-delivery-off-stops-the-timer"
@@ -538,6 +596,36 @@
                 sampleHm.systemd.user.timers.figaro-clock-watch.Install
               ]
             );
+          assert !(sampleHm.systemd.user.services ? figaro-seat-failover);
+          assert !(sampleHm.systemd.user.timers ? figaro-seat-failover);
+          assert !(builtins.any (p: lib.getName p == "figaro-seat-failover") sampleHm.home.packages);
+          assert builtins.any (p: lib.getName p == "figaro-seat-failover") failoverHm.home.packages;
+          assert failoverHm.systemd.user.timers.figaro-seat-failover.Timer.OnUnitActiveSec == "2min";
+          assert failoverHm.systemd.user.timers.figaro-seat-failover.Install.WantedBy == [ "timers.target" ];
+          assert
+            removeAttrs failoverHm.systemd.user.services.figaro-seat-failover.Service [
+              "ExecStart"
+              "StateDirectory"
+            ] == removeAttrs sampleHm.systemd.user.services.figaro-clock-watch.Service [
+              "ExecStart"
+              "StateDirectory"
+            ];
+          assert
+            !lib.hasInfix "--act" (
+              lib.head failoverHm.systemd.user.services.figaro-seat-failover.Service.ExecStart
+            );
+          assert lib.hasInfix " run --act --seats " (
+            lib.head
+              (home [
+                sampleModule
+                {
+                  my.kingdom.seatFailover = {
+                    enable = true;
+                    act = true;
+                  };
+                }
+              ]).config.systemd.user.services.figaro-seat-failover.Service.ExecStart
+          );
           assert !((home [ ]).config.systemd.user.timers ? figaro-clock-watch);
           assert !((home [ ]).config.systemd.user.services ? figaro-clock-watch);
           assert !((home [ ]).config.systemd.user.timers ? figaro-clock-deliver);

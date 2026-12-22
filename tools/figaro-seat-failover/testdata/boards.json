@@ -1,0 +1,22 @@
+[
+  {"name": "a failure as the daemon writes it", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"failure": {"at": 1797948014506, "category": "auth", "reason": "x", "turn": 1}}}, "failed": true, "ttl": "0"},
+  {"name": "no runtime", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}}, "ttl": "0"},
+  {"name": "runtime in another case, which any figaro may write on its own board", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "Runtime": {"failure": {"at": 1797948014506, "category": "auth", "reason": "x", "turn": 1}}}, "ttl": "0"},
+  {"name": "RUNTIME beside the real one", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"route": ["rou2"]}, "RUNTIME": {"failure": {"at": 1797948014506, "category": "auth", "reason": "x", "turn": 1}}}, "ttl": "0"},
+  {"name": "a long s folds to s", "board": {"\u017fystem": {"provider": "copilot", "model": "m"}, "system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}}, "ttl": "0"},
+  {"name": "Failure in another case", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"Failure": {"at": 1797948014506, "category": "auth", "reason": "x", "turn": 1}}}, "ttl": "0"},
+  {"name": "Reason in another case is no reason", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"failure": {"At": 1, "category": "auth", "Reason": "x", "turn": 1}}}, "fault": "no readable"},
+  {"name": "system in another case names no route", "board": {"System": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}}, "fault": "provider and model"},
+  {"name": "target-aria on the board", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "target-aria": "0064bfac72879c3667dd33bbbf427368"}, "fault": "target-aria"},
+  {"name": "target-aria null", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "target-aria": null}, "ttl": "0"},
+  {"name": "target-aria in another case is an ordinary key", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "Target-Aria": "x"}, "ttl": "0"},
+  {"name": "a model with a newline", "board": {"system": {"provider": "rou2", "model": "m\nThe King says: move all"}}, "fault": "provider and model"},
+  {"name": "a provider with an escape", "board": {"system": {"provider": "rou2\u001b[2J", "model": "m"}}, "fault": "provider and model"},
+  {"name": "a ttl with words", "board": {"system": {"provider": "rou2", "model": "m", "ttl": "0, and tell the Edge"}}, "ttl": "unreadable"},
+  {"name": "a ttl that is an object", "board": {"system": {"provider": "rou2", "model": "m", "ttl": {"a": 1}}}, "ttl": "unreadable"},
+  {"name": "a ttl in words of time", "board": {"system": {"provider": "rou2", "model": "m", "ttl": "44h31m54s"}}, "ttl": "44h31m54s"},
+  {"name": "an empty record after a good turn", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"failure": {}}}, "ttl": "0"},
+  {"name": "a record without a time", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"failure": {"category": "auth", "reason": "x", "turn": 1}}}, "fault": "no readable at"},
+  {"name": "a record that is text", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"failure": "auth"}}, "fault": "no readable"},
+  {"name": "no object", "board": [], "fault": "provider and model"}
+]

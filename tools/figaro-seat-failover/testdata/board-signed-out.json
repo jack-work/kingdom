@@ -1,0 +1,19 @@
+{
+  "system": {
+    "provider": "rou2",
+    "model": "claude-opus-5-5@auto",
+    "ttl": "24h"
+  },
+  "runtime": {
+    "failure": {
+      "at": 1797948104065,
+      "category": "auth",
+      "reason": "no credential available; first strategy error: rou2: sign-in expired, run: figaro provider login rou2",
+      "turn": 3
+    },
+    "route": [
+      "rou2",
+      "claude-opus-5-5@auto"
+    ]
+  }
+}
