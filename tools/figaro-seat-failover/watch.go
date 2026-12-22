@@ -213,7 +213,11 @@ func (w *watcher) holdsQuietSeat(ctx context.Context, id, visited string) (tell 
 		holder := id
 		if s.Form != visited {
 			var err error
-			if holder, err = w.fig.Holder(ctx, s.Form); err != nil {
+			holder, err = w.fig.Holder(ctx, s.Form)
+			if err == nil && holder != "" && !fullID.MatchString(holder) {
+				err = errors.New("its target-aria is no full figaro id")
+			}
+			if err != nil {
 				unread = fmt.Errorf("whether %s holds the seat of %s: %w", short(id), s.Name, err)
 				continue
 			}

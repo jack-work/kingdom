@@ -598,6 +598,9 @@
     {"at": "12m", "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "sent": {"king": ["Lead ({lead}) failed", "I could not send it the line to try again"]}, "lines_waiting": 1, "logs": ["the seat of Zapador"]}},
     {"at": "14m", "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "lines_waiting": 1}},
     {"at": "16m", "want": {"sent": {"lead": ["please go on"]}}}
+  ]},
+  {"name": "El Zapador's role names its holder by a word: nobody knows who is quiet, so no line to go on", "runs": [
+    {"at": "0m", "seats": {"Zapador": {"target_aria": "abandoned-litter"}, "Lead": {"fails": "held"}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Zapador": "skipped"}, "sent": {"king": ["Lead", "I could not read whether it also holds a seat", "Zapador names its holder"]}}}
   ]}
  ]
 }
