@@ -156,7 +156,19 @@
         {"append": 8, "want": {"requests": 1, "sent": [1, -8], "error": true, "acked": 0, "failures": 1, "kept": [1, -8]}},
         {"want": {"requests": 1, "sent": [1, -4], "error": true, "acked": 0, "failures": 2}},
         {"after": 10, "want": {"requests": 1, "sent": [1, 2], "acked": 2, "failures": 0, "kept": [3, -8]}},
-        {"want": {"requests": 1, "sent": [3, 4], "acked": 4, "kept": [5, -8]}}
+        {"want": {"requests": 1, "sent": [3, -6], "error": true, "acked": 2, "failures": 1, "batch_max": 2}},
+        {"want": {"requests": 1, "sent": [3, 4], "acked": 4, "failures": 0, "kept": [5, -8]}}
+      ]
+    },
+    {
+      "name": "after a 413 the batch doubles with every full batch taken, a part batch leaves it, and the cap comes off at the record limit",
+      "steps": [
+        {"append": 8, "status": 413, "want": {"requests": 1, "sent": [1, -8], "error": true, "batch_max": 4}},
+        {"want": {"requests": 1, "sent": [1, -4], "acked": 4, "batch_max": 8}},
+        {"want": {"requests": 1, "sent": [5, -8], "acked": 8, "batch_max": 8}},
+        {"append": 30, "want": {"requests": 1, "sent": [9, -16], "acked": 16, "batch_max": 16}},
+        {"want": {"requests": 1, "sent": [17, -32], "acked": 32, "batch_max": 32}},
+        {"record": {"batch_max": 1000}, "append": 994, "want": {"requests": 1, "sent": [33, -1032], "acked": 1032, "batch_max": 0}}
       ]
     },
     {

@@ -28,6 +28,7 @@ type deliverWant struct {
 	Failures   *int     `json:"failures"`
 	AckMissing *bool    `json:"ack_missing"`
 	Conflict   *bool    `json:"conflict"`
+	BatchMax   *int     `json:"batch_max"`
 	NewEpoch   bool     `json:"new_epoch"`
 	ReplayAck  string   `json:"replay_ack"`
 	LogHas     string   `json:"log_has"`
@@ -318,6 +319,9 @@ func TestTheDeliveryAgentAgainstAFigscopeReceiver(t *testing.T) {
 				}
 				if w := s.Want.Failures; w != nil && d.Failures != *w {
 					t.Fatalf("%s: failures %d, want %d (%s)", where, d.Failures, *w, d.LastError)
+				}
+				if w := s.Want.BatchMax; w != nil && d.BatchMax != *w {
+					t.Fatalf("%s: batch_max %d, want %d", where, d.BatchMax, *w)
 				}
 				if w := s.Want.Conflict; w != nil && (d.Conflict != "") != *w {
 					t.Fatalf("%s: conflict %q, want %v", where, d.Conflict, *w)

@@ -310,6 +310,11 @@ func (c courier) flush(ctx context.Context) error {
 	if snap != nil && (ack.Seq >= sent || ack.Seq > cur.Seq) {
 		d.AckedTick = snap.Seq
 	}
+	if d.BatchMax > 0 && len(batch) == d.BatchMax && ack.Seq >= sent {
+		if d.BatchMax *= 2; d.BatchMax >= requestRecordMax {
+			d.BatchMax = 0
+		}
+	}
 	d.taken(nil)
 	return save(nil)
 }
