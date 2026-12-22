@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"os"
@@ -263,6 +264,7 @@ func TestBoards(t *testing.T) {
 		Name   string          `json:"name"`
 		Board  json.RawMessage `json:"board"`
 		Fault  string          `json:"fault"`
+		Broken string          `json:"broken"`
 		Failed bool            `json:"failed"`
 		TTL    string          `json:"ttl"`
 	}
@@ -271,9 +273,10 @@ func TestBoards(t *testing.T) {
 	}
 	for _, r := range rows {
 		b, err := parseBoard(r.Board)
-		if r.Fault != "" {
-			if err == nil || !strings.Contains(err.Error(), r.Fault) {
-				t.Errorf("%s: %v, want a fault with %q", r.Name, err, r.Fault)
+		if want := r.Fault + r.Broken; want != "" {
+			refused := refusal("")
+			if err == nil || errors.As(err, &refused) != (r.Fault != "") || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: %v, want a refusal: %v, with %q", r.Name, err, r.Fault != "", want)
 			}
 			continue
 		}

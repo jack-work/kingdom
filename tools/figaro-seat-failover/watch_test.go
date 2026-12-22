@@ -194,7 +194,7 @@ func (w *world) apply(t *testing.T, changes map[string]seatChange) {
 			t.Fatalf("%s has no figaro to change", name)
 		}
 		if c.OnBoard {
-			a.fault = errors.New("its board carries target-aria")
+			a.fault = refusal("its board carries target-aria")
 		}
 		if c.Provider != "" {
 			a.board.Provider = c.Provider

@@ -252,6 +252,9 @@ func (w *watcher) visit(ctx context.Context, s seat, arias map[string]aria) seat
 	if err != nil {
 		w.fault("%s: %v", s.Name, err)
 		out.Verdict = "unread: " + err.Error()
+		if refused := refusal(""); errors.As(err, &refused) {
+			w.tellUnwatched(s, id, refused)
+		}
 		return out
 	}
 	out.Provider, out.Model = b.Provider, b.Model
@@ -303,6 +306,7 @@ func (w *watcher) judge(ctx context.Context, v view) string {
 	}
 	if v.failedAt().Sub(now) > clockSlack {
 		w.fault("%s: the failure of %s lies in the future", v.seat.Name, short(v.holder.ID))
+		w.tellUnwatched(v.seat, v.holder.ID, "its failure lies in the future")
 		return "unread: its failure lies in the future"
 	}
 	key := v.key()
@@ -386,12 +390,20 @@ func (w *watcher) tellOnce(v view, note string) string {
 }
 
 func (w *watcher) tellUnclearHolder(s seat, target string) string {
-	key := s.Form + "=" + target
+	w.tellSeatOnce(s, target, report{Seat: s.Name, Note: "names its holder by something that is not a full figaro id, so I cannot tell who sits there and do not watch it."})
+	return "skipped: its target-aria is no full figaro id"
+}
+
+func (w *watcher) tellUnwatched(s seat, id string, why refusal) {
+	w.tellSeatOnce(s, id+": "+string(why), report{Seat: s.Name, Aria: id, Note: "is not watched: " + string(why) + ". If it dies I do not move it."})
+}
+
+func (w *watcher) tellSeatOnce(s seat, what string, r report) {
+	key := s.Form + "=" + what
 	if e := w.led.Entries[key]; (e == nil || e.Shadow && w.opt.act) && !(w.opt.act && w.paused()) {
 		w.led.Entries[key] = &entry{Role: s.Form, Step: stepTold, Failed: w.now(), At: w.now(), Shadow: !w.opt.act}
-		w.tell(report{Seat: s.Name, Note: "names its holder by something that is not a full figaro id, so I cannot tell who sits there and do not watch it."})
+		w.tell(r)
 	}
-	return "skipped: its target-aria is no full figaro id"
 }
 
 func (w *watcher) tell(r report) {

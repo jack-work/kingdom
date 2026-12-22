@@ -333,7 +333,8 @@
     {"at": "25h", "want": {"verdicts": {"Lead": "no living holder"}}}
   ]},
   {"name": "a holder whose board carries target-aria is a fault, never a move", "runs": [
-    {"at": "0m", "seats": {"Lead": {"fails": "held", "target_aria_on_its_board": true}, "Knight": {"fails": "held"}}, "want": {"fault": true, "moved": ["knight"], "verdicts": {"Lead": "unread"}, "sent": {"knight": ["FAILED midway", "Please go on with that turn"], "king": ["Knight", "!Lead"]}}}
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "target_aria_on_its_board": true}, "Knight": {"fails": "held"}}, "want": {"fault": true, "moved": ["knight"], "verdicts": {"Lead": "unread"}, "sent": {"knight": ["FAILED midway", "Please go on with that turn"], "king": ["Knight", "Lead ({lead}) is not watched: its board carries target-aria"]}}},
+    {"at": "2m", "want": {"fault": true, "verdicts": {"Lead": "unread"}}}
   ]},
   {"name": "target-aria appears on the holder's board between the read and the move", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"between_read_and_move": {"Lead": {"target_aria_on_its_board": true}}}, "want": {"fault": true, "verdicts": {"Lead": "unread"}}}
@@ -413,7 +414,9 @@
     {"at": "2m", "want": {"verdicts": {"Lead": "skipped"}}}
   ]},
   {"name": "a failure more than a minute in the future is a fault", "runs": [
-    {"at": "0m", "seats": {"Lead": {"fails": "held", "failed_at": "2m"}}, "want": {"fault": true, "verdicts": {"Lead": "unread: its failure lies in the future"}}}
+    {"at": "0m", "seats": {"Lead": {"fails": "held", "failed_at": "2m"}}, "want": {"fault": true, "verdicts": {"Lead": "unread: its failure lies in the future"}, "sent": {"king": ["Lead ({lead}) is not watched: its failure lies in the future"]}}},
+    {"at": "30s", "want": {"fault": true, "verdicts": {"Lead": "unread: its failure lies in the future"}}},
+    {"at": "4m", "want": {"moved": ["lead"], "sent": {"lead": ["Please go on with that turn"], "king": ["Moved to copilot"]}}}
   ]},
   {"name": "a ledger from the future: the hold is an hour at most, its moves count from now", "ledger": "{\"entries\":{},\"moves\":[\"2026-12-23T09:00:00Z\"],\"lines\":[],\"hold_until\":\"2027-01-01T00:00:00Z\"}", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"verdicts": {"Lead": "dead"}, "moves_in_hour": 1}},

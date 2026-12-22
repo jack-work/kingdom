@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -107,16 +106,23 @@ var (
 	ttlWord   = regexp.MustCompile(`\A[0-9a-z.]{1,20}\z`)
 )
 
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+
 func parseBoard(raw []byte) (board, error) {
 	var b board
 	top := object(raw)
+	if top == nil {
+		return b, fmt.Errorf("its board is no object")
+	}
 	if isSet(top["target-aria"]) {
-		return b, errors.New("its board carries target-aria, so a reroute would follow that to another figaro")
+		return b, refusal("its board carries target-aria, so a reroute would follow that to another figaro")
 	}
 	system := object(top["system"])
 	if json.Unmarshal(system["provider"], &b.Provider) != nil || json.Unmarshal(system["model"], &b.Model) != nil ||
 		!routeWord.MatchString(b.Provider) || !routeWord.MatchString(b.Model) {
-		return board{}, errors.New("its board names no readable provider and model")
+		return board{}, refusal("its board names no readable provider and model")
 	}
 	if ttl := system["ttl"]; isSet(ttl) {
 		if b.TTL = strings.Trim(string(ttl), `"`); !ttlWord.MatchString(b.TTL) {
@@ -131,7 +137,7 @@ func parseBoard(raw []byte) (board, error) {
 	parts := object(record)
 	for key, into := range map[string]any{"reason": &f.Reason, "category": &f.Category, "turn": &f.Turn, "at": &f.At} {
 		if json.Unmarshal(parts[key], into) != nil {
-			return board{}, fmt.Errorf("its failure record has no readable %s", key)
+			return board{}, refusal("its failure record has no readable " + key)
 		}
 	}
 	b.Failure = &f

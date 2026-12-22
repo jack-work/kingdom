@@ -18,5 +18,5 @@
   {"name": "an empty record after a good turn", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"failure": {}}}, "ttl": "0"},
   {"name": "a record without a time", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"failure": {"category": "auth", "reason": "x", "turn": 1}}}, "fault": "no readable at"},
   {"name": "a record that is text", "board": {"system": {"provider": "rou2", "model": "claude-opus-5-6@auto", "ttl": 0}, "runtime": {"failure": "auth"}}, "fault": "no readable"},
-  {"name": "no object", "board": [], "fault": "provider and model"}
+  {"name": "no object is a broken read, not a refusal", "board": [], "broken": "no object"}
 ]
