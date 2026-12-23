@@ -35,6 +35,7 @@ func TestMain(m *testing.M) {
 	if log := os.Getenv("FAKE_FIGARO_LOG"); log != "" && filepath.Base(os.Args[0]) == "figaro" {
 		os.Exit(fakeFigaro(log))
 	}
+	behindTheWall()
 	os.Exit(m.Run())
 }
 
@@ -327,7 +328,7 @@ func TestCallerIdentityNeverReachesFigaro(t *testing.T) {
 	t.Setenv("FIGARO_ARIA", "0bae436a75a440f276d357c782054b91")
 	t.Setenv("FIGARO_TROUPE", "fleet")
 	t.Setenv("FIGARO_CALLER", "clipboard-cubical")
-	t.Setenv("FIGARO_RUNTIME_DIR", "/run/user/1000/figaro")
+	t.Setenv("FIGARO_RUNTIME_DIR", "/run/nowhere/figaro")
 	if code, out, errs := runTool(t, "--manifest", writeManifest(t, twoRoles)); code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, out, errs)
 	}
@@ -336,7 +337,7 @@ func TestCallerIdentityNeverReachesFigaro(t *testing.T) {
 		t.Fatalf("got %d calls", len(got))
 	}
 	for _, c := range got {
-		want := map[string]string{"FIGARO_RUNTIME_DIR": "/run/user/1000/figaro"}
+		want := map[string]string{"FIGARO_RUNTIME_DIR": "/run/nowhere/figaro"}
 		if fmt.Sprint(c.Env) != fmt.Sprint(want) {
 			t.Errorf("figaro saw env %v, want only %v", c.Env, want)
 		}

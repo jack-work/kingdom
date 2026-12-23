@@ -539,6 +539,7 @@ func TestMain(m *testing.M) {
 	if dir := os.Getenv("FAKE_FIGARO_DIR"); dir != "" && filepath.Base(os.Args[0]) == "figaro" {
 		os.Exit(fakeFigaroCLI(dir))
 	}
+	behindTheWall()
 	os.Exit(m.Run())
 }
 

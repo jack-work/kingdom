@@ -298,6 +298,7 @@ func TestMain(m *testing.M) {
 	if dir := os.Getenv("STUB_FIGARO_DIR"); dir != "" && filepath.Base(os.Args[0]) == "figaro" {
 		os.Exit(stubFigaro(dir, os.Args[1:]))
 	}
+	behindTheWall()
 	var canary *captainsLogCanary
 	if realHome, err := os.UserHomeDir(); err == nil {
 		canary = watchCaptainsLog(realHome)
