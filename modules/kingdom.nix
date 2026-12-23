@@ -289,6 +289,11 @@
 
       queueWatch = pkgs.callPackage ../tools/figaro-queue-watch { };
       seatFailover = pkgs.callPackage ../tools/figaro-seat-failover { };
+      failoverAlarm = pkgs.callPackage ../tools/figaro-failover-alarm { };
+      wakeKing = pkgs.writeShellScriptBin "wake-king" ''
+        exec ${failoverAlarm}/bin/figaro-wake-king --king ${rootForm} --routes ${lib.concatStringsSep "," failover.alarm.wakeRoutes} --tell=${lib.concatStringsSep "," failoverSeats.second_readers} "$@"
+      '';
+      alarmed = failover.enable && failover.alarm.enable;
 
       failoverSeats =
         let
@@ -334,6 +339,9 @@
               lib.concatMap held first ++ lib.attrValues (lib.filterAttrs (_: r: !lib.elem r.seat first) minted)
             )
             ++ failover.extraSeats;
+        }
+        // lib.optionalAttrs alarmed {
+          alarm_state = "${hm.config.xdg.stateHome}/figaro-failover-alarm/alarm.json";
         };
     in
     {
@@ -393,6 +401,22 @@
               };
             }
           );
+        };
+        alarm = {
+          enable = lib.mkEnableOption "the figaro-failover-alarm timer, which tells the king when the failover is silent, paused or stuck, and calls a person through herald if he does not answer. It moves no seat";
+          route = lib.mkOption {
+            type = lib.types.strMatching "[a-z0-9][a-z0-9-]*";
+            description = "The herald route that gets the one message of an episode. No default: a home that enables the alarm says whom it wakes.";
+          };
+          wakeRoutes = lib.mkOption {
+            type = lib.types.nonEmptyListOf (lib.types.strMatching "[a-z0-9][a-z0-9_-]*");
+            description = "Outfits wake-king asks for a short answer, in order. It moves the king to the first that answers and is not where he failed. No default: name every route he may run on.";
+          };
+          hush = lib.mkOption {
+            type = lib.types.strMatching "[A-Za-z0-9%/._-]+";
+            default = "%h/go/bin/hush";
+            description = "The hush that signs the message in to herald.";
+          };
         };
       };
 
@@ -614,10 +638,18 @@
           ++ lib.optional failover.enable {
             assertion = rootForm != null;
             message = "my.kingdom.seatFailover: no minted king, so nobody would be told of a move";
+          }
+          ++ lib.optional failover.alarm.enable {
+            assertion = failover.enable;
+            message = "my.kingdom.seatFailover.alarm watches a failover that is not enabled";
           };
 
         home.packages = lib.mkIf applies (
           lib.optional failover.enable seatFailover
+          ++ lib.optionals alarmed [
+            failoverAlarm
+            wakeKing
+          ]
           ++ [
             (pkgs.callPackage ../tools/figaro-apply { })
             queueWatch
@@ -743,6 +775,60 @@
           Timer = {
             OnActiveSec = "1min";
             OnUnitActiveSec = "2min";
+            AccuracySec = "10s";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+
+        systemd.user.services.figaro-failover-alarm = lib.mkIf (applies && alarmed) {
+          Unit = {
+            Description = "Tell the king, and then a person, that the seat failover is silent";
+            Wants = [ "figaro-failover-alarm-agent.service" ];
+            After = [ "figaro-failover-alarm-agent.service" ];
+          };
+          Service = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe failoverAlarm} run --king ${rootForm} --failover-state ${hm.config.xdg.stateHome}/figaro-seat-failover --state ${hm.config.xdg.stateHome}/figaro-failover-alarm --spare %t/figaro-failover-alarm --route ${failover.alarm.route} --hush ${failover.alarm.hush}${lib.optionalString failover.act " --act"}";
+            Environment = [
+              "PATH=${hm.config.home.profileDirectory}/bin"
+              "FIGARO_NO_SELF_SPAWN=1"
+              "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"
+            ];
+            TimeoutStartSec = "6min";
+            UMask = "0077";
+            ProtectSystem = "strict";
+            ProtectHome = "read-only";
+            StateDirectory = "figaro-failover-alarm";
+            RuntimeDirectory = "figaro-failover-alarm";
+            RuntimeDirectoryPreserve = true;
+            NoNewPrivileges = true;
+            PrivateTmp = true;
+            PrivateDevices = true;
+            TemporaryFileSystem = "/dev/shm";
+            LockPersonality = true;
+            RestrictSUIDSGID = true;
+            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+            SystemCallArchitectures = "native";
+          };
+        };
+
+        systemd.user.services.figaro-failover-alarm-agent = lib.mkIf (applies && alarmed) {
+          Unit.Description = "Make sure hush's agent runs before the failover alarm needs it";
+          Service = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.writeShellScript "hush-agent-up" "\"$1\" status --check || exec \"$1\" up -d"} ${failover.alarm.hush}";
+            Environment = [ "PATH=${hm.config.home.profileDirectory}/bin" ];
+            KillMode = "process";
+            TimeoutStartSec = "1min";
+            UMask = "0077";
+          };
+        };
+
+        systemd.user.timers.figaro-failover-alarm = lib.mkIf (applies && alarmed) {
+          Unit.Description = "Check the seat failover every five minutes";
+          Timer = {
+            OnActiveSec = "3min";
+            OnUnitActiveSec = "5min";
             AccuracySec = "10s";
           };
           Install.WantedBy = [ "timers.target" ];

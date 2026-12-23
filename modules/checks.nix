@@ -152,6 +152,25 @@
           }
         ]).config;
 
+      alarmHm =
+        (home [
+          sampleModule
+          {
+            my.kingdom.seatFailover = {
+              enable = true;
+              secondReaders = [ "lead" ];
+              alarm = {
+                enable = true;
+                route = "keeper";
+                wakeRoutes = [
+                  "one"
+                  "two"
+                ];
+              };
+            };
+          }
+        ]).config;
+
       rosterHm =
         (home [
           config.flake.modules.homeManager.roster
@@ -164,11 +183,34 @@
         figaro-queue-watch = self'.packages.figaro-queue-watch;
         figaro-receipt = self'.packages.figaro-receipt;
         figaro-seat-failover = self'.packages.figaro-seat-failover;
+        figaro-failover-alarm = self'.packages.figaro-failover-alarm;
 
         seat-failover-reads-the-seats-the-kingdom-writes =
           let
             execOf = hm: lib.head hm.systemd.user.services.figaro-seat-failover.Service.ExecStart;
             exec = execOf failoverHm;
+            alarmWith =
+              alarm:
+              let
+                hm =
+                  (home [
+                    sampleModule
+                    {
+                      my.kingdom.seatFailover = {
+                        enable = true;
+                        alarm = alarm // {
+                          enable = true;
+                        };
+                      };
+                    }
+                  ]).config;
+              in
+              builtins.tryEval (
+                builtins.deepSeq [
+                  hm.systemd.user.services.figaro-failover-alarm.Service.ExecStart
+                  (map (p: p.outPath) hm.home.packages)
+                ] true
+              );
             readBy =
               name:
               builtins.tryEval (
@@ -185,6 +227,13 @@
               );
             seats = lib.head (builtins.match ".* --seats ([^ ]+) .*" exec);
           in
+          assert
+            (alarmWith {
+              route = "keeper";
+              wakeRoutes = [ "one" ];
+            }).success;
+          assert !(alarmWith { route = "keeper"; }).success;
+          assert !(alarmWith { wakeRoutes = [ "one" ]; }).success;
           assert (readBy "lead").success;
           assert !(readBy "crown").success;
           assert !(readBy "nobody").success;
@@ -198,6 +247,14 @@
             ''
               jq -e '.king == "@aaaaaaaa" and .outfit == "default-copilot" and .provider == "copilot" and .second_readers == ["@e0e0e0e0", "@0123456789abcdef0123456789abcdef"]' ${seats}
               test "$(jq -r '[.seats[].name] | join(" ")' ${seats})" = "Crown Sapper Bridge Clerk Inspector Lead Answerer"
+              jq -e 'has("alarm_state") | not' ${seats}
+              alarm_seats=$(sed -E 's/.* --seats ([^ ]+) .*/\1/' <<< '${execOf alarmHm}')
+              wake=${lib.getExe (lib.findFirst (p: lib.getName p == "wake-king") null alarmHm.home.packages)}
+              grep -q -- '/bin/figaro-wake-king --king @aaaaaaaa --routes one,two --tell=@0123456789abcdef0123456789abcdef "$@"' $wake
+              rc=0; FIGARO_ARIA=x $wake > said || rc=$?
+              test $rc = 2
+              grep -q "for a person" said
+              jq -e '.alarm_state == "/home/operator/.local/state/figaro-failover-alarm/alarm.json"' "$alarm_seats"
               jq -e '[.seats[] | select(.quiet)] == [{name: "Sapper", form: "@5a5a5a5a", quiet: true, tell: ["@e0e0e0e0"]}, {name: "Bridge", form: "@e0e0e0e0", quiet: true, tell: ["@0123456789abcdef0123456789abcdef"]}]' ${seats}
               rc=0
               ${builtins.replaceStrings [ "/home/operator/.local/state" ] [ "$TMPDIR" ] exec} 2> err || rc=$?
@@ -660,6 +717,44 @@
                 }
               ]).config.systemd.user.services.figaro-seat-failover.Service.ExecStart
           );
+          assert !(failoverHm.systemd.user.services ? figaro-failover-alarm);
+          assert !(failoverHm.systemd.user.timers ? figaro-failover-alarm);
+          assert !(builtins.any (p: lib.getName p == "figaro-failover-alarm") failoverHm.home.packages);
+          assert builtins.any (p: lib.getName p == "figaro-failover-alarm") alarmHm.home.packages;
+          assert builtins.any (p: lib.getName p == "wake-king") alarmHm.home.packages;
+          assert !(builtins.any (p: lib.getName p == "wake-king") failoverHm.home.packages);
+          assert alarmHm.systemd.user.timers.figaro-failover-alarm.Timer.OnUnitActiveSec == "5min";
+          assert
+            alarmHm.systemd.user.services.figaro-failover-alarm.Unit.Wants == [
+              "figaro-failover-alarm-agent.service"
+            ];
+          assert
+            alarmHm.systemd.user.services.figaro-failover-alarm.Unit.After == [
+              "figaro-failover-alarm-agent.service"
+            ];
+          assert alarmHm.systemd.user.services.figaro-failover-alarm-agent.Service.KillMode == "process";
+          assert !(failoverHm.systemd.user.services ? figaro-failover-alarm-agent);
+          assert alarmHm.systemd.user.timers.figaro-failover-alarm.Install.WantedBy == [ "timers.target" ];
+          assert lib.hasSuffix
+            " run --king @aaaaaaaa --failover-state /home/operator/.local/state/figaro-seat-failover --state /home/operator/.local/state/figaro-failover-alarm --spare %t/figaro-failover-alarm --route keeper --hush %h/go/bin/hush"
+            (lib.head alarmHm.systemd.user.services.figaro-failover-alarm.Service.ExecStart);
+          assert
+            removeAttrs alarmHm.systemd.user.services.figaro-failover-alarm.Service [
+              "ExecStart"
+              "StateDirectory"
+              "Environment"
+              "TimeoutStartSec"
+              "RestrictAddressFamilies"
+              "RuntimeDirectory"
+              "RuntimeDirectoryPreserve"
+            ] == removeAttrs sampleHm.systemd.user.services.figaro-clock-watch.Service [
+              "ExecStart"
+              "StateDirectory"
+              "Environment"
+              "TimeoutStartSec"
+              "RestrictAddressFamilies"
+              "PrivateNetwork"
+            ];
           assert !((home [ ]).config.systemd.user.timers ? figaro-clock-watch);
           assert !((home [ ]).config.systemd.user.services ? figaro-clock-watch);
           assert !((home [ ]).config.systemd.user.timers ? figaro-clock-deliver);
