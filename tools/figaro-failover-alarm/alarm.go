@@ -248,7 +248,7 @@ func (a *alarm) pursue(ctx context.Context, t trouble, watched bool, gap time.Du
 }
 
 func (a *alarm) askAgain(e *episode) bool {
-	if !e.Called.IsZero() {
+	if !e.Called.IsZero() && !e.Reopened {
 		return !e.Asked.IsZero() && a.now.Sub(e.Asked) >= askCalled
 	}
 	return !e.Answered.IsZero() && a.now.Sub(e.Answered) >= askAnswered

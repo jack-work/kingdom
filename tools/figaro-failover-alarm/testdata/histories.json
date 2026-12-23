@@ -26,18 +26,18 @@
     {"at": "1450m", "through": "2880m", "probed": true},
     {"at": "2885m", "king": ["Gluck has had my one Telegram"]}
   ]},
-  {"name": "he answers after the call and dies a day later in the same episode: one new call", "checks": [
+  {"name": "he answers after the call and dies again in the same episode: asked every two hours, and one new call when the twelve hours are over", "checks": [
     {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},
     {"at": "5m", "king": ["Failover alarm & the seat failover has been silent since 01:40. While that lasts no dead seat is moved. & within 30 minutes & [fa-"]},
     {"at": "10m", "through": "30m"},
     {"at": "35m", "gluck": ["The figaros on Merlin have probably stopped working: the King of Spain has not answered since {asked}. & `wake-king` & nothing written is lost. & Cause as far as I can tell: the program that switches them to another model when theirs fails has been silent since 01:40."], "asked": "5m"},
     {"at": "40m", "through": "95m"},
     {"at": "100m", "world": {"trouble": "has been silent since 01:40", "answer": "answered"}, "logs": ["the King has answered"]},
-    {"at": "105m", "through": "1440m", "world": {"trouble": "has been silent since 01:40"}, "probed": true},
-    {"at": "1445m", "king": ["Failover alarm & the seat failover has been silent since 01:40. While that lasts no dead seat is moved. & within 30 minutes & [fa-"]},
-    {"at": "1450m", "through": "1470m"},
-    {"at": "1475m", "gluck": ["The figaros on Merlin have probably stopped working: the King of Spain has not answered since {asked}. & `wake-king` & nothing written is lost. & Cause as far as I can tell: the program that switches them to another model when theirs fails has been silent since 01:40."], "asked": "1445m"},
-    {"at": "1480m", "through": "2000m"}
+    {"at": "105m", "through": "215m", "world": {"trouble": "has been silent since 01:40"}},
+    {"at": "220m", "king": ["but not before & one in twelve hours is the most"]},
+    {"at": "225m", "through": "750m"},
+    {"at": "755m", "gluck": ["The figaros on Merlin have probably stopped working: the King of Spain has not answered since {asked}. & `wake-king` & nothing written is lost. & Cause as far as I can tell: the program that switches them to another model when theirs fails has been silent since 01:40."], "asked": "220m"},
+    {"at": "760m", "through": "1655m", "probed": true}
   ]},
   {"name": "the King answers: he is asked again every two hours, and Gluck is called once he does not answer", "checks": [
     {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},
@@ -230,13 +230,16 @@
     {"at": "760m", "gluck": ["have probably stopped working & has not answered since {asked}."], "asked": "5m"},
     {"at": "765m", "through": "1000m"}
   ]},
-  {"name": "two calls that nobody knows of, and the King answers: he is asked again, and no call goes by itself", "checks": [
+  {"name": "two calls that nobody knows of, and the King answers: he is asked again after two hours, and the twelve hours stay", "checks": [
     {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},
     {"at": "5m", "king": ["Failover alarm & the seat failover has been silent since 01:40. While that lasts no dead seat is moved. & within 30 minutes & [fa-"]},
     {"at": "10m", "through": "30m"},
     {"at": "35m", "through": "40m", "world": {"trouble": "has been silent since 01:40", "herald": "timeout"}, "herald_tries": 2},
     {"at": "45m", "world": {"trouble": "has been silent since 01:40", "answer": "answered"}},
-    {"at": "50m", "through": "1000m", "world": {"trouble": "has been silent since 01:40"}}
+    {"at": "50m", "through": "160m", "world": {"trouble": "has been silent since 01:40"}},
+    {"at": "165m", "king": ["but not before & one in twelve hours is the most"]},
+    {"at": "170m", "through": "755m"},
+    {"at": "760m", "gluck": ["The figaros on Merlin have probably stopped working: the King of Spain has not answered since {asked}. & `wake-king` & nothing written is lost. & Cause as far as I can tell: the program that switches them to another model when theirs fails has been silent since 01:40."], "asked": "165m"}
   ]},
   {"name": "a gateway that waits in vain, and then an answer: two at the most", "checks": [
     {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},
@@ -283,7 +286,10 @@
     {"at": "10m", "through": "30m"},
     {"at": "35m", "world": {"trouble": "has been silent since 01:40", "herald": "crash"}, "gluck": ["The figaros on Merlin have probably stopped working: the King of Spain has not answered since {asked}. & `wake-king` & nothing written is lost. & Cause as far as I can tell: the program that switches them to another model when theirs fails has been silent since 01:40."], "asked": "5m"},
     {"at": "40m", "world": {"trouble": "has been silent since 01:40", "answer": "answered"}},
-    {"at": "45m", "through": "700m", "world": {"trouble": "has been silent since 01:40"}}
+    {"at": "45m", "through": "155m", "world": {"trouble": "has been silent since 01:40"}},
+    {"at": "160m", "king": ["but not before & one in twelve hours is the most"]},
+    {"at": "165m", "through": "750m"},
+    {"at": "755m", "gluck": ["The figaros on Merlin have probably stopped working: the King of Spain has not answered since {asked}. & `wake-king` & nothing written is lost. & Cause as far as I can tell: the program that switches them to another model when theirs fails has been silent since 01:40."], "asked": "160m"}
   ]},
   {"name": "the state cannot be written: it is kept elsewhere, and the one call goes out", "checks": [
     {"at": "0m", "world": {"trouble": "has been silent since 01:40", "state_cannot_be_written": true}},
