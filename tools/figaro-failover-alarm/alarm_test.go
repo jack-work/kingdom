@@ -34,6 +34,7 @@ type check struct {
 	Gluck   []string `json:"gluck"`
 	Probed  bool     `json:"probed"`
 	Tries   *int     `json:"herald_tries"`
+	Asks    *int     `json:"nobody_asked"`
 	Logs    []string `json:"logs"`
 
 	// The time the Telegram must name for {asked}.
@@ -64,6 +65,7 @@ type fake struct {
 	kings []string
 	calls []string
 	tried int
+	asked int
 	probe bool
 }
 
@@ -129,12 +131,16 @@ func (f *fake) Call(_ context.Context, text string) (outcome, error) {
 }
 
 func (f *fake) Reaches(context.Context) (outcome, error) {
+	f.asked++
+	if f.Nobody == "taken" {
+		return went, errors.New("herald took a message for nobody")
+	}
 	return judgeHerald(heraldSays(f.Nobody))
 }
 
-func (f *fake) Probe(context.Context) (outcome, error) {
+func (f *fake) Probe(ctx context.Context) (outcome, error) {
 	f.probe = true
-	return judgeHerald(heraldSays(f.Nobody))
+	return f.Reaches(ctx)
 }
 
 func start() time.Time { return time.Date(2026, 12, 23, 2, 0, 0, 0, time.UTC) }
@@ -189,7 +195,7 @@ func (h history) play(t *testing.T) {
 		if c.World != nil {
 			f.become(t, *c.World, where.dir, at)
 		}
-		f.kings, f.calls, f.probe, f.tried = nil, nil, false, 0
+		f.kings, f.calls, f.probe, f.tried, f.asked = nil, nil, false, 0, 0
 		var logs bytes.Buffer
 		for now := at; !now.After(through); now = now.Add(5 * time.Minute) {
 			if err := runOrCrash(where, f, now, log.New(&logs, "", 0)); err != nil {
@@ -207,6 +213,9 @@ func (h history) play(t *testing.T) {
 		}
 		if f.tried != tries {
 			t.Errorf("at %s: tried herald %d times, want %d\n%s", c.At, f.tried, tries, &logs)
+		}
+		if c.Asks != nil && f.asked != *c.Asks {
+			t.Errorf("at %s: asked for nobody %d times, want %d", c.At, f.asked, *c.Asks)
 		}
 		if f.probe != c.Probed {
 			t.Errorf("at %s: probed %v, want %v", c.At, f.probe, c.Probed)

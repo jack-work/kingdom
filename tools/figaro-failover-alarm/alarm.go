@@ -366,7 +366,7 @@ func (a *alarm) heraldRests() bool {
 }
 
 func (a *alarm) restIfRefused(result outcome) {
-	if result == refused {
+	if result == refused || result == went {
 		a.st.Rest = a.now.Add(heraldRest)
 	}
 }

@@ -214,6 +214,13 @@
     {"at": "95m", "world": {"trouble": "has been silent since 01:40"}, "gluck": ["have probably stopped working & has not answered since {asked}."], "asked": "5m"},
     {"at": "100m", "through": "700m"}
   ]},
+  {"name": "herald takes the message to nobody: no Telegram, and it is not asked again for an hour", "checks": [
+    {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},
+    {"at": "5m", "king": ["Failover alarm & the seat failover has been silent since 01:40. While that lasts no dead seat is moved. & within 30 minutes & [fa-"]},
+    {"at": "10m", "through": "30m"},
+    {"at": "35m", "through": "90m", "world": {"trouble": "has been silent since 01:40", "nobody": "taken"}, "nobody_asked": 1, "logs": ["herald is not there"]},
+    {"at": "95m", "world": {"trouble": "has been silent since 01:40"}, "nobody_asked": 1, "gluck": ["have probably stopped working & has not answered since {asked}."], "asked": "5m"}
+  ]},
   {"name": "herald cannot be reached: asked at each check until the Telegram goes, for days if need be", "checks": [
     {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},
     {"at": "5m", "king": ["Failover alarm & the seat failover has been silent since 01:40. While that lasts no dead seat is moved. & within 30 minutes & [fa-"]},
