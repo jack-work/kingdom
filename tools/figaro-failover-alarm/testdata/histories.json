@@ -221,12 +221,22 @@
     {"at": "35m", "through": "1500m", "world": {"trouble": "has been silent since 01:40", "nobody": "gone"}, "probed": true, "king": ["if you died now, I could not reach Gluck"]},
     {"at": "1505m", "world": {"trouble": "has been silent since 01:40"}, "gluck": ["have probably stopped working & has not answered since {asked}."], "asked": "5m"}
   ]},
-  {"name": "herald gives no answer: once more, and then it counts as sent", "checks": [
+  {"name": "herald gives no answer: once more, then it counts as sent for twelve hours, and then one new call", "checks": [
     {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},
     {"at": "5m", "king": ["Failover alarm & the seat failover has been silent since 01:40. While that lasts no dead seat is moved. & within 30 minutes & [fa-"]},
     {"at": "10m", "through": "30m"},
     {"at": "35m", "through": "40m", "world": {"trouble": "has been silent since 01:40", "herald": "timeout"}, "herald_tries": 2},
-    {"at": "45m", "through": "700m", "herald_tries": 0}
+    {"at": "45m", "through": "755m", "world": {"trouble": "has been silent since 01:40"}},
+    {"at": "760m", "gluck": ["have probably stopped working & has not answered since {asked}."], "asked": "5m"},
+    {"at": "765m", "through": "1000m"}
+  ]},
+  {"name": "two calls that nobody knows of, and the King answers: he is asked again, and no call goes by itself", "checks": [
+    {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},
+    {"at": "5m", "king": ["Failover alarm & the seat failover has been silent since 01:40. While that lasts no dead seat is moved. & within 30 minutes & [fa-"]},
+    {"at": "10m", "through": "30m"},
+    {"at": "35m", "through": "40m", "world": {"trouble": "has been silent since 01:40", "herald": "timeout"}, "herald_tries": 2},
+    {"at": "45m", "world": {"trouble": "has been silent since 01:40", "answer": "answered"}},
+    {"at": "50m", "through": "1000m", "world": {"trouble": "has been silent since 01:40"}}
   ]},
   {"name": "a gateway that waits in vain, and then an answer: two at the most", "checks": [
     {"at": "0m", "world": {"trouble": "has been silent since 01:40"}, "logs": ["at the next check too"]},

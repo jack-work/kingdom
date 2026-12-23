@@ -70,6 +70,7 @@ type episode struct {
 	Answered time.Time     `json:"answered,omitzero"`
 	Called   time.Time     `json:"called,omitzero"`
 	Reopened bool          `json:"reopened,omitempty"`
+	Unsure   bool          `json:"unsure,omitempty"`
 }
 
 type call struct {
@@ -214,7 +215,7 @@ func (a *alarm) listenOn(ctx context.Context) {
 func (a *alarm) answered(e *episode) {
 	a.log.Print("the King has answered")
 	e.Answered = a.now
-	e.Reopened = !e.Called.IsZero()
+	e.Reopened, e.Unsure = !e.Called.IsZero(), false
 	a.st.Call.Settled = true
 }
 
@@ -230,7 +231,7 @@ func (a *alarm) pursue(ctx context.Context, t trouble, watched bool, gap time.Du
 	}
 	e.Trouble, e.Stuck = t.says, t.stuck
 	if a.askAgain(e) {
-		*e = episode{Since: e.Since, Trouble: e.Trouble, Stuck: e.Stuck, Told: e.Told, Called: e.Called, Reopened: e.Reopened}
+		*e = episode{Since: e.Since, Trouble: e.Trouble, Stuck: e.Stuck, Told: e.Told, Called: e.Called, Reopened: e.Reopened, Unsure: e.Unsure}
 	}
 	if e.Key == "" {
 		if next := a.st.LastLine.Add(askAnswered); a.now.Before(next) {
@@ -308,6 +309,8 @@ func (a *alarm) lineToKing(e *episode) string {
 	text += " `figaro-seat-failover status` says more. "
 	next := a.st.Call.Begun.Add(callApart)
 	switch {
+	case e.Unsure:
+		text += "Nobody knows whether my Telegram to Gluck went out at " + a.clock(e.Called) + ". If you do not finish a turn after this line, I send another, but not before " + a.clock(next) + "."
 	case !e.Called.IsZero() && !e.Reopened:
 		text += "Gluck has had my one Telegram about it, at " + a.clock(e.Called) + "."
 	case !a.st.Call.Begun.IsZero() && a.now.Add(kingAnswers).Before(next):
@@ -321,7 +324,7 @@ func (a *alarm) lineToKing(e *episode) string {
 func (a *alarm) callGluck(ctx context.Context, e *episode) {
 	c := &a.st.Call
 	again := !c.Settled && c.Tries == 1
-	if a.heraldRests() || !again && (!e.Called.IsZero() && !e.Reopened || !c.Begun.IsZero() && a.now.Before(c.Begun.Add(callApart))) {
+	if a.heraldRests() || !again && (!e.Called.IsZero() && !e.Reopened && !e.Unsure || !c.Begun.IsZero() && a.now.Before(c.Begun.Add(callApart))) {
 		return
 	}
 	if result, err := a.out.Reaches(ctx); err != nil {
@@ -329,31 +332,31 @@ func (a *alarm) callGluck(ctx context.Context, e *episode) {
 		a.restIfRefused(result)
 		return
 	}
-	before, called, reopened := *c, e.Called, e.Reopened
+	before, was := *c, *e
 	if again {
 		*c = call{Begun: a.now, Tries: 2, Settled: true}
 	} else {
 		*c = call{Begun: a.now, Tries: 1}
 	}
-	e.Called, e.Reopened = a.now, false
+	e.Called, e.Reopened, e.Unsure = a.now, false, again
 	if err := a.save(); err != nil {
 		a.log.Printf("no Telegram, because I could not remember it: %v", err)
-		*c, e.Called, e.Reopened = before, called, reopened
+		*c, *e = before, was
 		return
 	}
 	result, err := a.out.Call(ctx, a.telegram(e))
 	switch {
 	case result == went:
 		a.log.Print("sent Gluck the one Telegram of this episode")
-		c.Settled = true
+		c.Settled, e.Unsure = true, false
 	case result == unknown && again:
-		a.log.Printf("the second try of the Telegram has no answer either, so it counts as sent: %v", err)
+		a.log.Printf("the second try of the Telegram has no answer either, so it counts as sent for twelve hours: %v", err)
 	case result == unknown:
 		a.log.Printf("nobody knows whether the Telegram went out; I send it once more at the next check: %v", err)
 	default:
 		a.log.Printf("the Telegram did not go: %v", err)
 		a.restIfRefused(result)
-		*c, e.Called, e.Reopened = before, called, reopened
+		*c, *e = before, was
 	}
 	_ = a.save()
 }
