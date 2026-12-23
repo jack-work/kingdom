@@ -493,7 +493,7 @@ func TestTheCLIReadsTwiceAroundOneSetAndPassesTheCallerThrough(t *testing.T) {
 		t.Fatalf("argv %q", argv)
 	}
 	var written map[string]any
-	if err := json.Unmarshal([]byte(argv[4][6]), &written); err != nil || written["title"] != "SECRET title" || written["claimed_by"] != "cd2639aa" {
+	if err := json.Unmarshal([]byte(argv[4][6]), &written); err != nil || written["title"] != "SECRET title" || written["claimed_by"] != "aaaaaaa2" {
 		t.Fatalf("the set did not carry the whole entry: %v", err)
 	}
 	if st := s.state(t); st.Ver != 8 || walk(st.Form, []string{"queue", entry, "receipt", "event"}) != "e1" {
@@ -593,7 +593,7 @@ func TestRoleClassesComeFromTheRoleSeatsFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "role-seats.json")
 	os.WriteFile(path, []byte(`{"v": 1, "roles": {
 		"@11111111111111111111111111111111": {"seat": "lead"},
-		"@96447061": {"seat": "king"},
+		"@90000001": {"seat": "king"},
 		"@22222222222222222222222222222222": {"seat": "executor"},
 		"@33333333333333333333333333333333": {"seat": "clerk", "title": "a later field"},
 		"@44444444444444444444444444444444": {},
@@ -601,7 +601,7 @@ func TestRoleClassesComeFromTheRoleSeatsFile(t *testing.T) {
 	}}`), 0o600)
 	want := roleClasses{
 		"@11111111111111111111111111111111": "lead",
-		"@96447061":                         "king",
+		"@90000001":                         "king",
 		"@22222222222222222222222222222222": "executor",
 		"@33333333333333333333333333333333": "other",
 		"@44444444444444444444444444444444": "other",

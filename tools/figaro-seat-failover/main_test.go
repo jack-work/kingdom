@@ -72,19 +72,19 @@ func TestAQuietRunLeavesTheLedgerFileAlone(t *testing.T) {
 }
 
 func TestSeatsFile(t *testing.T) {
-	good := `{"king":"@96447061","outfit":"default-copilot","provider":"copilot","seats":[{"name":"King","form":"@96447061"},{"name":"Zapador","form":"@f2b4123533d8e69c386112f5c89ffb25","quiet":true,"tell":["@460d7227d652f5af0603f96290376b01"]}]}`
+	good := `{"king":"@90000001","outfit":"default-copilot","provider":"copilot","seats":[{"name":"King","form":"@90000001"},{"name":"Zapador","form":"@90000005000000000000000000000000","quiet":true,"tell":["@90000006000000000000000000000000"]}]}`
 	for _, r := range []struct {
 		name, text string
 		ok         bool
 	}{
 		{"as the kingdom writes it", good, true},
-		{"the King is not first", strings.Replace(good, `"king":"@96447061"`, `"king":"@f2b4123533d8e69c386112f5c89ffb25"`, 1), false},
+		{"the King is not first", strings.Replace(good, `"king":"@90000001"`, `"king":"@90000005000000000000000000000000"`, 1), false},
 		{"no outfit", strings.Replace(good, "default-copilot", "", 1), false},
-		{"a role by name", strings.Replace(good, `"form":"@f2b4123533d8e69c386112f5c89ffb25"`, `"form":"@Zapador"`, 1), false},
-		{"a seat twice", strings.Replace(good, "@f2b4123533d8e69c386112f5c89ffb25", "@96447061", 1), false},
+		{"a role by name", strings.Replace(good, `"form":"@90000005000000000000000000000000"`, `"form":"@Zapador"`, 1), false},
+		{"a seat twice", strings.Replace(good, "@90000005000000000000000000000000", "@90000001", 1), false},
 		{"an unknown key", strings.Replace(good, `"quiet"`, `"silent"`, 1), false},
-		{"second readers", strings.Replace(good, `"seats"`, `"second_readers":["@460d7227d652f5af0603f96290376b01"],"seats"`, 1), true},
-		{"the King as his own second reader", strings.Replace(good, `"seats"`, `"second_readers":["@96447061"],"seats"`, 1), false},
+		{"second readers", strings.Replace(good, `"seats"`, `"second_readers":["@90000006000000000000000000000000"],"seats"`, 1), true},
+		{"the King as his own second reader", strings.Replace(good, `"seats"`, `"second_readers":["@90000001"],"seats"`, 1), false},
 		{"a second reader by name", strings.Replace(good, `"seats"`, `"second_readers":["Edge"],"seats"`, 1), false},
 		{"no seats", `{"king":"","outfit":"o","provider":"p","seats":[]}`, false},
 		{"not JSON", `seats`, false},
@@ -134,8 +134,8 @@ func TestVerbs(t *testing.T) {
 		{"status, silent", func() { write(status{Mode: "act", CleanAt: clean.Add(-11 * time.Minute)}) }, []string{"status", "--state", dir}, exitFault, "SILENT"},
 		{"status, a clean run in the future", func() { write(status{Mode: "act", CleanAt: clean.Add(time.Hour)}) }, []string{"status", "--state", dir}, exitFault, "SILENT"},
 		{"status, a dropped line", func() {
-			write(status{Mode: "act", CleanAt: clean, Dropped: []dropped{{To: "0064bfac", Why: "it is gone", At: clean}}})
-		}, []string{"status", "--state", dir}, exitClean, "dropped a line to 0064bfac"},
+			write(status{Mode: "act", CleanAt: clean, Dropped: []dropped{{To: "aaaaaaa1", Why: "it is gone", At: clean}}})
+		}, []string{"status", "--state", dir}, exitClean, "dropped a line to aaaaaaa1"},
 		{"status, faulty", func() { write(status{Mode: "act", CleanAt: clean, Fault: "x broke"}) }, []string{"status", "--state", dir}, exitFault, "x broke"},
 	} {
 		if r.do != nil {
@@ -178,14 +178,14 @@ func TestARoleFormWithoutAHolderIsVacantNotAFault(t *testing.T) {
 	for _, r := range []struct{ form, id string }{
 		{`{"role-name":"Herald"}`, ""},
 		{`{"target-aria":null}`, ""},
-		{`{"Target-Aria":"0064bfac72879c3667dd33bbbf427368"}`, ""},
-		{`{"target-aria":"0064bfac72879c3667dd33bbbf427368","TARGET-ARIA":"cbe11c3da09e8b51c22e6f0574b04bc3"}`, "0064bfac72879c3667dd33bbbf427368"},
+		{`{"Target-Aria":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"}`, ""},
+		{`{"target-aria":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1","TARGET-ARIA":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2"}`, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"},
 	} {
-		if id, err := fakeCLI(t, "echo '"+r.form+"'").Holder(context.Background(), "@2c164594"); id != r.id || err != nil {
+		if id, err := fakeCLI(t, "echo '"+r.form+"'").Holder(context.Background(), "@90000008"); id != r.id || err != nil {
 			t.Errorf("%s: %q %v, want %q", r.form, id, err, r.id)
 		}
 	}
-	if _, err := fakeCLI(t, `echo '{"target-aria":7}'`).Holder(context.Background(), "@2c164594"); err == nil {
+	if _, err := fakeCLI(t, `echo '{"target-aria":7}'`).Holder(context.Background(), "@90000008"); err == nil {
 		t.Error("a number passed for a holder")
 	}
 }
@@ -198,7 +198,7 @@ func TestTheFaultIsNotTheWarningBeforeIt(t *testing.T) {
 }
 
 // Boards the daemon really wrote on Merlin on 2026-12-22, read from the test
-// figaro fe4e38f8 on figaro 0.104.4; only system.ttl was kept beside the route.
+// figaro of its own on figaro 0.104.4; only system.ttl was kept beside the route.
 func TestRealBoards(t *testing.T) {
 	for _, r := range []struct{ file, cause string }{
 		{"board-token-expired.json", "expired"},

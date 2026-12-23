@@ -63,7 +63,7 @@ func TestDaemonOffline(t *testing.T) {
 func TestRoleClassesComeFromTheRoleSeatsFile(t *testing.T) {
 	seated := `{"v": 1, "roles": {
 		"@11111111111111111111111111111111": {"seat": "lead"},
-		"@96447061": {"seat": "king"},
+		"@90000001": {"seat": "king"},
 		"@22222222222222222222222222222222": {"seat": "executor"},
 		"@33333333333333333333333333333333": {"seat": "clerk", "title": "a later field"},
 		"@44444444444444444444444444444444": {},
@@ -71,7 +71,7 @@ func TestRoleClassesComeFromTheRoleSeatsFile(t *testing.T) {
 	}}`
 	want := map[string]string{
 		"@11111111111111111111111111111111": "lead",
-		"@96447061":                         "king",
+		"@90000001":                         "king",
 		"@22222222222222222222222222222222": "executor",
 		"@33333333333333333333333333333333": "other",
 		"@44444444444444444444444444444444": "other",

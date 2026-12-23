@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	formA = "@4f6f262b4f6f262b4f6f262b4f6f262b"
+	formA = "@90000007000000000000000000000000"
 	formB = "@2b4fe37f"
 )
 

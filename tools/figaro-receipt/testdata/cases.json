@@ -6,7 +6,7 @@
  "roles": {
   "lead": "@11111111111111111111111111111111",
   "strategist": "@22222222222222222222222222222222",
-  "king": "@96447061",
+  "king": "@90000001",
   "edge": "@44444444444444444444444444444444",
   "executor": "@55555555555555555555555555555555",
   "knight": "@66666666666666666666666666666666",
@@ -35,7 +35,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00"
    }
   },
@@ -45,7 +45,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -89,7 +89,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -133,7 +133,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -147,7 +147,7 @@
        "role": "@22222222222222222222222222222222",
        "aria": "0123456789abcdef0123456789abcdef"
       },
-      "owner": "@96447061",
+      "owner": "@90000001",
       "at": "2026-12-20T19:00:00Z",
       "due": "2026-12-20T22:00:00Z",
       "evidence": []
@@ -164,7 +164,7 @@
       "role": "@22222222222222222222222222222222",
       "aria": "0123456789abcdef0123456789abcdef"
      },
-     "owner": "@96447061",
+     "owner": "@90000001",
      "at": "2026-12-20T19:00:00Z",
      "due": "2026-12-20T22:00:00Z",
      "evidence": []
@@ -177,7 +177,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -188,7 +188,7 @@
       "stage": "authorized",
       "attempt": 1,
       "by": {
-       "role": "@96447061",
+       "role": "@90000001",
        "aria": "0123456789abcdef0123456789abcdef"
       },
       "owner": "@44444444444444444444444444444444",
@@ -246,7 +246,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -257,7 +257,7 @@
       "stage": "authorized",
       "attempt": 1,
       "by": {
-       "role": "@96447061",
+       "role": "@90000001",
        "aria": "0123456789abcdef0123456789abcdef"
       },
       "owner": "@44444444444444444444444444444444",
@@ -319,7 +319,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -330,7 +330,7 @@
       "stage": "authorized",
       "attempt": 1,
       "by": {
-       "role": "@96447061",
+       "role": "@90000001",
        "aria": "0123456789abcdef0123456789abcdef"
       },
       "owner": "@44444444444444444444444444444444",
@@ -392,7 +392,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -440,7 +440,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipt": {
      "v": 1,
@@ -466,7 +466,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -526,7 +526,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -570,7 +570,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -620,7 +620,7 @@
     "owner": "@11111111111111111111111111111111",
     "title": "SECRET title",
     "plan": "SECRET plan",
-    "claimed_by": "cd2639aa",
+    "claimed_by": "aaaaaaa2",
     "state_at": "2026-12-20T19:00:00-05:00",
     "receipts": {
      "r1": {
@@ -959,7 +959,7 @@
         "role": "@22222222222222222222222222222222",
         "aria": "0123456789abcdef0123456789abcdef"
        },
-       "owner": "@96447061",
+       "owner": "@90000001",
        "at": "2026-12-20T19:00:00Z",
        "due": "2026-12-20T22:00:00Z",
        "evidence": []
@@ -972,10 +972,10 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
-       "owner": "@96447061",
+       "owner": "@90000001",
        "target": "spain-switch",
        "executor_role": "@55555555555555555555555555555555",
        "verifier_role": "@66666666666666666666666666666666",
@@ -992,10 +992,10 @@
       "stage": "authorized",
       "attempt": 1,
       "by": {
-       "role": "@96447061",
+       "role": "@90000001",
        "aria": "0123456789abcdef0123456789abcdef"
       },
-      "owner": "@96447061",
+      "owner": "@90000001",
       "target": "spain-switch",
       "executor_role": "@55555555555555555555555555555555",
       "verifier_role": "@66666666666666666666666666666666",
@@ -1158,7 +1158,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -1264,7 +1264,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -1612,7 +1612,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -2738,7 +2738,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -2830,7 +2830,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -3009,7 +3009,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -3101,7 +3101,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -3182,7 +3182,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -3274,7 +3274,7 @@
        "stage": "authorized",
        "attempt": 1,
        "by": {
-        "role": "@96447061",
+        "role": "@90000001",
         "aria": "0123456789abcdef0123456789abcdef"
        },
        "owner": "@44444444444444444444444444444444",
@@ -3523,7 +3523,7 @@
      "owner": "@11111111111111111111111111111111",
      "title": "SECRET title",
      "plan": "SECRET plan",
-     "claimed_by": "cd2639aa",
+     "claimed_by": "aaaaaaa2",
      "state_at": "2026-12-20T19:00:00-05:00"
     }
    }

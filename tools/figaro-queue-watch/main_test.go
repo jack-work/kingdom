@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	lead    = "@86e182fcf2629937d3a5928dd5701a6d"
-	knight  = "@4f6f262b6205e70f7e27a38440872c40"
-	handoff = "@b209cbd770c316f06f4ca504fcad3d7b"
+	lead    = "@90000002000000000000000000000000"
+	knight  = "@90000003000000000000000000000000"
+	handoff = "@90000004000000000000000000000000"
 )
 
 type sent struct{ role, text string }
