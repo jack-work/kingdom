@@ -193,6 +193,33 @@
               touch $out
             '';
 
+        a-test-names-nobody-who-lives =
+          let
+            forms = lib.concatMap lib.attrValues [
+              rosterHm.my.roles.roles
+              rosterHm.my.roles.forms
+            ];
+            ids = lib.unique (map (f: lib.removePrefix "@" f.form) (lib.filter (f: f.form != null) forms));
+            living = pkgs.writeText "living" (
+              lib.concatLines (lib.unique (ids ++ map (lib.substring 0 8) ids))
+            );
+          in
+          assert lib.length ids > 10;
+          pkgs.runCommand "a-test-names-nobody-who-lives" { } ''
+            named() {
+              find "$1" \( -name '*_test.go' -o -path '*/testdata/*' \) -type f -print0 > files
+              test -s files || { echo "no test found in $1"; exit 1; }
+              xargs -0 grep -nHwFf ${living} < files
+            }
+            mkdir -p made/testdata
+            echo '{"king": "@${lib.head ids}"}' > made/testdata/x.json
+            named made
+            echo '{"king": "@90000001"}' > made/testdata/x.json
+            if named made; then exit 1; fi
+            if named ${../tools}; then exit 1; fi
+            touch $out
+          '';
+
         clock-delivery-off-stops-the-timer =
           pkgs.runCommand "clock-delivery-off-stops-the-timer"
             {
