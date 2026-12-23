@@ -332,6 +332,10 @@ func (a *alarm) callGluck(ctx context.Context, e *episode) {
 		a.restIfRefused(result)
 		return
 	}
+	if end, ok := ctx.Deadline(); ok && time.Until(end) < hushTimeout {
+		a.log.Print("no Telegram in this run, too little of it is left")
+		return
+	}
 	before, was := *c, *e
 	if again {
 		*c = call{Begun: a.now, Tries: 2, Settled: true}

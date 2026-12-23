@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -275,6 +276,22 @@ func matches(t *testing.T, at, who string, got, want []string, logs *bytes.Buffe
 				t.Errorf("at %s: %s got %q, want %q (not: %v)", at, who, got[i], not, ok)
 			}
 		}
+	}
+}
+
+func TestNoCallAtTheEndOfARun(t *testing.T) {
+	f := &fake{}
+	st := &state{Episode: &episode{Asked: start()}}
+	a := &alarm{out: f, now: start(), log: log.New(io.Discard, "", 0), st: st, save: func() error { return nil }}
+	short, cancel := context.WithTimeout(context.Background(), hushTimeout/2)
+	defer cancel()
+	a.callGluck(short, st.Episode)
+	if f.tried != 0 || !st.Call.Begun.IsZero() || !st.Episode.Called.IsZero() {
+		t.Errorf("tried %d times, %+v, %+v", f.tried, st.Call, st.Episode)
+	}
+	a.callGluck(context.Background(), st.Episode)
+	if f.tried != 1 || !st.Call.Settled {
+		t.Errorf("with time enough: tried %d times, %+v", f.tried, st.Call)
 	}
 }
 
