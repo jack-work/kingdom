@@ -101,7 +101,7 @@ func TestVerbs(t *testing.T) {
 	dir := t.TempDir()
 	call := func(args ...string) (int, string) {
 		var out bytes.Buffer
-		return run(args, &out, &out), out.String()
+		return run(args, "/nonexistent/figaro", &out, &out), out.String()
 	}
 	clean := time.Now()
 	write := func(st status) {

@@ -47,9 +47,9 @@ Moves a role seat whose last turn died of quota or sign-in to Copilot, once.
 Exit 0 fine, 1 fault, 2 usage. A line that waits for its reader is no fault: status and the clock-watch show it.
 `
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() { os.Exit(run(os.Args[1:], "figaro", os.Stdout, os.Stderr)) }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(args []string, figaro string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return exitUsage
@@ -107,7 +107,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		logger.Print(err)
 		return exitFault
 	}
-	return runOnce(cfg, options{act: *act, ask: *second, texts: names}, *dir, cli{bin: "figaro"}, time.Now, logger)
+	return runOnce(cfg, options{act: *act, ask: *second, texts: names}, *dir, cli{bin: figaro}, time.Now, logger)
 }
 
 func runOnce(cfg config, opt options, dir string, fig figaro, now func() time.Time, logger *log.Logger) int {

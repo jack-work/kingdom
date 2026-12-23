@@ -92,7 +92,8 @@ func installFake(t *testing.T, plan map[string]fakeRole) (dir, log string) {
 	}
 	raw, _ := json.Marshal(plan)
 	log = filepath.Join(dir, "calls.jsonl")
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", "/nonexistent")
+	t.Setenv("FAKE_FIGARO_BIN", filepath.Join(dir, "figaro"))
 	t.Setenv("FAKE_FIGARO_LOG", log)
 	t.Setenv("FAKE_FIGARO_PLAN", string(raw))
 	return dir, log
@@ -137,7 +138,11 @@ const twoRoles = `{"roles": [
 func runTool(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := run(args, &stdout, &stderr)
+	figaro := os.Getenv("FAKE_FIGARO_BIN")
+	if figaro == "" {
+		figaro = "/nonexistent/figaro"
+	}
+	code := run(args, figaro, &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
 }
 

@@ -54,9 +54,9 @@ type result struct {
 
 func (r result) drifts() bool { return len(r.Set)+len(r.Remove) > 0 }
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() { os.Exit(run(os.Args[1:], "figaro", os.Stdout, os.Stderr)) }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(args []string, figaro string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("figaro-apply", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
@@ -86,7 +86,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	bin := m.Figaro
 	if bin == "" {
-		bin = "figaro"
+		bin = figaro
 	}
 	enc := json.NewEncoder(stdout)
 	failed, drifted := 0, 0

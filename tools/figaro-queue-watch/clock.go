@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -443,6 +442,6 @@ func clockTick(m manifest, problems int, seats, dir, delivery, failover string, 
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
 	host, _ := os.Hostname()
-	c := &clock{read: readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, dir: dir, delivery: delivery, failover: failover, seats: seats, host: host, backlog: backlogCap, now: time.Now, log: logger}
+	c := &clock{read: readCLI{cli{bin: m.Figaro}}, dir: dir, delivery: delivery, failover: failover, seats: seats, host: host, backlog: backlogCap, now: time.Now, log: logger}
 	return c.tick(ctx, m, problems)
 }

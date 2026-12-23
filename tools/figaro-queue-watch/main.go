@@ -100,9 +100,11 @@ type watcher struct {
 	out    io.Writer
 }
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+type reach struct{ figaro, ingest string }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func main() { os.Exit(run(os.Args[1:], reach{"figaro", ingestURL}, os.Stdout, os.Stderr)) }
+
+func run(args []string, to reach, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("figaro-queue-watch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
@@ -141,7 +143,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return exitUsage
 		}
 		host, _ := os.Hostname()
-		return deliverOnce(cmp.Or(*clockState, defaultState(clockStateName)), cmp.Or(*dir, defaultState(deliverStateName)), newHTTPSink(ingestURL, host, tokenCommand(*tokenCmd)), logger)
+		return deliverOnce(cmp.Or(*clockState, defaultState(clockStateName)), cmp.Or(*dir, defaultState(deliverStateName)), newHTTPSink(to.ingest, host, tokenCommand(*tokenCmd)), logger)
 	}
 	if *clockState != "" || *tokenCmd != "" {
 		fmt.Fprintln(stderr, "figaro-queue-watch: --clock-state and --token-command go with --deliver")
@@ -152,6 +154,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		logger.Print(err)
 		return exitFault
 	}
+	m.Figaro = cmp.Or(m.Figaro, to.figaro)
 	for _, p := range problems {
 		logger.Print(p)
 	}
@@ -169,7 +172,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if *health {
 		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 		defer cancel()
-		return audit(ctx, readCLI{cli{bin: cmp.Or(m.Figaro, "figaro")}}, m, len(problems), time.Now(), stdout)
+		return audit(ctx, readCLI{cli{bin: m.Figaro}}, m, len(problems), time.Now(), stdout)
 	}
 	*dir = cmp.Or(*dir, defaultState(stateName))
 	if !*dryRun {
@@ -184,7 +187,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		defer unlock()
 	}
-	w := &watcher{fig: cli{bin: cmp.Or(m.Figaro, "figaro")}, dir: *dir, dryRun: *dryRun, log: logger, out: stdout}
+	w := &watcher{fig: cli{bin: m.Figaro}, dir: *dir, dryRun: *dryRun, log: logger, out: stdout}
 	if !w.tick(context.Background(), m.Queues) {
 		return exitFault
 	}

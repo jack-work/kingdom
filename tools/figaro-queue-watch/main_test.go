@@ -609,7 +609,7 @@ func TestTheCLIReadsAndTellsAsTheWatcher(t *testing.T) {
 	if err := os.Symlink(exe, filepath.Join(dir, "figaro")); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", "/nonexistent")
 	t.Setenv("FAKE_FIGARO_DIR", dir)
 	t.Setenv("FIGARO_ARIA", "0123456789abcdef0123456789abcdef")
 	t.Setenv("FIGARO_CALLER", "someone else")
@@ -627,7 +627,7 @@ func TestTheCLIReadsAndTellsAsTheWatcher(t *testing.T) {
 	state := filepath.Join(dir, "state")
 	tool := func() (int, string, string) {
 		var stdout, stderr bytes.Buffer
-		code := run([]string{"--manifest", manifest, "--state", state}, &stdout, &stderr)
+		code := run([]string{"--manifest", manifest, "--state", state}, reach{filepath.Join(dir, "figaro"), "http://127.0.0.1:1/nobody"}, &stdout, &stderr)
 		return code, stdout.String(), stderr.String()
 	}
 	if err := os.WriteFile(filepath.Join(dir, lead+".json"), []byte(`{"target-aria":"21ae0000000000000000000000000000"}`), 0o600); err != nil {

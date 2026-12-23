@@ -708,7 +708,7 @@ func newStubFigaro(t *testing.T) stubFigaro {
 	if err := os.Symlink(exe, filepath.Join(dir, "figaro")); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", "/nonexistent")
 	t.Setenv("FAKE_FIGARO_DIR", dir)
 	t.Setenv(noSelfSpawn, "")
 	os.Unsetenv(noSelfSpawn)
@@ -733,7 +733,7 @@ func newStubFigaro(t *testing.T) stubFigaro {
 
 func (s stubFigaro) run(args ...string) (int, string) {
 	var stdout, stderr bytes.Buffer
-	code := run(append([]string{"--manifest", s.manifest, "--state", s.state}, args...), &stdout, &stderr)
+	code := run(append([]string{"--manifest", s.manifest, "--state", s.state}, args...), reach{filepath.Join(s.dir, "figaro"), "http://127.0.0.1:1/nobody"}, &stdout, &stderr)
 	return code, stdout.String() + stderr.String()
 }
 
