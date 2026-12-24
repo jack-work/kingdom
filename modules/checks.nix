@@ -135,6 +135,20 @@
                 regiment = "backend";
               };
             };
+            my.roles.handoffTargets = {
+              bridge-switch = {
+                executor = "bridge";
+                verifier = "lead";
+              };
+              bridge-repair = {
+                executor = "bridge";
+                verifier = "lead";
+              };
+              tunnel-switch = {
+                executor = "sapper";
+                verifier = "inspector";
+              };
+            };
           }
         ]).config;
 
@@ -184,7 +198,7 @@
             ''
               jq -e '.king == "@aaaaaaaa" and .outfit == "default-copilot" and .provider == "copilot" and .second_readers == ["@e0e0e0e0", "@0123456789abcdef0123456789abcdef"]' ${seats}
               test "$(jq -r '[.seats[].name] | join(" ")' ${seats})" = "Crown Sapper Bridge Clerk Inspector Lead Answerer"
-              jq -e '[.seats[] | select(.quiet)] == [{name: "Sapper", form: "@5a5a5a5a", quiet: true, tell: ["@e0e0e0e0"]}]' ${seats}
+              jq -e '[.seats[] | select(.quiet)] == [{name: "Sapper", form: "@5a5a5a5a", quiet: true, tell: ["@e0e0e0e0"]}, {name: "Bridge", form: "@e0e0e0e0", quiet: true, tell: ["@0123456789abcdef0123456789abcdef"]}]' ${seats}
               rc=0
               ${builtins.replaceStrings [ "/home/operator/.local/state" ] [ "$TMPDIR" ] exec} 2> err || rc=$?
               cat err

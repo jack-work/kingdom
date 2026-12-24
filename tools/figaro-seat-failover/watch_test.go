@@ -141,12 +141,12 @@ func testConfig() config {
 	for i, name := range seatNames {
 		c.Seats = append(c.Seats, seat{Name: name, Form: roleID(i)})
 	}
-	c.Seats[1].Quiet, c.Seats[1].Tell = true, []string{roleID(2)}
-	c.Second = []string{roleID(2), roleID(3)}
+	c.Seats[1].Quiet, c.Seats[1].Tell = true, []string{roleID(3)}
+	c.Second = []string{roleID(1), roleID(2)}
 	return c
 }
 
-var seatNames = []string{"King", "Zapador", "Edge", "Lead", "Knight", "Inspector", "S7", "S8", "S9", "S10", "S11", "S12", "S13", "Herald", "Keel"}
+var seatNames = []string{"King", "Edge", "Lead", "Knight", "Inspector", "S6", "S7", "S8", "S9", "S10", "S11", "S12", "Herald", "Keel"}
 
 func roleID(i int) string { return fmt.Sprintf("@%08x", 0xa0+i) }
 

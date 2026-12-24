@@ -72,7 +72,7 @@ func TestAQuietRunLeavesTheLedgerFileAlone(t *testing.T) {
 }
 
 func TestSeatsFile(t *testing.T) {
-	good := `{"king":"@90000001","outfit":"default-copilot","provider":"copilot","seats":[{"name":"King","form":"@90000001"},{"name":"Zapador","form":"@90000005000000000000000000000000","quiet":true,"tell":["@90000006000000000000000000000000"]}]}`
+	good := `{"king":"@90000001","outfit":"default-copilot","provider":"copilot","seats":[{"name":"King","form":"@90000001"},{"name":"Edge","form":"@90000005000000000000000000000000","quiet":true,"tell":["@90000006000000000000000000000000"]}]}`
 	for _, r := range []struct {
 		name, text string
 		ok         bool
@@ -80,7 +80,7 @@ func TestSeatsFile(t *testing.T) {
 		{"as the kingdom writes it", good, true},
 		{"the King is not first", strings.Replace(good, `"king":"@90000001"`, `"king":"@90000005000000000000000000000000"`, 1), false},
 		{"no outfit", strings.Replace(good, "default-copilot", "", 1), false},
-		{"a role by name", strings.Replace(good, `"form":"@90000005000000000000000000000000"`, `"form":"@Zapador"`, 1), false},
+		{"a role by name", strings.Replace(good, `"form":"@90000005000000000000000000000000"`, `"form":"@Edge"`, 1), false},
 		{"a seat twice", strings.Replace(good, "@90000005000000000000000000000000", "@90000001", 1), false},
 		{"an unknown key", strings.Replace(good, `"quiet"`, `"silent"`, 1), false},
 		{"second readers", strings.Replace(good, `"seats"`, `"second_readers":["@90000006000000000000000000000000"],"seats"`, 1), true},

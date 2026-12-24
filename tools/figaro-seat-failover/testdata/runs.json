@@ -210,11 +210,11 @@
     {"at": "0m", "seats": {"King": {"fails": "held"}, "Knight": {"fails": "minter", "provider": "anthropic"}}, "world": {"reroute_fails": true}, "want": {"fault": true, "lines_waiting": 1, "verdicts": {"King": "dead"}, "moves_in_hour": 1}},
     {"at": "2m", "want": {"moved": ["king"], "sent": {"king": ["#3", "Please go on", "Knight"]}, "moves_in_hour": 1}}
   ]},
-  {"name": "El Zapador: moved, no line to go on, the Edge and the King told", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "want": {"moved": ["zapador"], "sent": {"edge": ["Zapador", "did not tell it to go on", "switch may be half done"], "king": ["Zapador", "no line to go on"]}}}
+  {"name": "the Edge: moved, no line to go on, the Knight and the King told", "runs": [
+    {"at": "0m", "seats": {"Edge": {"fails": "held"}}, "want": {"moved": ["edge"], "sent": {"knight": ["Edge", "did not tell it to go on", "switch may be half done"], "king": ["Edge", "no line to go on"]}}}
   ]},
-  {"name": "El Zapador gets no second try: it would be a line to go on", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"fails": "limit"}}, "want": {"moved": ["zapador"], "sent": {"edge": ["Zapador"], "king": ["Zapador"]}}}
+  {"name": "the Edge gets no second try: it would be a line to go on", "runs": [
+    {"at": "0m", "seats": {"Edge": {"fails": "limit"}}, "want": {"moved": ["edge"], "sent": {"knight": ["Edge"], "king": ["Edge"]}}}
   ]},
   {"name": "a system.ttl other than 0 is reported", "runs": [
     {"at": "0m", "seats": {"Herald": {"fails": "held", "ttl": "44h"}}, "want": {"moved": ["herald"], "sent": {"herald": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["system.ttl is 44h, not 0"]}}}
@@ -229,13 +229,13 @@
   {"name": "on Copilot with an old rou2 record: well", "runs": [
     {"at": "0m", "seats": {"Lead": {"provider": "copilot", "fails": "minter"}}, "want": {"verdicts": {"Lead": "on Copilot"}}}
   ]},
-  {"name": "all 15 fail at once: 13 moved in order, one message to the King, two wait for the cap", "runs": [
-    {"at": "0m", "world": {"all_fail": "held"}, "want": {"moved": ["king", "zapador", "edge", "lead", "knight", "inspector", "s7", "s8", "s9", "s10", "s11", "s12", "s13"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "edge": ["#2", "Please go on", "did not tell it"], "lead": ["Please go on"], "knight": ["Please go on"], "inspector": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "s13": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "dead", "Keel": "dead"}}},
-    {"at": "30m", "want": {"moves_in_hour": 13, "verdicts": {"Herald": "dead"}}},
-    {"at": "61m", "want": {"moved": ["herald", "keel"], "sent": {"herald": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "keel": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["2 with one cause"]}, "moves_in_hour": 2}}
+  {"name": "all 14 fail at once: 13 moved in order, one message to the King, one waits for the cap", "runs": [
+    {"at": "0m", "world": {"all_fail": "held"}, "want": {"moved": ["king", "edge", "lead", "knight", "inspector", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "herald"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "lead": ["Please go on"], "knight": ["#2", "Please go on", "did not tell it"], "inspector": ["Please go on"], "s6": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "herald": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "moved", "Keel": "dead"}}},
+    {"at": "30m", "want": {"moves_in_hour": 13, "verdicts": {"Keel": "dead"}}},
+    {"at": "61m", "want": {"moved": ["keel"], "sent": {"keel": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["1 with one cause"]}, "moves_in_hour": 1}}
   ]},
   {"name": "all fail and Copilot is dead too: each moved once, none twice", "runs": [
-    {"at": "0m", "world": {"all_fail": "held"}, "want": {"moved": ["king", "zapador", "edge", "lead", "knight", "inspector", "s7", "s8", "s9", "s10", "s11", "s12", "s13"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "edge": ["#2", "Please go on", "did not tell it"], "lead": ["Please go on"], "knight": ["Please go on"], "inspector": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "s13": ["Please go on"]}}},
+    {"at": "0m", "world": {"all_fail": "held"}, "want": {"moved": ["king", "edge", "lead", "knight", "inspector", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "herald"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "lead": ["Please go on"], "knight": ["#2", "Please go on", "did not tell it"], "inspector": ["Please go on"], "s6": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "herald": ["Please go on"]}}},
     {"at": "2m", "seats": {"King": {"fails": "copilot out", "category": "auth"}, "Lead": {"fails": "copilot out", "category": "auth"}}, "want": {"lines_waiting": 1, "verdicts": {"Lead": "told the King"}}},
     {"at": "4m", "want": {"lines_waiting": 1}}
   ]},
@@ -274,7 +274,7 @@
     {"at": "6m", "world": {"paused": false}, "want": {"moved": ["lead"], "sent": {"lead": ["FAILED midway", "copilot/claude-opus-5.6", "Please go on with that turn", "check what was finished", "Never rerun", "-O default-copilot", "system.ttl is 0"], "king": ["Lead"], "knight": ["please go on"]}}}
   ]},
   {"name": "paused in the middle of a run: it stops there", "runs": [
-    {"at": "0m", "world": {"all_fail": "held", "pause_after_moves": 2}, "want": {"moved": ["king", "zapador"], "lines_waiting": 3, "verdicts": {"Edge": "paused: would move it"}}}
+    {"at": "0m", "world": {"all_fail": "held", "pause_after_moves": 2}, "want": {"moved": ["king", "edge"], "lines_waiting": 3, "verdicts": {"Knight": "paused: would move it"}}}
   ]},
   {"name": "no ledger: no moves for an hour, then it moves", "ledger": "missing", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "want": {"verdicts": {"Lead": "dead"}, "sent": {"king": ["there is no ledger", "I move none before"]}}},
@@ -361,21 +361,21 @@
     {"at": "2m", "seats": {"Lead": {"holder": "heir"}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1, "verdicts": {"Lead": "well"}}},
     {"at": "4m", "want": {"sent": {"king": ["another holder"]}, "dropped_lines": 1}}
   ]},
-  {"name": "the Edge's line about El Zapador is dropped once he has gone on", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["zapador"], "lines_waiting": 2}},
-    {"at": "2m", "seats": {"Zapador": {"good": true}}, "want": {"sent": {"king": ["Zapador"]}, "dropped_lines": 1}},
+  {"name": "the Knight's line about the Edge is dropped once he has gone on", "runs": [
+    {"at": "0m", "seats": {"Edge": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["edge"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Edge": {"good": true}}, "want": {"sent": {"king": ["Edge"]}, "dropped_lines": 1}},
     {"at": "4m", "want": {"sent": {"king": ["got no line from me"]}, "dropped_lines": 1}}
   ]},
-  {"name": "El Zapador's figaro also holds another seat, under the hold: no line to go on from either", "ledger": "missing", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"holder": "twohats"}, "Lead": {"holder": "twohats", "fails": "limit"}}, "want": {"sent": {"king": ["there is no ledger"]}, "verdicts": {"Zapador": "dead", "Lead": "the same figaro as Zapador"}}},
-    {"at": "61m", "seats": {"Lead": {"fails": "limit"}}, "want": {"moved": ["twohats"], "sent": {"king": ["Zapador", "no line to go on"], "edge": ["did not tell it to go on"]}, "verdicts": {"Lead": "the same figaro as Zapador"}}}
+  {"name": "the Edge's figaro also holds another seat, under the hold: no line to go on from either", "ledger": "missing", "runs": [
+    {"at": "0m", "seats": {"Edge": {"holder": "twohats"}, "Lead": {"holder": "twohats", "fails": "limit"}}, "want": {"sent": {"king": ["there is no ledger"]}, "verdicts": {"Edge": "dead", "Lead": "the same figaro as Edge"}}},
+    {"at": "61m", "seats": {"Lead": {"fails": "limit"}}, "want": {"moved": ["twohats"], "sent": {"king": ["Edge", "no line to go on"], "knight": ["did not tell it to go on"]}, "verdicts": {"Lead": "the same figaro as Edge"}}}
   ]},
-  {"name": "the King's figaro also holds El Zapador's seat: no line to go on", "runs": [
-    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Zapador": {"holder": "twohats", "fails": "held"}}, "want": {"moved": ["twohats"], "sent": {"twohats": ["King", "no line to go on", "!Please go on"], "edge": ["did not tell it to go on"]}}}
+  {"name": "the King's figaro also holds the Edge's seat: no line to go on", "runs": [
+    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Edge": {"holder": "twohats", "fails": "held"}}, "want": {"moved": ["twohats"], "sent": {"twohats": ["King", "no line to go on", "!Please go on"], "knight": ["did not tell it to go on"]}}}
   ]},
   {"name": "shadow moves do not count for act: 13 moved two minutes later", "mode": "shadow", "runs": [
     {"at": "0m", "world": {"all_fail": "held"}, "want": {"moves_in_hour": 0, "verdicts": {"Lead": "would move", "Keel": "dead"}, "logs": ["I moved 13 seats in an hour"]}},
-    {"at": "2m", "mode": "act", "want": {"moved": ["king", "zapador", "edge", "lead", "knight", "inspector", "s7", "s8", "s9", "s10", "s11", "s12", "s13"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "edge": ["#2", "Please go on", "did not tell it"], "lead": ["Please go on"], "knight": ["Please go on"], "inspector": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "s13": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "dead", "Keel": "dead"}}}
+    {"at": "2m", "mode": "act", "want": {"moved": ["king", "edge", "lead", "knight", "inspector", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "herald"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "lead": ["Please go on"], "knight": ["#2", "Please go on", "did not tell it"], "inspector": ["Please go on"], "s6": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "herald": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "moved", "Keel": "dead"}}}
   ]},
   {"name": "the run dies after the reroute: the next one finishes the move, once", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true, "moves_in_hour": 1}},
@@ -445,18 +445,22 @@
     {"at": "0m", "seats": {"Lead": {"fails": "held"}, "Knight": {"fails": "held"}}, "world": {"pause_after_sends": 1}, "want": {"moved": ["lead", "knight"], "sent": {"lead": ["FAILED midway", "Please go on with that turn"]}, "lines_waiting": 2}},
     {"at": "2m", "world": {"paused": false}, "want": {"sent": {"knight": ["FAILED midway", "Please go on with that turn"], "king": ["2 with one cause"]}}}
   ]},
-  {"name": "a line to a figaro that has taken El Zapador's seat since is dropped", "runs": [
+  {"name": "a line to a figaro that has taken the Edge's seat since is dropped", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
-    {"at": "2m", "seats": {"Zapador": {"holder": "lead"}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1}},
+    {"at": "2m", "seats": {"Edge": {"holder": "lead"}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1}},
     {"at": "4m", "want": {"sent": {"king": ["Lead", "gets no line to go on"]}, "dropped_lines": 1}}
   ]},
   {"name": "seats seen dead in shadow fail anew under act: 13 moved all the same", "mode": "shadow", "runs": [
     {"at": "0m", "world": {"all_fail": "held"}, "want": {"moves_in_hour": 0}},
-    {"at": "2m", "mode": "act", "world": {"all_fail": "held"}, "want": {"moved": ["king", "zapador", "edge", "lead", "knight", "inspector", "s7", "s8", "s9", "s10", "s11", "s12", "s13"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "edge": ["#2", "Please go on", "did not tell it"], "lead": ["Please go on"], "knight": ["Please go on"], "inspector": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "s13": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "dead", "Keel": "dead"}}}
+    {"at": "2m", "mode": "act", "world": {"all_fail": "held"}, "want": {"moved": ["king", "edge", "lead", "knight", "inspector", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "herald"], "sent": {"king": ["#2", "13 with one cause", "I moved 13 seats in an hour and stop there"], "lead": ["Please go on"], "knight": ["#2", "Please go on", "did not tell it"], "inspector": ["Please go on"], "s6": ["Please go on"], "s7": ["Please go on"], "s8": ["Please go on"], "s9": ["Please go on"], "s10": ["Please go on"], "s11": ["Please go on"], "s12": ["Please go on"], "herald": ["Please go on"]}, "moves_in_hour": 13, "verdicts": {"Herald": "moved", "Keel": "dead"}}}
   ]},
   {"name": "the run dies after the reroute and act goes off: the shadow finishes it and says so", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
     {"at": "2m", "mode": "shadow", "want": {"verdicts": {"Lead": "moved by an earlier run"}, "sent": {"lead": ["FAILED midway", "Please go on with that turn"], "king": ["Lead", "Moved to copilot"]}}}
+  ]},
+  {"name": "the Edge is moved and the King stays dead: the Edge gets the copy of his message, and still no word to go on", "runs": [
+    {"at": "0m", "seats": {"King": {"provider": "copilot", "fails": "copilot out", "category": "auth"}, "Edge": {"fails": "held"}}, "want": {"moved": ["edge"], "sent": {"knight": ["did not tell it to go on"]}, "lines_waiting": 1}},
+    {"at": "10m", "want": {"sent": {"edge": ["The King has not got this message", "because a switch may be half done", "!lease go on"], "lead": ["The King has not got this message"]}, "lines_waiting": 1}}
   ]},
   {"name": "the King and the Edge dead together: the Edge's copy ends once the King has his line", "runs": [
     {"at": "0m", "seats": {"King": {"provider": "copilot", "fails": "copilot out", "category": "auth"}, "Edge": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"lines_waiting": 1}},
@@ -469,31 +473,31 @@
     {"at": "11m", "want": {"lines_waiting": 4}},
     {"at": "13m", "world": {"paused": false}, "want": {"sent": {"lead": ["Please go on with that turn"], "king": ["Lead", "Moved to copilot"]}}}
   ]},
-  {"name": "El Zapador's role cannot be read when his figaro is asked under another seat: the line is dropped at the send", "runs": [
-    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Zapador": {"holder": "twohats", "fails": "limit", "failed_at": "-3m"}}, "world": {"unreadable_role_reads": {"Zapador": [1]}}, "want": {"fault": true, "verdicts": {"King": "asked to try again", "Zapador": "the same figaro as King"}, "dropped_lines": 1}},
-    {"at": "2m", "want": {"moved": ["twohats"], "sent": {"twohats": ["gets no line to go on", "no line to go on, because a switch may be half done", "!lease go on"], "edge": ["did not tell it to go on"]}, "dropped_lines": 1}}
+  {"name": "the Edge's role cannot be read when his figaro is asked under another seat: the line is dropped at the send", "runs": [
+    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Edge": {"holder": "twohats", "fails": "limit", "failed_at": "-3m"}}, "world": {"unreadable_role_reads": {"Edge": [1]}}, "want": {"fault": true, "verdicts": {"King": "asked to try again", "Edge": "the same figaro as King"}, "dropped_lines": 1}},
+    {"at": "2m", "want": {"moved": ["twohats"], "sent": {"twohats": ["gets no line to go on", "no line to go on, because a switch may be half done", "!lease go on"], "knight": ["did not tell it to go on"]}, "dropped_lines": 1}}
   ]},
-  {"name": "El Zapador's role cannot be read in the whole run: the line to go on waits", "runs": [
-    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Zapador": {"holder": "twohats", "fails": "limit", "failed_at": "-3m"}, "Knight": {"fails": "rou2: HTTP 502: error code: 502"}}, "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "verdicts": {"King": "asked to try again", "Zapador": "unread", "Knight": "failed, but not for quota"}, "lines_waiting": 1, "logs": ["whether {twohats} holds the seat of Zapador"]}},
-    {"at": "2m", "want": {"moved": ["twohats"], "sent": {"twohats": ["no line to go on, because a switch may be half done", "!lease go on"], "edge": ["did not tell it to go on"]}, "dropped_lines": 1}}
+  {"name": "the Edge's role cannot be read in the whole run: the line to go on waits", "runs": [
+    {"at": "0m", "seats": {"King": {"holder": "twohats"}, "Edge": {"holder": "twohats", "fails": "limit", "failed_at": "-3m"}, "Knight": {"fails": "rou2: HTTP 502: error code: 502"}}, "world": {"unreadable_role_reads": {"Edge": [0]}}, "want": {"fault": true, "verdicts": {"King": "asked to try again", "Edge": "unread", "Knight": "failed, but not for quota"}, "lines_waiting": 1, "logs": ["whether {twohats} holds the seat of Edge"]}},
+    {"at": "2m", "want": {"moved": ["twohats"], "sent": {"twohats": ["no line to go on, because a switch may be half done", "!lease go on"], "knight": ["did not tell it to go on"]}, "dropped_lines": 1}}
   ]},
-  {"name": "a move while El Zapador's role cannot be read: no line to go on, the King hears why", "runs": [
-    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Lead": "moved", "Zapador": "unread"}, "sent": {"king": ["Lead", "Moved to copilot", "I could not read whether it also holds a seat", "Please check it, then wake it"]}}},
+  {"name": "a move while the Edge's role cannot be read: no line to go on, the King hears why", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Edge": [0]}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Lead": "moved", "Edge": "unread"}, "sent": {"king": ["Lead", "Moved to copilot", "I could not read whether it also holds a seat", "Please check it, then wake it"]}}},
     {"at": "2m", "want": {"verdicts": {"Lead": "on Copilot"}}}
   ]},
-  {"name": "El Zapador's role is read at first and not after the move of another: no line to go on, and a fault", "runs": [
-    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Zapador": [2]}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Lead": "moved", "Zapador": "well"}, "sent": {"king": ["Lead", "I could not read whether it also holds a seat"]}}}
+  {"name": "the Edge's role is read at first and not after the move of another: no line to go on, and a fault", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Edge": [2]}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Lead": "moved", "Edge": "well"}, "sent": {"king": ["Lead", "I could not read whether it also holds a seat"]}}}
   ]},
-  {"name": "El Zapador's own role cannot be read right after his move: he is quiet all the same", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Zapador": [3, 4]}}, "want": {"moved": ["zapador"], "sent": {"king": ["Zapador", "because a switch may be half done"]}, "lines_waiting": 1}},
-    {"at": "2m", "want": {"sent": {"edge": ["did not tell it to go on"]}}}
+  {"name": "the Edge's own role cannot be read right after his move: he is quiet all the same", "runs": [
+    {"at": "0m", "seats": {"Edge": {"fails": "held"}}, "world": {"unreadable_role_reads": {"Edge": [3, 4]}}, "want": {"moved": ["edge"], "sent": {"king": ["Edge", "because a switch may be half done"]}, "lines_waiting": 1}},
+    {"at": "2m", "want": {"sent": {"knight": ["did not tell it to go on"]}}}
   ]},
   {"name": "a line two hours old is dropped although the seat is in a turn", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
     {"at": "121m", "seats": {"Lead": {"state": "active"}}, "want": {"sent": {"king": ["Lead"]}, "dropped_lines": 1}}
   ]},
   {"name": "a line two hours old is dropped although its reader's role is vacant", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"fails": "held"}, "Edge": {"vacant": true}}, "want": {"moved": ["zapador"], "sent": {"king": ["Zapador"]}, "lines_waiting": 1}},
+    {"at": "0m", "seats": {"Edge": {"fails": "held"}, "Knight": {"vacant": true}}, "want": {"moved": ["edge"], "sent": {"king": ["Edge"]}, "lines_waiting": 1}},
     {"at": "119m", "want": {"lines_waiting": 1}},
     {"at": "121m", "want": {"dropped_lines": 1}}
   ]},
@@ -503,10 +507,10 @@
     {"at": "123m", "want": {}}
   ]},
   {"name": "a line two hours old is dropped although its reader is dead", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"fails": "held"}, "Edge": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"moved": ["zapador"], "sent": {"king": ["Zapador", "Edge"]}, "lines_waiting": 1}},
-    {"at": "60m", "seats": {"Edge": {"fails": "copilot out", "category": "auth"}}, "want": {"sent": {"king": ["nowhere to move"]}, "lines_waiting": 1, "logs": ["its reader is dead"]}},
+    {"at": "0m", "seats": {"Edge": {"fails": "held"}, "Knight": {"provider": "copilot", "fails": "copilot out", "category": "auth"}}, "want": {"moved": ["edge"], "sent": {"king": ["Edge", "Knight"]}, "lines_waiting": 1}},
+    {"at": "60m", "seats": {"Knight": {"fails": "copilot out", "category": "auth"}}, "want": {"sent": {"king": ["nowhere to move"]}, "lines_waiting": 1, "logs": ["its reader is dead"]}},
     {"at": "121m", "want": {"dropped_lines": 1}},
-    {"at": "123m", "want": {"sent": {"king": ["Edge got no line from me after all", "two hours old"]}, "dropped_lines": 1}}
+    {"at": "123m", "want": {"sent": {"king": ["Knight got no line from me after all", "two hours old"]}, "dropped_lines": 1}}
   ]},
   {"name": "a line sent once, two hours old, and nobody can say whether it arrived", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["lead"], "lines_waiting": 2}},
@@ -515,10 +519,10 @@
     {"at": "123m", "want": {"sent": {"king": ["#2", "Moved to copilot", "I cannot tell whether it arrived", "!got no line"]}, "dropped_lines": 1}}
   ]},
   {"name": "a line sent once to a role that is vacant since: dropped at two hours, arrival unknown", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["zapador"], "lines_waiting": 2}},
-    {"at": "2m", "seats": {"Edge": {"vacant": true}}, "want": {"sent": {"king": ["Zapador"]}, "lines_waiting": 1}},
+    {"at": "0m", "seats": {"Edge": {"fails": "held"}}, "world": {"send_fails": true}, "want": {"moved": ["edge"], "lines_waiting": 2}},
+    {"at": "2m", "seats": {"Knight": {"vacant": true}}, "want": {"sent": {"king": ["Edge"]}, "lines_waiting": 1}},
     {"at": "121m", "want": {"dropped_lines": 1}},
-    {"at": "123m", "want": {"sent": {"king": ["Edge was sent a line", "I cannot tell whether it arrived"]}, "dropped_lines": 1}}
+    {"at": "123m", "want": {"sent": {"king": ["Knight was sent a line", "I cannot tell whether it arrived"]}, "dropped_lines": 1}}
   ]},
   {"name": "a King's line never ages out", "runs": [
     {"at": "0m", "seats": {"King": {"vacant": true}, "Lead": {"fails": "held"}}, "want": {"moved": ["lead"], "sent": {"lead": ["Please go on with that turn"]}, "lines_waiting": 1}},
@@ -536,9 +540,9 @@
     {"at": "3h", "mode": "shadow", "seats": {"Lead": {"provider": "copilot", "model": "claude-opus-5.6"}}, "want": {"sent": {"king": ["is on copilot/claude-opus-5.6 now, after my three tries", "over two hours old, so I sent it no line", "!Moved to"]}}},
     {"at": "182m", "want": {"verdicts": {"Lead": "on Copilot"}}}
   ]},
-  {"name": "El Zapador is moved, the run dies and the next comes hours later: the Edge still checks him", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["zapador"], "fault": true}},
-    {"at": "3h", "want": {"verdicts": {"Zapador": "moved by an earlier run"}, "sent": {"edge": ["did not tell it to go on"], "king": ["Zapador", "a switch may be half done"]}}}
+  {"name": "the Edge is moved, the run dies and the next comes hours later: the Knight still checks him", "runs": [
+    {"at": "0m", "seats": {"Edge": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["edge"], "fault": true}},
+    {"at": "3h", "want": {"verdicts": {"Edge": "moved by an earlier run"}, "sent": {"knight": ["did not tell it to go on"], "king": ["Edge", "a switch may be half done"]}}}
   ]},
   {"name": "the run dies after the reroute and the next comes hours later: reported, no line to go on", "runs": [
     {"at": "0m", "seats": {"Lead": {"fails": "held"}}, "world": {"read_back_fails": true}, "want": {"moved": ["lead"], "fault": true}},
@@ -592,15 +596,15 @@
     {"at": "0m", "seats": {"King": {"target_aria_on_its_board": true}}, "want": {"fault": true, "verdicts": {"King": "unread"}, "lines_waiting": 1}},
     {"at": "10m", "want": {"fault": true, "sent": {"edge": ["The King has not got this message", "King ({king}) is not watched"], "lead": ["The King has not got this message"]}, "lines_waiting": 1}}
   ]},
-  {"name": "El Zapador's role stays unreadable: the King hears once, after ten minutes, of the seat that waits for it", "runs": [
-    {"at": "0m", "seats": {"Lead": {"fails": "limit", "failed_at": "-3m"}}, "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "verdicts": {"Lead": "asked to try again"}, "lines_waiting": 1}},
-    {"at": "10m", "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "lines_waiting": 1}},
-    {"at": "12m", "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "sent": {"king": ["Lead ({lead}) failed", "I could not send it the line to try again"]}, "lines_waiting": 1, "logs": ["the seat of Zapador"]}},
-    {"at": "14m", "world": {"unreadable_role_reads": {"Zapador": [0]}}, "want": {"fault": true, "lines_waiting": 1}},
+  {"name": "the Edge's role stays unreadable: the King hears once, after ten minutes, of the seat that waits for it", "runs": [
+    {"at": "0m", "seats": {"Lead": {"fails": "limit", "failed_at": "-3m"}}, "world": {"unreadable_role_reads": {"Edge": [0]}}, "want": {"fault": true, "verdicts": {"Lead": "asked to try again"}, "lines_waiting": 1}},
+    {"at": "10m", "world": {"unreadable_role_reads": {"Edge": [0]}}, "want": {"fault": true, "lines_waiting": 1}},
+    {"at": "12m", "world": {"unreadable_role_reads": {"Edge": [0]}}, "want": {"fault": true, "sent": {"king": ["Lead ({lead}) failed", "I could not send it the line to try again"]}, "lines_waiting": 1, "logs": ["the seat of Edge"]}},
+    {"at": "14m", "world": {"unreadable_role_reads": {"Edge": [0]}}, "want": {"fault": true, "lines_waiting": 1}},
     {"at": "16m", "want": {"sent": {"lead": ["please go on"]}}}
   ]},
-  {"name": "El Zapador's role names its holder by a word: nobody knows who is quiet, so no line to go on", "runs": [
-    {"at": "0m", "seats": {"Zapador": {"target_aria": "abandoned-litter"}, "Lead": {"fails": "held"}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Zapador": "skipped"}, "sent": {"king": ["Lead", "I could not read whether it also holds a seat", "Zapador names its holder"]}}}
+  {"name": "the Edge's role names its holder by a word: nobody knows who is quiet, so no line to go on", "runs": [
+    {"at": "0m", "seats": {"Edge": {"target_aria": "abandoned-litter"}, "Lead": {"fails": "held"}}, "want": {"fault": true, "moved": ["lead"], "verdicts": {"Edge": "skipped"}, "sent": {"king": ["Lead", "I could not read whether it also holds a seat", "Edge names its holder"]}}}
   ]}
  ]
 }

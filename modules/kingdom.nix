@@ -298,15 +298,23 @@
             "executor"
             "edge"
           ];
+          startsSwitches =
+            r:
+            lib.elem r.seat [
+              "executor"
+              "edge"
+            ];
+          verifiersOf =
+            r: lib.unique (map (t: t.verifier) (lib.filter (t: t.executor == r.form) (lib.attrValues targets)));
           seatOf =
             r:
             {
               name = r.title;
               inherit (r) form;
             }
-            // lib.optionalAttrs (r.seat == "executor") {
+            // lib.optionalAttrs (startsSwitches r) {
               quiet = true;
-              tell = map (e: e.form) (held "edge");
+              tell = if r.seat == "edge" then verifiersOf r else map (e: e.form) (held "edge");
             };
         in
         {
