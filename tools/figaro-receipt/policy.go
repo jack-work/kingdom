@@ -72,7 +72,7 @@ var stageOwners = map[string][]string{
 	classLead:       {stagePosted, stageClaimed, stageClosed},
 	classStrategist: {stageBuilding, stageReview, stageFrozen},
 	classKing:       {stageAuthorized},
-	classEdge:       {stageOrdered},
+	classEdge:       {stageOrdered, stageRunning, stageLive, stageStopped, stageRolledBack},
 	classExecutor:   {stageRunning, stageLive, stageStopped, stageRolledBack},
 	classKnight:     {stageVerified},
 	classInspector:  nil,

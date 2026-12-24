@@ -62,7 +62,7 @@ var (
 		"lead":       {"posted", "claimed", stageClosed},
 		"strategist": {"building", "review", "frozen"},
 		"king":       {"authorized"},
-		"edge":       {"ordered"},
+		"edge":       {"ordered", "running", "live", "stopped", "rolled_back"},
 		"executor":   {"running", "live", "stopped", "rolled_back"},
 		"knight":     {"verified"},
 		"inspector":  nil,
