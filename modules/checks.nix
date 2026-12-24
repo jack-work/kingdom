@@ -280,8 +280,6 @@
               n: _:
               n == "figaro/roles.json" || n == "figaro/role-seats.json" || lib.hasPrefix "figaro/outfits/role-" n
             ) rendered.xdg.configFile;
-            zapador = rendered.my.roles.roles.backend-executor or null;
-            zapadorRow = lib.findFirst (r: r.name == "backend-executor") null manifest.roles;
             seats = builtins.fromJSON rendered.xdg.configFile."figaro/role-seats.json".text;
             maxOrKic2 = [
               "opus5-max"
@@ -312,17 +310,10 @@
               "edge-engineer"
               "inspector"
             ];
-            wantFanout =
-              lib.genAttrs fullThrottle (_: {
-                max_children = 40;
-                quota = 40;
-              })
-              // {
-                backend-executor = {
-                  max_children = 2;
-                  quota = 2;
-                };
-              };
+            wantFanout = lib.genAttrs fullThrottle (_: {
+              max_children = 40;
+              quota = 40;
+            });
             fanoutDrift = lib.attrNames (lib.filterAttrs (name: f: f != (wantFanout.${name} or { })) fanoutOf);
             lackingKic2 = lib.attrNames (
               lib.filterAttrs (
@@ -335,7 +326,7 @@
             (
               seats.targets == {
                 spain-switch = {
-                  executor = "@f2b4123533d8e69c386112f5c89ffb25";
+                  executor = "@460d7227d652f5af0603f96290376b01";
                   verifier = "@4f6f262b6205e70f7e27a38440872c40";
                 };
                 merlin-figaro-take = {
@@ -344,13 +335,12 @@
                 };
               }
             )
-            "role-seats.json designates backend-executor and backend-knight for a Spain switch, figaro-knight and backend-knight for a Merlin Figaro take";
+            "role-seats.json designates edge-engineer and backend-knight for a Spain switch, figaro-knight and backend-knight for a Merlin Figaro take";
           assert lib.assertMsg
             (lib.all (id: lib.elem id seats.cross_regiment) [
               "@a9243cc34e95162e82f0f51c06ef7eb4"
               "@96447061"
               "@460d7227d652f5af0603f96290376b01"
-              "@f2b4123533d8e69c386112f5c89ffb25"
               "@4f6f262b6205e70f7e27a38440872c40"
               "@563062e9582afc2589b4379f9ee8ad63"
             ])
@@ -374,31 +364,13 @@
             )
             "ordinary work is the five live kinds on each regiment's own handoff queue; the deploy and inspector queues are not ordinary";
           assert lib.assertMsg (
-            builtins.length manifest.roles == 18
-          ) "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 18";
-          assert lib.assertMsg
-            (
-              zapador != null
-              && zapador.form == "@f2b4123533d8e69c386112f5c89ffb25"
-              && zapador.title == "El Zapador"
-              && zapador.seat == "executor"
-              && zapador.regiment == "backend"
-              && zapador.reportsTo == "backend-lead"
-              && zapador.fanout.max_children == 2
-              && zapador.fanout.quota == 2
-              && zapador.index == "spain.seats.zapador"
-              && zapador.lanes == { }
-            )
-            "El Zapador is the backend executor under the Backend Lead, max 2 children, quota 2, index spain.seats.zapador";
+            builtins.length manifest.roles == 17
+          ) "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 17";
           assert lib.assertMsg (
-            zapadorRow != null
-            && lib.elem "system.fanout.max_children" zapadorRow.managed
-            && lib.elem "system.fanout.quota" zapadorRow.managed
-            && lib.elem "index" zapadorRow.managed
-            && lib.elem "chartered.reports-to" zapadorRow.managed
-          ) "the backend-executor row manages its fan-out, index and reports-to";
+            lib.attrNames (lib.filterAttrs (_: r: r.seat == "executor") rendered.my.roles.roles) == [ ]
+          ) "no seat of its own runs switches: the Edge Engineer starts them";
           assert lib.assertMsg (fanoutDrift == [ ])
-            "the Strategists, Knights, Edge Engineer and Inspector keep max_children 40 and quota 40, El Zapador 2 and 2, and no other role's fan-out is managed; drift: ${toString fanoutDrift}";
+            "the Strategists, Knights, Edge Engineer and Inspector keep max_children 40 and quota 40, and no other role's fan-out is managed; drift: ${toString fanoutDrift}";
           assert lib.assertMsg (lib.all
             (
               r:
@@ -406,7 +378,7 @@
               == (lib.elem "system.fanout.max_children" r.managed && lib.elem "system.fanout.quota" r.managed)
             )
             manifest.roles
-          ) "apply manages max_children and quota on exactly the eight full-throttle roles and El Zapador";
+          ) "apply manages max_children and quota on exactly the eight full-throttle roles";
           assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
           assert lib.assertMsg (
             !lib.any (r: r.outfits != null && lib.elem "hk" r.outfits) (lib.attrValues rendered.my.roles.roles)
