@@ -722,6 +722,7 @@ func newStubFigaro(t *testing.T) stubFigaro {
 		"provider.json":   `{"rounds":[]}`,
 		"@000000b1.json":  `{"queue":{"amber":{"state":"claimed","claimed_by":"Pilot"},"birch":{"state":"claimed","claimed_by":{"role":"Pilot","aria":"a1","lease_until":"2020-01-01T00:00:00Z"}},"cedar":{"state":"posted","owner":"Pilot","receipt":` + cedarR1 + `,"receipts":{"r1":` + cedarR1 + `}}}}`,
 		"@000000b2.json":  `{"queue":{}}`,
+		"@0000000a.json":  `{"name":"Pilot"}`,
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
@@ -783,20 +784,21 @@ func TestClockCallsOnlyReadVerbsAndARestartDoesNotReopen(t *testing.T) {
 		t.Fatalf("outbox after the restart: %v", got)
 	}
 	calls := s.calls(t)
-	if len(calls) != 20 {
-		t.Fatalf("%d calls over two runs, want 20: %v", len(calls), calls)
+	if len(calls) != 22 {
+		t.Fatalf("%d calls over two runs, want 22: %v", len(calls), calls)
 	}
 	for i, key := range []string{"queue.cedar.owner", "queue.cedar.receipts.r1"} {
 		logRead := []string{"form", "log", "@000000b1", "-k", key, "-n", "1000", "-j"}
-		if !slices.Equal(calls[9+i], logRead) || slices.ContainsFunc(calls[11:], func(c []string) bool { return slices.Equal(c, logRead) }) {
+		if !slices.Equal(calls[10+i], logRead) || slices.ContainsFunc(calls[12:], func(c []string) bool { return slices.Equal(c, logRead) }) {
 			t.Fatalf("log reads %v, want %v once after the first tick's queue reads: its unverifiable answer is remembered", calls, logRead)
 		}
 	}
+	pointer := []string{"form", "show", "--id", "@0000000a", "-j"}
 	for i, args := range calls {
 		if !readOnlyCall(args) {
 			t.Fatalf("the clock ran figaro %v", args)
 		}
-		if slices.Equal(args[:2], []string{"form", "show"}) && !slices.Contains(args, "--version") {
+		if slices.Equal(args[:2], []string{"form", "show"}) && !slices.Contains(args, "--version") && !slices.Equal(args, pointer) {
 			if i == 0 || i+1 == len(calls) || !slices.Equal(calls[i-1], append(slices.Clone(args[:4]), "--version", "-j")) || !slices.Equal(calls[i+1], calls[i-1]) {
 				t.Fatalf("state read %v is not between two version reads", args)
 			}
@@ -819,7 +821,7 @@ func TestClockSurvivesADeadModelRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"roster": "unknown", "provider": "unknown", "manifest": "ok", "role-seats": "ok", "work": "unknown", "side": "unknown"}
+	want := map[string]string{"roster": "unknown", "provider": "unknown", "manifest": "ok", "role-seats": "ok", "work": "unknown", "side": "unknown", "august-pilot": "unknown"}
 	if !maps.Equal(st.Sources, want) || len(st.Conditions) != 0 || st.Seq != 1 {
 		t.Fatalf("status %+v", st)
 	}

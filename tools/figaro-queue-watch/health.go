@@ -65,7 +65,11 @@ func readQueue(ctx context.Context, fr fleetReader, id string) (map[string]json.
 		}
 		var top map[string]json.RawMessage
 		var queue map[string]json.RawMessage
-		if !decoded(&top)(fr.Form(ctx, id)) || json.Unmarshal(top["queue"], &queue) != nil || queue == nil {
+		if !decoded(&top)(fr.Form(ctx, id)) {
+			return nil, false
+		}
+		queued, err := entriesOf(top)
+		if err != nil || json.Unmarshal(queued, &queue) != nil || queue == nil {
 			return nil, false
 		}
 		after, err := fr.Version(ctx, id)
@@ -309,7 +313,11 @@ func observe(ctx context.Context, fr fleetReader, m manifest, problems int, now 
 	}
 	for _, q := range m.Queues {
 		r.known[q.Name] = false
-		entries, ok := readQueue(ctx, fr, q.Form)
+		var entries map[string]json.RawMessage
+		ok := false
+		if !q.lost {
+			entries, ok = readQueue(ctx, fr, q.Form)
+		}
 		if !ok {
 			r.Missing = append(r.Missing, q.Name)
 			continue

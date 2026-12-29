@@ -58,6 +58,7 @@ type queue struct {
 	Form     string   `json:"form"`
 	Owner    string   `json:"owner"`
 	Studiers []string `json:"studiers"`
+	lost     bool
 }
 
 func (q queue) targets() []string {
@@ -79,6 +80,7 @@ type figaro interface {
 type openEntry struct {
 	digest string
 	state  string
+	title  string
 }
 
 type ledger struct {
@@ -165,6 +167,12 @@ func run(args []string, to reach, stdout, stderr io.Writer) int {
 	if (*deliveryDir != "" || *failoverDir != "") && !*clockCheck {
 		fmt.Fprintln(stderr, "figaro-queue-watch: --delivery and --failover go with --clock")
 		return exitUsage
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
+	followed := followIndexes(ctx, &m, cli{bin: m.Figaro}.Read)
+	cancel()
+	for _, p := range followed {
+		logger.Print(p)
 	}
 	if *clockCheck {
 		return clockTick(m, len(problems), cmp.Or(*seats, filepath.Join(filepath.Dir(*path), "role-seats.json")), cmp.Or(*dir, defaultState(clockStateName)), *deliveryDir, *failoverDir, logger)
@@ -289,6 +297,9 @@ func (w *watcher) tick(ctx context.Context, queues []queue) bool {
 }
 
 func (w *watcher) watch(ctx context.Context, q queue) bool {
+	if q.lost {
+		return true
+	}
 	raw, err := w.fig.Read(ctx, q.Form)
 	if err != nil {
 		w.log.Printf("%s %s: skipped: %v", q.Name, q.Form, err)
@@ -386,11 +397,15 @@ func watermark(raw []byte) (map[string]openEntry, []string, error) {
 		return nil, nil, fmt.Errorf("form is not a JSON object: %w", err)
 	}
 	open := map[string]openEntry{}
-	if len(form["queue"]) == 0 || string(form["queue"]) == "null" {
+	queued, err := entriesOf(form)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(queued) == 0 || string(queued) == "null" {
 		return open, nil, nil
 	}
 	var entries map[string]json.RawMessage
-	if err := json.Unmarshal(form["queue"], &entries); err != nil {
+	if err := json.Unmarshal(queued, &entries); err != nil {
 		return nil, nil, errors.New("queue is not an object")
 	}
 	var ignored []string
@@ -418,6 +433,10 @@ func watermark(raw []byte) (map[string]openEntry, []string, error) {
 		}
 		sum := sha256.Sum256(canon)
 		open[id] = openEntry{digest: hex.EncodeToString(sum[:16]), state: state}
+		if strings.HasPrefix(id, "@") {
+			title, _ := e["title"].(string)
+			open[id] = openEntry{digest: open[id].digest, state: state, title: title}
+		}
 	}
 	slices.Sort(ignored)
 	return open, ignored, nil
@@ -438,6 +457,9 @@ func message(q queue, changed []string, open map[string]openEntry) string {
 	parts := make([]string, len(changed))
 	for i, id := range changed {
 		parts[i] = fmt.Sprintf("%s (%s)", id, cmp.Or(open[id].state, "no state"))
+		if title := open[id].title; title != "" {
+			parts[i] = fmt.Sprintf("%s %q (%s)", id, title, cmp.Or(open[id].state, "no state"))
+		}
 	}
 	return fmt.Sprintf("Queue %s (%s) changed: %s.", q.Name, q.Form, strings.Join(parts, ", "))
 }
