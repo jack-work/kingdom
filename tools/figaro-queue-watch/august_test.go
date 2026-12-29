@@ -104,7 +104,7 @@ func (r indexReader) Form(context.Context, string) ([]byte, error)  { return []b
 func TestTheClockJudgesTheClaimsOfAnIndex(t *testing.T) {
 	r := newSummary(time.Date(2026, 1, 5, 13, 0, 0, 0, time.UTC))
 	for name, body := range map[string]string{
-		"late": indexForm(wheelNew + "}, " + claimedSoon + "}"), "kept": indexForm(claimedLonger + "}"), "empty": indexForm(""),
+		"late": indexForm(wheelNew + "}, " + claimedSoon + "}"), "kept": indexForm(claimedLonger + "}"), "read": indexForm(strings.Replace(claimedSoon, "CLAIMED", "REVIEW", 1) + "}"), "empty": indexForm(""),
 		"odd": indexForm(`"00000000000d": {"title": 7}`),
 	} {
 		entries, ok := readQueue(context.Background(), indexReader{body: body}, millIndex)
@@ -117,7 +117,7 @@ func TestTheClockJudgesTheClaimsOfAnIndex(t *testing.T) {
 	if want := `{"expired_lease":["late/` + handoff + `#00000000000c"],"malformed_entry":["odd/00000000000d"]}`; string(got) != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
-	if r.Open["late"] != 2 || r.Open["kept"] != 1 || r.Open["empty"] != 0 {
+	if r.Open["late"] != 2 || r.Open["kept"] != 1 || r.Open["read"] != 1 || r.Open["empty"] != 0 {
 		t.Errorf("open %v", r.Open)
 	}
 	if _, ok := readQueue(context.Background(), indexReader{body: `{"august_index": 7}`}, millIndex); ok {

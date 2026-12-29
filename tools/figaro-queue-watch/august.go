@@ -125,7 +125,7 @@ func (e indexEntry) asQueued(issues map[string]indexEntry) map[string]any {
 	default:
 		out["state"] = strings.ToLower(e.State)
 	}
-	if h := e.Holder; h != nil {
+	if h := e.Holder; h != nil && e.State != "REVIEW" {
 		claim := map[string]any{}
 		for key, value := range map[string]string{"role": h.Role.Form, "aria": h.Figaro, "person": h.Person, "lease_until": e.Until} {
 			if value != "" {
