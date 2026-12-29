@@ -317,7 +317,7 @@
               test "$(cd $on/$units && find . -name '*figaro-clock-deliver*' | sort | xargs)" = "./figaro-clock-deliver.service ./figaro-clock-deliver.timer ./timers.target.wants/figaro-clock-deliver.timer"
 
               plan() { sd-switch --user --force-systemctl --dry-run --verbose --old-units "$1/$units" --new-units "$2/$units" | grep '^  ' | grep figaro-clock-deliver; }
-              clock="figaro-queue-watch.timer figaro-clock-watch.timer"
+              clock="figaro-clock-watch.timer"
 
               ACTIVE="$clock" plan $off $on | tee started
               test "$(cut -d'(' -f1 started | xargs)" = "Start figaro-clock-deliver.timer"
@@ -624,14 +624,8 @@
           assert files ? "figaro/roles.json";
           assert builtins.any (p: lib.getName p == "figaro-apply") sampleHm.home.packages;
           assert builtins.any (p: lib.getName p == "figaro-queue-watch") sampleHm.home.packages;
-          assert
-            sampleHm.systemd.user.services.figaro-queue-watch.Service.ExecStart == [
-              "${lib.getExe self'.packages.figaro-queue-watch} --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-queue-watch"
-            ];
-          assert sampleHm.systemd.user.timers.figaro-queue-watch.Timer.OnUnitActiveSec == "5min";
-          assert sampleHm.systemd.user.timers.figaro-queue-watch.Install.WantedBy == [ "timers.target" ];
-          assert !((home [ ]).config.systemd.user.timers ? figaro-queue-watch);
-          assert !((home [ ]).config.systemd.user.services ? figaro-queue-watch);
+          assert !(sampleHm.systemd.user.timers ? figaro-queue-watch);
+          assert !(sampleHm.systemd.user.services ? figaro-queue-watch);
           assert
             sampleHm.systemd.user.services.figaro-clock-watch.Service.ExecStart == [
               "${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch"

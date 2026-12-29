@@ -690,25 +690,6 @@
           ) mintedForms
         );
 
-        systemd.user.services.figaro-queue-watch = lib.mkIf applies {
-          Unit.Description = "Tell each queue form's owner and studiers that its open entries changed";
-          Service = {
-            Type = "oneshot";
-            ExecStart = "${lib.getExe queueWatch} --manifest ${hm.config.xdg.configHome}/figaro/roles.json --state ${hm.config.xdg.stateHome}/figaro-queue-watch";
-            Environment = [ "PATH=${hm.config.home.profileDirectory}/bin" ];
-            TimeoutStartSec = "2min";
-          };
-        };
-
-        systemd.user.timers.figaro-queue-watch = lib.mkIf applies {
-          Unit.Description = "Watch the queue forms every five minutes";
-          Timer = {
-            OnActiveSec = "2min";
-            OnUnitActiveSec = "5min";
-          };
-          Install.WantedBy = [ "timers.target" ];
-        };
-
         systemd.user.services.figaro-clock-watch = lib.mkIf applies {
           Unit.Description = "Judge leases, receipts and sources with read-only figaro calls";
           Service = {
