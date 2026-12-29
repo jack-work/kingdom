@@ -11,10 +11,7 @@
       toml = pkgs.formats.toml { };
       text = d: if builtins.isPath d then lib.removeSuffix "\n" (builtins.readFile d) else d;
 
-      formsOf = name: lib.filterAttrs (_: f: lib.elem name f.studiedBy) cfg.forms;
-      formIds = fs: builtins.filter (v: v != null) (lib.mapAttrsToList (_: f: f.form) fs);
       minted = lib.filterAttrs (_: r: r.form != null) cfg.roles;
-      mintedForms = lib.filterAttrs (_: f: f.form != null) cfg.forms;
       limited = [
         "strategist"
         "knight"
@@ -28,7 +25,6 @@
           kings = ofSeat "king";
         in
         if kings == [ ] then null else cfg.roles.${builtins.head kings}.form;
-      takes = kind: lib.attrNames (lib.filterAttrs (_: f: lib.elem kind f.kinds) cfg.forms);
 
       faults =
         lib.concatLists (
@@ -83,84 +79,12 @@
               "king"
               "inspector"
               "edge"
-            ]
-        ++ lib.concatLists (
-          lib.mapAttrsToList (
-            name: f:
-            lib.optional (
-              f.form != null && builtins.match "@([0-9a-f]{8}|[0-9a-f]{32})" f.form == null
-            ) "form ${name}: '${f.form}' must be @ and 8 or 32 hex digits"
-            ++ lib.optional (f.kinds == [ ]) "form ${name}: a queue takes at least one kind"
-            ++ lib.optional (
-              f.priority && !lib.elem "review" f.kinds
-            ) "form ${name}: only the review queue is a priority map"
-            ++ lib.optional (
-              !(cfg.roles ? ${f.under})
-            ) "form ${name}: drawn under ${f.under}, which the charter does not declare"
-            ++ map (r: "form ${name}: studied by ${r}, which the charter does not declare") (
-              builtins.filter (r: !(cfg.roles ? ${r})) f.studiedBy
-            )
-            ++ lib.optional (f.studiedBy == [ ]) "form ${name}: nobody studies it, so nobody claims from it"
-          ) cfg.forms
-        )
-        ++
-          lib.optional (builtins.length (takes "review") > 1)
-            "review requests have one home, the Inspector; taken by ${lib.concatStringsSep ", " (takes "review")}";
-
-      claimSection =
-        priority:
-        "## Work orders\n\n"
-        + text cfg.claimRules
-        + lib.optionalString priority ("\n\n" + text cfg.reviewRules);
-
-      charterOf =
-        name: r:
-        let
-          own = if r.charter == null then null else text r.charter;
-          studied = formsOf name;
-        in
-        if studied == { } then
-          own
-        else
-          lib.concatStringsSep "\n\n" (
-            lib.optional (own != null) own
-            ++ [ (claimSection (lib.any (f: f.priority) (lib.attrValues studied))) ]
-          );
-
-      contractOf =
-        f:
-        lib.filterAttrs (_: v: v != null) {
-          version = "v0";
-          contract = cfg.queueContract;
-          inherit (f) kinds priority;
-          entries = "queue.<id>";
-          id = "two hyphenated lowercase words, unique on the form";
-          order = "priority, then state_at";
-          posters-write = "queue.**";
-          states = [
-            "posted"
-            "claimed"
-            "blocked"
-            "review"
-            "done"
-            "cancelled"
-          ];
-        };
-
-      formKeysOf = f: {
-        name = f.title;
-        queue-contract = contractOf f;
-        chartered = lib.filterAttrs (_: v: v != null) {
-          kind = "queue-form";
-          root = rootForm;
-          under = cfg.roles.${f.under}.form or null;
-        };
-      };
+            ];
 
       keysOf =
         name: r:
         lib.filterAttrs (_: v: v != null) {
-          charter = charterOf name r;
+          charter = if r.charter == null then null else text r.charter;
           name = r.title;
           role-name = r.title;
           lanes = if r.lanes == { } then null else r.lanes;
@@ -173,7 +97,6 @@
             central-command = if r.seat == "king" then true else null;
             reports-to = if r.reportsTo == null then null else cfg.roles.${r.reportsTo}.form;
             reviewer-max-children = r.reviewers.max_children;
-            studies = if formIds (formsOf name) == [ ] then null else formIds (formsOf name);
           };
           system =
             let
@@ -186,6 +109,7 @@
         };
 
       retiredKeys = [
+        "chartered.studies"
         "chartered.succession-abdication"
         "chartered.succession-ttl"
       ];
@@ -209,28 +133,13 @@
 
       manifest = {
         figaro = if figaroPkg == null then "" else lib.getExe' figaroPkg "figaro";
-        roles =
-          lib.mapAttrsToList (name: r: {
-            inherit name;
-            inherit (r) form;
-            outfits = [ "role-${name}" ];
-            managed = lib.sort lib.lessThan (managedOf (keysOf name r) ++ retiredKeys);
-          }) minted
-          ++ lib.mapAttrsToList (name: f: {
-            name = "form-${name}";
-            inherit (f) form;
-            outfits = [ "role-form-${name}" ];
-            managed = managedOf (formKeysOf f);
-          }) mintedForms;
-        unminted =
-          lib.attrNames (lib.filterAttrs (_: r: r.form == null) cfg.roles)
-          ++ map (n: "form-${n}") (lib.attrNames (lib.filterAttrs (_: f: f.form == null) cfg.forms));
-        queues = lib.mapAttrsToList (name: f: {
+        roles = lib.mapAttrsToList (name: r: {
           inherit name;
-          inherit (f) form;
-          owner = cfg.roles.${f.under}.form or null;
-          studiers = builtins.filter (v: v != null) (map (r: cfg.roles.${r}.form or null) f.studiedBy);
-        }) mintedForms;
+          inherit (r) form;
+          outfits = [ "role-${name}" ];
+          managed = lib.sort lib.lessThan (managedOf (keysOf name r) ++ retiredKeys);
+        }) minted;
+        unminted = lib.attrNames (lib.filterAttrs (_: r: r.form == null) cfg.roles);
       };
 
       targetForm =
@@ -243,22 +152,9 @@
         executor = targetForm target t.executor;
         verifier = targetForm target t.verifier;
       }) cfg.handoffTargets;
-      ordinaryQueues = lib.mapAttrs' (_: f: lib.nameValuePair f.form cfg.roles.${f.under}.regiment) (
-        lib.filterAttrs (
-          _: f:
-          cfg.roles ? ${f.under}
-          && cfg.roles.${f.under}.seat == "lead"
-          && cfg.roles.${f.under}.regiment != null
-          && lib.elem "work" f.kinds
-        ) mintedForms
-      );
       roleSeats = {
         v = 1;
         inherit targets;
-        ordinary = {
-          kinds = cfg.ordinaryKinds;
-          queues = ordinaryQueues;
-        };
         roles = lib.mapAttrs' (
           name: r:
           lib.nameValuePair r.form {
@@ -522,45 +418,6 @@
             }
           );
         };
-        forms = lib.mkOption {
-          default = { };
-          description = "Queue forms: work orders live on these, not on role forms. Each is drawn under a role and studied by the roles that claim from it.";
-          type = lib.types.attrsOf (
-            lib.types.submodule {
-              options = {
-                form = lib.mkOption {
-                  type = lib.types.nullOr lib.types.str;
-                  default = null;
-                  description = "The form; none until it is minted, and then figaro-apply skips it.";
-                };
-                title = lib.mkOption { type = lib.types.str; };
-                under = lib.mkOption {
-                  type = lib.types.str;
-                  description = "The declared role this form is drawn under.";
-                };
-                studiedBy = lib.mkOption {
-                  type = lib.types.listOf lib.types.str;
-                  description = "Declared roles that study this form and claim from it.";
-                };
-                kinds = lib.mkOption {
-                  type = lib.types.listOf (
-                    lib.types.enum [
-                      "work"
-                      "handoff"
-                      "review"
-                      "deploy"
-                    ]
-                  );
-                };
-                priority = lib.mkOption {
-                  type = lib.types.bool;
-                  default = false;
-                  description = "Entries are a priority map (the Inspector's review requests).";
-                };
-              };
-            }
-          );
-        };
         standing = lib.mkOption {
           type = lib.types.attrsOf lib.types.str;
           default = { };
@@ -576,11 +433,6 @@
           default = null;
           description = "orchestration.policy on every role.";
         };
-        ordinaryKinds = lib.mkOption {
-          type = lib.types.listOf (lib.types.strMatching "[a-z][a-z0-9-]*");
-          default = [ ];
-          description = "Entry kinds that are ordinary work: on its owner regiment's handoff queue such an entry may go from review to verified, verified by that regiment's knight. Any other kind, or none, is not ordinary.";
-        };
         handoffTargets = lib.mkOption {
           default = { };
           description = "Each declared deployment target's designated executor and verifier, by role name; an authorized receipt must name exactly this pair. Rendered into role-seats.json as role forms.";
@@ -592,40 +444,6 @@
               };
             }
           );
-        };
-        queueContract = lib.mkOption {
-          type = lib.types.nullOr lib.types.str;
-          default = null;
-          description = "Where the work-order contract is written; every queue role names it as queue-contract.contract.";
-        };
-        claimRules = lib.mkOption {
-          type = lib.types.either lib.types.str lib.types.path;
-          default = ''
-            Work orders live under queue.<id> on the queue forms this role studies (chartered.studies), about 1 KB each; each form's queue-contract names the fields.
-            - An id is a handcrafted codename: two hyphenated lowercase words, unique on this form (queue.amber-falcon). Order is by priority, then state_at.
-            - Anyone may post: one new queue.<id> with state posted, source, requested_by and owner. A poster writes nothing outside queue.**.
-            - Only a holder of the owner role claims: one write of claimed_by {role, aria, at, lease_until} and state claimed, conditional on the version it read. If the version moved, read again and never overwrite another claim:
-                v=$(figaro state show --id @<form> --version)
-                figaro state show --id @<form> -j   (queue.<id>.claimed_by must be empty)
-                figaro set --id @<form> --if-version "$v" queue.<id>.claimed_by '{"role": ..., "aria": ..., "at": ..., "lease_until": ...}'
-              A refused write means someone else wrote first.
-            - Renew the lease before lease_until. An expired lease may be claimed again.
-            - The claimant alone moves the state on (blocked, review, done, cancelled) and stamps state_at.
-            - The lead owns the tree: it alone writes parent, children and amendments, and amends the plan as work lands.
-            - Text past an entry's size goes to body {uri, sha256, bytes}, an immutable blob; a change is a new blob.
-            - attention owner means the King tells the owner.
-            - done and cancelled entries leave the live state after the grace period.'';
-          description = "Claim rules every queue role's charter carries under Work orders.";
-        };
-        reviewRules = lib.mkOption {
-          type = lib.types.either lib.types.str lib.types.path;
-          default = ''
-            Review requests are a priority map.
-            - While the Inspector is at its child limit, entries wait. Only an entry with a live reviewer carries review.reviewer_role.
-            - Reviewer roles are minted here at runtime, one per review, and never declared in the charter.
-            - When a review closes its reviewer retires, and the waiting entry with the highest priority gets the next reviewer.
-            - Only the Knight that commissioned a review acts on its feedback; its fan-out forks may study the review.'';
-          description = "Rules the priority (review) queue's charter adds.";
         };
       };
 
@@ -682,12 +500,6 @@
               source = toml.generate "outfit-role-${name}.toml" (keysOf name r);
             }
           ) minted
-          // lib.mapAttrs' (
-            name: f:
-            lib.nameValuePair "figaro/outfits/role-form-${name}.toml" {
-              source = toml.generate "outfit-role-form-${name}.toml" (formKeysOf f);
-            }
-          ) mintedForms
         );
 
         systemd.user.services.figaro-clock-watch = lib.mkIf applies {

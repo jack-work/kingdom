@@ -66,34 +66,6 @@
             seat = "inspector";
             reviewers.max_children = 1;
           };
-          forms.handoff = {
-            form = "@cccccccc";
-            title = "Handoff";
-            under = "lead";
-            studiedBy = [ "lead" ];
-            kinds = [
-              "work"
-              "handoff"
-            ];
-          };
-          forms.reviews = {
-            form = "@dddddddd";
-            title = "Reviews";
-            under = "inspector";
-            studiedBy = [
-              "inspector"
-              "crown"
-            ];
-            kinds = [ "review" ];
-            priority = true;
-          };
-          forms.later = {
-            title = "Later";
-            under = "crown";
-            studiedBy = [ "crown" ];
-            kinds = [ "deploy" ];
-          };
-          queueContract = "https://contract.example.invalid/work-orders";
         };
       };
 
@@ -266,10 +238,7 @@
 
         a-test-names-nobody-who-lives =
           let
-            forms = lib.concatMap lib.attrValues [
-              rosterHm.my.roles.roles
-              rosterHm.my.roles.forms
-            ];
+            forms = lib.attrValues rosterHm.my.roles.roles;
             ids = lib.unique (map (f: lib.removePrefix "@" f.form) (lib.filter (f: f.form != null) forms));
             living = pkgs.writeText "living" (
               lib.concatLines (lib.unique (ids ++ map (lib.substring 0 8) ids))
@@ -402,40 +371,19 @@
               "@563062e9582afc2589b4379f9ee8ad63"
             ])
             "inspector, central-command, edge-engineer and every designated executor and verifier may take a hand-off across regiments";
-          assert lib.assertMsg
-            (
-              seats.ordinary == {
-                kinds = [
-                  "work"
-                  "fix"
-                  "design"
-                  "bug"
-                  "integrate"
-                ];
-                queues = {
-                  "@b209cbd770c316f06f4ca504fcad3d7b" = "backend";
-                  "@3a187137300c27daac0e2f8c3a3cf0cd" = "frontend";
-                  "@3f92d344e95b342ed9e42ced7b71e817" = "figaro";
-                };
-              }
-            )
-            "ordinary work is the five live kinds on each regiment's own handoff queue; the deploy and inspector queues are not ordinary";
           assert lib.assertMsg (
-            builtins.length manifest.roles == 17
-          ) "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 17";
+            builtins.length manifest.roles == 12
+          ) "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 12";
           assert lib.assertMsg (
             lib.attrNames (lib.filterAttrs (_: r: r.seat == "executor") rendered.my.roles.roles) == [ ]
           ) "no seat of its own runs switches: the Edge Engineer starts them";
           assert lib.assertMsg (fanoutDrift == [ ])
             "the Strategists, Knights, Edge Engineer and Inspector keep max_children 40 and quota 40, and no other role's fan-out is managed; drift: ${toString fanoutDrift}";
-          assert lib.assertMsg (lib.all
-            (
-              r:
-              wantFanout ? ${r.name}
-              == (lib.elem "system.fanout.max_children" r.managed && lib.elem "system.fanout.quota" r.managed)
-            )
-            manifest.roles
-          ) "apply manages max_children and quota on exactly the eight full-throttle roles";
+          assert lib.assertMsg (lib.all (
+            r:
+            wantFanout ? ${r.name}
+            == (lib.elem "system.fanout.max_children" r.managed && lib.elem "system.fanout.quota" r.managed)
+          ) manifest.roles) "apply manages max_children and quota on exactly the eight full-throttle roles";
           assert lib.assertMsg (manifest.unminted == [ ]) "unminted: ${toString manifest.unminted}";
           assert lib.assertMsg (
             !lib.any (r: r.outfits != null && lib.elem "hk" r.outfits) (lib.attrValues rendered.my.roles.roles)
@@ -457,18 +405,10 @@
             "every role that grants a Max or KIC-2 outfit grants opus5-auto and sonn5-auto, the rou2 chain outfits; lacking: ${toString lackingAuto}";
           assert lib.assertMsg (lackingKic2 == [ ])
             "every role that grants the KIC set grants sonn5-kic2, which every live role form carries; lacking: ${toString lackingKic2}";
-          assert lib.assertMsg (
-            map (q: q.name) manifest.queues == [
-              "backend-handoff"
-              "deploy"
-              "figaro-handoff"
-              "frontend-handoff"
-              "inspector"
-            ]
-          ) "the roster watches queues ${toString (map (q: q.name) manifest.queues)}";
-          assert lib.assertMsg (builtins.all (
-            q: q.owner != null && q.studiers != [ ]
-          ) manifest.queues) "a watched queue has no owner or no studier to tell";
+          assert lib.assertMsg (lib.all
+            (r: lib.elem "standing.work-orders" r.managed && lib.elem "chartered.studies" r.managed)
+            manifest.roles
+          ) "every role is told that work orders are August issues, and loses its study of a queue form";
           pkgs.linkFarm "roster-renders" (
             lib.mapAttrsToList (name: f: {
               inherit name;
@@ -563,16 +503,6 @@
               }
               // extra;
             };
-            withForm = f: {
-              my.roles.roles = one { };
-              my.roles.forms.q = {
-                title = "Q";
-                under = "a";
-                studiedBy = [ "a" ];
-                kinds = [ "work" ];
-              }
-              // f;
-            };
             regiment = {
               lead.title = "Lead";
               strategist = {
@@ -602,7 +532,6 @@
                         title = "Executor";
                         fanout.max_children = 0;
                       };
-                      handoff.form = "@cccccccc";
                     };
                     regiments.south = regiment;
                     inspector = {
@@ -615,7 +544,6 @@
                         title = "Edge";
                         fanout.max_children = 1;
                       };
-                      deploy.form = "@dddddddd";
                     };
                   };
                 }
@@ -913,33 +841,6 @@
               };
             }
           );
-          assert !(refusedWith (withForm { }));
-          assert !(builtins.tryEval (home [ (withForm { }) ]).activationPackage.drvPath).success;
-          assert refusedWith (withForm {
-            kinds = [ ];
-          });
-          assert refusedWith (withForm {
-            priority = true;
-          });
-          assert refusedWith (withForm {
-            under = "nobody";
-          });
-          assert refusedWith (withForm {
-            studiedBy = [ "nobody" ];
-          });
-          assert refusedWith (withForm {
-            studiedBy = [ ];
-          });
-          assert refusedWith (
-            lib.recursiveUpdate (withForm { kinds = [ "review" ]; }) {
-              my.roles.forms.r = {
-                title = "R";
-                under = "a";
-                studiedBy = [ "a" ];
-                kinds = [ "review" ];
-              };
-            }
-          );
           pkgs.runCommand "kingdom-roles"
             {
               nativeBuildInputs = [ pkgs.python3 ];
@@ -959,28 +860,15 @@
                   max = r.fanout.max_children;
                 }) templated.my.roles.roles
               );
-              templatedForms = builtins.toJSON (
-                lib.mapAttrs (_: f: {
-                  inherit (f)
-                    form
-                    under
-                    studiedBy
-                    kinds
-                    priority
-                    ;
-                }) templated.my.roles.forms
-              );
             }
             ''
               python3 - <<'PY'
               import json, os, tomllib
               m = json.load(open("${files."figaro/roles.json".source}"))
               roles = {r["name"]: r for r in m["roles"]}
-              assert set(roles) == {"lead", "clerk", "inspector", "crown", "form-handoff", "form-reviews"}, roles
-              assert m["unminted"] == ["planner", "form-later"], m["unminted"]
-              assert m["queues"] == [
-                  {"name": "handoff", "form": "@cccccccc", "owner": "@0123456789abcdef0123456789abcdef", "studiers": ["@0123456789abcdef0123456789abcdef"]},
-                  {"name": "reviews", "form": "@dddddddd", "owner": "@fedcba98", "studiers": ["@fedcba98", "@aaaaaaaa"]}], m["queues"]
+              assert set(roles) == {"lead", "clerk", "inspector", "crown"}, roles
+              assert m["unminted"] == ["planner"], m["unminted"]
+              assert "queues" not in m, "work orders are August issues, found through each role's index"
               chartered = ["chartered." + k for k in ["regiment", "reports-to", "root", "seat", "studies", "succession-abdication", "succession-ttl"]]
               assert not any("seat" in r for r in m["roles"]), "roles.json carries no seat: figaro-apply reads it strictly"
               assert json.load(open("${files."figaro/role-seats.json".source}")) == {"v": 1, "roles": {
@@ -988,43 +876,29 @@
                   "@89abcdef": {"name": "clerk", "seat": "lead", "regiment": "figaro", "title": "Clerk"},
                   "@fedcba98": {"name": "inspector", "seat": "inspector", "regiment": None, "title": "Inspector"},
                   "@aaaaaaaa": {"name": "crown", "seat": "king", "regiment": None, "title": "Crown"}},
-                  "cross_regiment": ["@0123456789abcdef0123456789abcdef", "@aaaaaaaa", "@fedcba98"], "targets": {},
-                  "ordinary": {"kinds": [], "queues": {}}}, "role-seats.json gives each minted role its seat, regiment, name and title; queue forms and unminted seats have none"
+                  "cross_regiment": ["@0123456789abcdef0123456789abcdef", "@aaaaaaaa", "@fedcba98"], "targets": {}}, "role-seats.json gives each minted role its seat, regiment, name and title; an unminted seat has none"
               assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "outfits": ["role-lead"],
                   "managed": ["charter"] + chartered + ["lanes.gate", "name", "orchestration.policy", "role-name", "standing.patrol",
                   "system.fanout.max_children", "system.fanout.min_children", "system.fanout.quota", "system.grants.outfits"]}, roles["lead"]
-              assert roles["clerk"]["managed"] == ["chartered.regiment", "chartered.root", "chartered.seat", "chartered.succession-abdication", "chartered.succession-ttl",
+              assert roles["clerk"]["managed"] == ["chartered.regiment", "chartered.root", "chartered.seat", "chartered.studies", "chartered.succession-abdication", "chartered.succession-ttl",
                   "index", "name", "orchestration.policy", "role-name", "standing.patrol"], roles["clerk"]
               assert not any(k == "queue" or k.startswith("queue.") for r in m["roles"] for k in r["managed"]), "the charter never manages queue entries"
-              assert not any(k.startswith("queue-contract") for n, r in roles.items() if not n.startswith("form-") for k in r["managed"]), "queues live on queue forms, not role forms"
               out = lambda n: tomllib.load(open(json.loads(os.environ["roleOutfits"])["figaro/outfits/role-" + n + ".toml"], "rb"))
               lead = out("lead")
               charter = lead.pop("charter")
-              assert charter.startswith("Holds the order.\n\n## Work orders\n\n"), charter
-              assert "conditional on the version it read" in charter and "handcrafted codename" in charter and "priority map" not in charter, charter
-              assert lead.pop("chartered") == {"seat": "knight", "regiment": "backend", "root": "@aaaaaaaa", "reports-to": "@aaaaaaaa",
-                  "studies": ["@cccccccc"]}
+              assert charter == "Holds the order.", charter
+              assert lead.pop("chartered") == {"seat": "knight", "regiment": "backend", "root": "@aaaaaaaa", "reports-to": "@aaaaaaaa"}
               assert lead == {"name": "Lead", "role-name": "Lead", "lanes": {"gate": "fleet.lane.lead.gate"},
                   "standing": {"patrol": "Hold the gate."}, "orchestration": {"policy": "Start from the lane index."},
                   "system": {"grants": {"outfits": ["fast"]}, "fanout": {"min_children": 1, "max_children": 2, "quota": 4}}}, lead
               crown = out("crown")
-              assert crown["chartered"] == {"seat": "king", "root": "@aaaaaaaa", "central-command": True, "studies": ["@dddddddd"]}, crown
+              assert crown["chartered"] == {"seat": "king", "root": "@aaaaaaaa", "central-command": True}, crown
               for n, r in roles.items():
-                  if n.startswith("form-"):
-                      continue
-                  assert {"chartered.succession-abdication", "chartered.succession-ttl"} <= set(r["managed"]), (n, "a retired key stays managed so apply deletes it from live forms")
-                  assert not any(k.startswith("succession-") for k in out(n).get("chartered", {})), (n, "a retired key is never set")
-              assert "priority map" in crown["charter"], crown["charter"]
+                  assert {"chartered.studies", "chartered.succession-abdication", "chartered.succession-ttl"} <= set(r["managed"]), (n, "a retired key stays managed so apply deletes it from live forms")
+                  assert not any(k == "studies" or k.startswith("succession-") for k in out(n).get("chartered", {})), (n, "a retired key is never set")
               inspector = out("inspector")
-              assert inspector["charter"].startswith("## Work orders\n\n") and "minted here at runtime" in inspector["charter"], inspector["charter"]
-              assert inspector["chartered"]["reviewer-max-children"] == 1 and "queue-contract" not in inspector, inspector
-              handoff = out("form-handoff")
-              assert handoff == {"name": "Handoff", "chartered": {"kind": "queue-form", "root": "@aaaaaaaa", "under": "@0123456789abcdef0123456789abcdef"},
-                  "queue-contract": {"version": "v0", "contract": "https://contract.example.invalid/work-orders", "kinds": ["work", "handoff"], "priority": False,
-                  "entries": "queue.<id>", "id": "two hyphenated lowercase words, unique on the form", "order": "priority, then state_at", "posters-write": "queue.**",
-                  "states": ["posted", "claimed", "blocked", "review", "done", "cancelled"]}}, handoff
-              reviews = out("form-reviews")
-              assert reviews["queue-contract"]["priority"] is True and reviews["queue-contract"]["kinds"] == ["review"] and reviews["chartered"]["under"] == "@fedcba98", reviews
+              assert "charter" not in inspector, inspector
+              assert inspector["chartered"]["reviewer-max-children"] == 1, inspector
               clerk = out("clerk")
               assert clerk["standing"] == {"patrol": "Walk the walls."} and "succession-policy" not in clerk, clerk
               for r in m["roles"]:
@@ -1044,11 +918,6 @@
               assert t["north-executor"] == {"form": "@ffffffff", "seat": "executor", "regiment": "north", "reportsTo": "north-lead", "max": 0}, t
               assert t["inspector"]["reportsTo"] == "central-command" and t["inspector"]["max"] is None, t
               assert t["edge-engineer"] == {"form": "@eeeeeeee", "seat": "edge", "regiment": None, "reportsTo": "central-command", "max": 1}, t
-              f = json.loads(os.environ["templatedForms"])
-              assert set(f) == {"north-handoff", "south-handoff", "inspector", "deploy"}, f
-              assert f["north-handoff"] == {"form": "@cccccccc", "under": "north-lead", "studiedBy": ["north-knight"], "kinds": ["work", "handoff"], "priority": False}, f
-              assert f["inspector"]["studiedBy"] == ["inspector", "central-command"] and f["inspector"]["priority"] is True, f
-              assert f["deploy"] == {"form": "@dddddddd", "under": "edge-engineer", "studiedBy": ["edge-engineer"], "kinds": ["deploy"], "priority": False}, f
               PY
               touch $out
             '';

@@ -62,21 +62,6 @@
         };
       };
 
-      queueForm =
-        title:
-        lib.types.submodule {
-          options = {
-            form = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-            };
-            title = lib.mkOption {
-              type = lib.types.str;
-              default = title;
-            };
-          };
-        };
-
       roleOf =
         s: extra:
         {
@@ -126,17 +111,6 @@
         }
       ) cfg.regiments;
 
-      regimentForms = lib.concatMapAttrs (name: r: {
-        "${name}-handoff" = {
-          inherit (r.handoff) form title;
-          under = "${name}-lead";
-          studiedBy = [ "${name}-knight" ];
-          kinds = [
-            "work"
-            "handoff"
-          ];
-        };
-      }) cfg.regiments;
     in
     {
       options.my.charter = {
@@ -147,7 +121,7 @@
         };
         regiments = lib.mkOption {
           default = { };
-          description = "Persistent regiments, each the same shape: a lead with a Strategist and a Knight drawn under it, an optional executor beside them, and a handoff form the Knight studies.";
+          description = "Persistent regiments, each the same shape: a lead with a Strategist and a Knight drawn under it and an optional executor beside them.";
           type = lib.types.attrsOf (
             lib.types.submodule (
               { name, ... }:
@@ -160,10 +134,6 @@
                     type = lib.types.nullOr (seat limits);
                     default = null;
                   };
-                  handoff = lib.mkOption {
-                    type = queueForm "${name} handoff";
-                    default = { };
-                  };
                 };
               }
             )
@@ -171,15 +141,11 @@
         };
         inspector = lib.mkOption {
           default = null;
-          description = "The Inspector: studies the inspector form (as does the King) and leases reviewers under itself on demand.";
+          description = "The Inspector: leases reviewers under itself on demand.";
           type = lib.types.nullOr (
             lib.types.submodule {
               options = {
                 seat = lib.mkOption { type = seat limits; };
-                form = lib.mkOption {
-                  type = queueForm "inspector form";
-                  default = { };
-                };
                 reviewers.max_children = lib.mkOption {
                   type = lib.types.nullOr lib.types.ints.unsigned;
                   default = null;
@@ -190,15 +156,11 @@
         };
         edge = lib.mkOption {
           default = null;
-          description = "The Edge Engineer: studies the one deploy form every regiment posts to, and fans out edge forks.";
+          description = "The Edge Engineer: starts every regiment's switches, and fans out edge forks.";
           type = lib.types.nullOr (
             lib.types.submodule {
               options = {
                 seat = lib.mkOption { type = seat limits; };
-                deploy = lib.mkOption {
-                  type = queueForm "deploy form";
-                  default = { };
-                };
               };
             }
           );
@@ -206,52 +168,28 @@
       };
 
       config = lib.mkIf (cfg.centralCommand != null) {
-        my.roles.roles =
-          {
-            ${kingName} = roleOf cfg.centralCommand {
-              seat = "king";
-              fanout.min_children = cfg.centralCommand.fanout.min_children;
-            };
-          }
-          // regimentRoles
-          // lib.optionalAttrs (cfg.inspector != null) {
-            inspector = roleOf cfg.inspector.seat {
-              seat = "inspector";
-              reportsTo = kingName;
-              inherit (cfg.inspector.seat) fanout;
-              inherit (cfg.inspector) reviewers;
-            };
-          }
-          // lib.optionalAttrs (cfg.edge != null) {
-            edge-engineer = roleOf cfg.edge.seat {
-              seat = "edge";
-              reportsTo = kingName;
-              inherit (cfg.edge.seat) fanout;
-            };
+        my.roles.roles = {
+          ${kingName} = roleOf cfg.centralCommand {
+            seat = "king";
+            fanout.min_children = cfg.centralCommand.fanout.min_children;
           };
-
-        my.roles.forms =
-          regimentForms
-          // lib.optionalAttrs (cfg.inspector != null) {
-            inspector = {
-              inherit (cfg.inspector.form) form title;
-              under = "inspector";
-              studiedBy = [
-                "inspector"
-                kingName
-              ];
-              kinds = [ "review" ];
-              priority = true;
-            };
-          }
-          // lib.optionalAttrs (cfg.edge != null) {
-            deploy = {
-              inherit (cfg.edge.deploy) form title;
-              under = "edge-engineer";
-              studiedBy = [ "edge-engineer" ];
-              kinds = [ "deploy" ];
-            };
+        }
+        // regimentRoles
+        // lib.optionalAttrs (cfg.inspector != null) {
+          inspector = roleOf cfg.inspector.seat {
+            seat = "inspector";
+            reportsTo = kingName;
+            inherit (cfg.inspector.seat) fanout;
+            inherit (cfg.inspector) reviewers;
           };
+        }
+        // lib.optionalAttrs (cfg.edge != null) {
+          edge-engineer = roleOf cfg.edge.seat {
+            seat = "edge";
+            reportsTo = kingName;
+            inherit (cfg.edge.seat) fanout;
+          };
+        };
       };
     };
 }

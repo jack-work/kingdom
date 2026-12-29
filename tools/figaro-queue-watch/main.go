@@ -254,8 +254,8 @@ func loadManifest(path string) (manifest, []string, error) {
 		seen[q.Form] = true
 		kept = append(kept, q)
 	}
-	if len(kept) == 0 {
-		problems = append(problems, fmt.Sprintf("manifest %s lists no queue to watch", path))
+	if len(kept) == 0 && len(m.Roles) == 0 {
+		problems = append(problems, fmt.Sprintf("manifest %s lists no role and no queue to watch", path))
 	}
 	m.Queues = kept
 	return m, problems, nil
