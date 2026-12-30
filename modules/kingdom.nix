@@ -5,7 +5,6 @@
     let
       cfg = hm.config.my.roles;
       applies = hm.config.my.kingdom.mode == "apply";
-      delivery = hm.config.my.kingdom.clockDelivery;
       failover = hm.config.my.kingdom.seatFailover;
       figaroPkg = hm.config.my.figaro.package or null;
       toml = pkgs.formats.toml { };
@@ -152,38 +151,6 @@
         executor = targetForm target t.executor;
         verifier = targetForm target t.verifier;
       }) cfg.handoffTargets;
-      roleSeats = {
-        v = 1;
-        inherit targets;
-        roles = lib.mapAttrs' (
-          name: r:
-          lib.nameValuePair r.form {
-            inherit name;
-            inherit (r) seat regiment title;
-          }
-        ) minted;
-        cross_regiment = lib.sort lib.lessThan (
-          lib.unique (
-            lib.mapAttrsToList (_: r: r.form) (
-              lib.filterAttrs (
-                _: r:
-                lib.elem r.seat [
-                  "king"
-                  "inspector"
-                  "edge"
-                ]
-                || r.crossRegiment
-              ) minted
-            )
-            ++ lib.concatMap (t: [
-              t.executor
-              t.verifier
-            ]) (lib.attrValues targets)
-          )
-        );
-      };
-
-      queueWatch = pkgs.callPackage ../tools/figaro-queue-watch { };
       seatFailover = pkgs.callPackage ../tools/figaro-seat-failover { };
       failoverAlarm = pkgs.callPackage ../tools/figaro-failover-alarm { };
       wakeKing = pkgs.writeShellScriptBin "wake-king" ''
@@ -316,15 +283,6 @@
         };
       };
 
-      options.my.kingdom.clockDelivery = {
-        enable = lib.mkEnableOption "the figaro-clock-deliver timer, which posts the clock's stream to scope-ingest and lets the clock prune and judge ack_missing";
-        tokenCommand = lib.mkOption {
-          type = lib.types.strMatching "[^'\"\\$%\n\r]*(%h[^'\"\\$%\n\r]*)*";
-          default = "%h/go/bin/hush oauth get figscope-drop";
-          description = "Command printing the figscope-drop bearer token, as figscope's forwarder runs it. One line, no quotes, backslashes or dollars; %h is the only specifier. It runs at every delivery, every five minutes, so it must read a cached token and not mint one. Of the home and the runtime directory it sees only %h/go/bin/hush, hush.toml, the profile and hush's agent socket.";
-        };
-      };
-
       options.my.kingdom.mode = lib.mkOption {
         type = lib.types.enum [ "apply" ];
         description = "apply writes roles.json and the role outfits into figaro's config dir and installs figaro-apply. No default: a home that declares roles says what it does with them.";
@@ -369,11 +327,6 @@
                   description = "The Inspector's limit for each reviewer role it mints at runtime.";
                 };
                 title = lib.mkOption { type = lib.types.str; };
-                crossRegiment = lib.mkOption {
-                  type = lib.types.bool;
-                  default = false;
-                  description = "A receipt in another regiment's order may name this role the next owner. King, inspector and edge seats always may.";
-                };
                 charter = lib.mkOption {
                   type = lib.types.nullOr (lib.types.either lib.types.str lib.types.path);
                   default = null;
@@ -435,7 +388,7 @@
         };
         handoffTargets = lib.mkOption {
           default = { };
-          description = "Each declared deployment target's designated executor and verifier, by role name; an authorized receipt must name exactly this pair. Rendered into role-seats.json as role forms.";
+          description = "Who runs the switches of a deployment target and who checks them, by role name. When the seat failover moves the executor it asks the verifier to look for a switch left half done.";
           type = lib.types.attrsOf (
             lib.types.submodule {
               options = {
@@ -470,7 +423,6 @@
           ]
           ++ [
             (pkgs.callPackage ../tools/figaro-apply { })
-            queueWatch
             (pkgs.writeShellApplication {
               name = "figaro-roles-handoff-check";
               runtimeInputs = [ pkgs.jq ] ++ lib.optional (figaroPkg != null) figaroPkg;
@@ -492,7 +444,6 @@
         xdg.configFile = lib.mkIf applies (
           {
             "figaro/roles.json".text = builtins.toJSON manifest;
-            "figaro/role-seats.json".text = builtins.toJSON roleSeats;
           }
           // lib.mapAttrs' (
             name: r:
@@ -501,41 +452,6 @@
             }
           ) minted
         );
-
-        systemd.user.services.figaro-clock-watch = lib.mkIf applies {
-          Unit.Description = "Judge leases, receipts and sources with read-only figaro calls";
-          Service = {
-            Type = "oneshot";
-            ExecStart = "${lib.getExe queueWatch} --clock --manifest ${hm.config.xdg.configHome}/figaro/roles.json --state ${hm.config.xdg.stateHome}/figaro-clock-watch${lib.optionalString delivery.enable " --delivery ${hm.config.xdg.stateHome}/figaro-clock-deliver"}${lib.optionalString failover.enable " --failover ${hm.config.xdg.stateHome}/figaro-seat-failover"}";
-            Environment = [
-              "PATH=${hm.config.home.profileDirectory}/bin"
-              "FIGARO_NO_SELF_SPAWN=1"
-            ];
-            TimeoutStartSec = "2min";
-            UMask = "0077";
-            ProtectSystem = "strict";
-            ProtectHome = "read-only";
-            StateDirectory = "figaro-clock-watch";
-            NoNewPrivileges = true;
-            PrivateTmp = true;
-            PrivateDevices = true;
-            TemporaryFileSystem = "/dev/shm";
-            PrivateNetwork = true;
-            LockPersonality = true;
-            RestrictSUIDSGID = true;
-            RestrictAddressFamilies = "AF_UNIX";
-            SystemCallArchitectures = "native";
-          };
-        };
-
-        systemd.user.timers.figaro-clock-watch = lib.mkIf applies {
-          Unit.Description = "Run the read-only clock check every five minutes";
-          Timer = {
-            OnActiveSec = "3min";
-            OnUnitActiveSec = "5min";
-          };
-          Install.WantedBy = [ "timers.target" ];
-        };
 
         systemd.user.services.figaro-seat-failover = lib.mkIf (applies && failover.enable) {
           Unit.Description = "Move role seats whose last turn died of quota or sign-in to another provider";
@@ -623,55 +539,6 @@
             OnActiveSec = "3min";
             OnUnitActiveSec = "5min";
             AccuracySec = "10s";
-          };
-          Install.WantedBy = [ "timers.target" ];
-        };
-
-        systemd.user.services.figaro-clock-deliver = lib.mkIf (applies && delivery.enable) {
-          Unit.Description = "Post the clock's snapshot and unacked events to scope-ingest and record the ack";
-          Service = {
-            Type = "oneshot";
-            ExecStart = "${lib.getExe queueWatch} --deliver --clock-state ${hm.config.xdg.stateHome}/figaro-clock-watch --state ${hm.config.xdg.stateHome}/figaro-clock-deliver --token-command '${delivery.tokenCommand}'";
-            Environment = [
-              "PATH=${hm.config.home.profileDirectory}/bin"
-              "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"
-            ];
-            TimeoutStartSec = "2min";
-            UMask = "0077";
-            ProtectSystem = "strict";
-            ProtectHome = "tmpfs";
-            StateDirectory = "figaro-clock-deliver";
-            BindPaths = "${hm.config.xdg.stateHome}/figaro-clock-deliver";
-            BindReadOnlyPaths = [
-              "-${hm.config.xdg.stateHome}/figaro-clock-watch"
-              "-${hm.config.home.profileDirectory}"
-              "-${hm.config.xdg.configHome}/hush/hush.toml"
-              "-%h/go/bin/hush"
-              "-%t/hush/agent.sock"
-            ];
-            InaccessiblePaths = [
-              "-/run/dbus"
-              "-/run/tailscale"
-              "-/nix/var/nix/daemon-socket"
-            ];
-            TemporaryFileSystem = "/dev/shm";
-            PrivateTmp = true;
-            PrivateDevices = true;
-            NoNewPrivileges = true;
-            LockPersonality = true;
-            RestrictSUIDSGID = true;
-            RestrictNamespaces = true;
-            RestrictRealtime = true;
-            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
-            SystemCallArchitectures = "native";
-          };
-        };
-
-        systemd.user.timers.figaro-clock-deliver = lib.mkIf (applies && delivery.enable) {
-          Unit.Description = "Deliver the clock's stream every five minutes";
-          Timer = {
-            OnActiveSec = "4min";
-            OnUnitActiveSec = "5min";
           };
           Install.WantedBy = [ "timers.target" ];
         };

@@ -44,7 +44,7 @@ Moves a role seat whose last turn died of quota or sign-in to Copilot, once.
   status   what the last run saw; exit 1 if it is silent, faulty or paused, or if a line has waited ten minutes.
   pause    stop acting at once, also in a run that is under way. Lines wait too.
   resume   act again.
-Exit 0 fine, 1 fault, 2 usage. A line that waits for its reader is no fault of a run: status and the clock-watch show it.
+Exit 0 fine, 1 fault, 2 usage. A line that waits for its reader is no fault of a run: status shows it.
 `
 
 func main() { os.Exit(run(os.Args[1:], "figaro", os.Stdout, os.Stderr)) }

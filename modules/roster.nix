@@ -58,10 +58,6 @@ in
         executor = "edge-engineer";
         verifier = "backend-knight";
       };
-      merlin-figaro-take = {
-        executor = "figaro-knight";
-        verifier = "backend-knight";
-      };
     };
     my.charter = {
       centralCommand = {

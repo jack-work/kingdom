@@ -41,7 +41,6 @@
             title = "Lead";
             seat = "knight";
             regiment = "backend";
-            crossRegiment = true;
             reportsTo = "crown";
             charter = "Holds the order.";
             outfits = [ "fast" ];
@@ -70,12 +69,6 @@
       };
 
       sampleHm = (home [ sampleModule ]).config;
-
-      deliveryHm =
-        (home [
-          sampleModule
-          { my.kingdom.clockDelivery.enable = true; }
-        ]).config;
 
       failoverHm =
         (home [
@@ -152,8 +145,6 @@
     {
       checks = {
         figaro-apply = self'.packages.figaro-apply;
-        figaro-queue-watch = self'.packages.figaro-queue-watch;
-        figaro-receipt = self'.packages.figaro-receipt;
         figaro-seat-failover = self'.packages.figaro-seat-failover;
         figaro-failover-alarm = self'.packages.figaro-failover-alarm;
 
@@ -260,53 +251,14 @@
             touch $out
           '';
 
-        clock-delivery-off-stops-the-timer =
-          pkgs.runCommand "clock-delivery-off-stops-the-timer"
-            {
-              nativeBuildInputs = [
-                pkgs.sd-switch
-                (pkgs.writeShellScriptBin "systemctl" ''
-                  unit() { printf '%s\nDescription=%s\nActiveState=active\nRefuseManualStart=no\nRefuseManualStop=no\n' "Id=$1" "$1"; }
-                  case "$*" in
-                  "--user is-system-running") echo running ;;
-                  "--user show * --state active,activating")
-                    unit timers.target
-                    for u in $ACTIVE; do echo; unit "$u"; done
-                    ;;
-                  *) echo "sd-switch ran systemctl $*" >&2; exit 1 ;;
-                  esac
-                '')
-              ];
-              off = sampleHm.home-files;
-              on = deliveryHm.home-files;
-            }
-            ''
-              units=.config/systemd/user
-              test -z "$(find -L $off -name '*figaro-clock-deliver*')"
-              test "$(cd $on/$units && find . -name '*figaro-clock-deliver*' | sort | xargs)" = "./figaro-clock-deliver.service ./figaro-clock-deliver.timer ./timers.target.wants/figaro-clock-deliver.timer"
-
-              plan() { sd-switch --user --force-systemctl --dry-run --verbose --old-units "$1/$units" --new-units "$2/$units" | grep '^  ' | grep figaro-clock-deliver; }
-              clock="figaro-clock-watch.timer"
-
-              ACTIVE="$clock" plan $off $on | tee started
-              test "$(cut -d'(' -f1 started | xargs)" = "Start figaro-clock-deliver.timer"
-
-              export ACTIVE="$clock figaro-clock-deliver.timer figaro-clock-deliver.service"
-              plan $on $off | tee stopped
-              test "$(cut -d'(' -f1 stopped | xargs)" = "Stop figaro-clock-deliver.service Stop figaro-clock-deliver.timer"
-              touch $out
-            '';
-
         roster-renders =
           let
             rendered = rosterHm;
             faults = map (a: a.message) (builtins.filter (a: !a.assertion) rendered.assertions);
             manifest = builtins.fromJSON rendered.xdg.configFile."figaro/roles.json".text;
             files = lib.filterAttrs (
-              n: _:
-              n == "figaro/roles.json" || n == "figaro/role-seats.json" || lib.hasPrefix "figaro/outfits/role-" n
+              n: _: n == "figaro/roles.json" || lib.hasPrefix "figaro/outfits/role-" n
             ) rendered.xdg.configFile;
-            seats = builtins.fromJSON rendered.xdg.configFile."figaro/role-seats.json".text;
             maxOrKic2 = [
               "opus5-max"
               "sonn5-max"
@@ -348,29 +300,6 @@
             );
           in
           assert lib.assertMsg (faults == [ ]) (lib.concatStringsSep "\n" faults);
-          assert lib.assertMsg
-            (
-              seats.targets == {
-                spain-switch = {
-                  executor = "@460d7227d652f5af0603f96290376b01";
-                  verifier = "@4f6f262b6205e70f7e27a38440872c40";
-                };
-                merlin-figaro-take = {
-                  executor = "@563062e9582afc2589b4379f9ee8ad63";
-                  verifier = "@4f6f262b6205e70f7e27a38440872c40";
-                };
-              }
-            )
-            "role-seats.json designates edge-engineer and backend-knight for a Spain switch, figaro-knight and backend-knight for a Merlin Figaro take";
-          assert lib.assertMsg
-            (lib.all (id: lib.elem id seats.cross_regiment) [
-              "@a9243cc34e95162e82f0f51c06ef7eb4"
-              "@96447061"
-              "@460d7227d652f5af0603f96290376b01"
-              "@4f6f262b6205e70f7e27a38440872c40"
-              "@563062e9582afc2589b4379f9ee8ad63"
-            ])
-            "inspector, central-command, edge-engineer and every designated executor and verifier may take a hand-off across regiments";
           assert lib.assertMsg (
             builtins.length manifest.roles == 12
           ) "the roster renders ${toString (builtins.length manifest.roles)} manifest rows, not 12";
@@ -416,28 +345,6 @@
             }) files
           );
 
-        receipt-authority-rows-shared =
-          assert lib.assertMsg (
-            builtins.readFile ../tools/figaro-queue-watch/testdata/authority.json
-            == builtins.readFile ../tools/figaro-receipt/testdata/authority.json
-          ) "the producer and the watcher test one table of receipt authority rows";
-          pkgs.runCommand "receipt-authority-rows-shared" { } "touch $out";
-
-        owner-history-shared =
-          assert lib.assertMsg (lib.all
-            (
-              f:
-              builtins.readFile (../tools/figaro-queue-watch + "/${f}")
-              == builtins.readFile (../tools/figaro-receipt + "/${f}")
-            )
-            [
-              "ownerlog.go"
-              "ownerlog_test.go"
-              "testdata/ownerlog.json"
-            ]
-          ) "the producer and the watcher read an entry's first owner with one parser, tested on one table";
-          pkgs.runCommand "owner-history-shared" { } "touch $out";
-
         roles-json-readers =
           let
             homes = {
@@ -465,18 +372,8 @@
                 ''
                   mkdir ${name}
                   jq '.figaro = ""' ${f."figaro/roles.json".source} > ${name}/roles.json
-                  cp ${f."figaro/role-seats.json".source} ${name}/role-seats.json
                   ${lib.getExe self'.packages.figaro-apply} --check -j --manifest ${name}/roles.json > ${name}/apply.jsonl
                   [ "$(jq -s length ${name}/apply.jsonl)" = "$(jq '.roles | length' ${name}/roles.json)" ]
-                  rc=0
-                  ${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest ${name}/roles.json --state ${name}/clock 2> ${name}/clock.err || rc=$?
-                  [ "$rc" = 1 ]
-                  jq -e '.sources["role-seats"] == "ok" and .sources.manifest == "ok"' ${name}/clock/status.json
-                  rc=0
-                  FIGARO_RECEIPT_ROLE=$(jq -r '.roles | keys[0]' ${name}/role-seats.json) FIGARO_ARIA=0123456789abcdef0123456789abcdef \
-                    ${lib.getExe self'.packages.figaro-receipt} --seats ${name}/role-seats.json --figaro $PWD/bin/figaro \
-                    --form @00000000 --entry probe-entry --stage claimed --event probe --due 2999-01-01T00:00:00Z 2> ${name}/receipt.err || rc=$?
-                  [ "$rc" = 1 ] && ! grep -q "role seats" ${name}/receipt.err
                 ''
               ) (lib.attrNames homes)}
               touch $out
@@ -551,40 +448,24 @@
           in
           assert files ? "figaro/roles.json";
           assert builtins.any (p: lib.getName p == "figaro-apply") sampleHm.home.packages;
-          assert builtins.any (p: lib.getName p == "figaro-queue-watch") sampleHm.home.packages;
-          assert !(sampleHm.systemd.user.timers ? figaro-queue-watch);
-          assert !(sampleHm.systemd.user.services ? figaro-queue-watch);
+          assert !(sampleHm.systemd.user.services ? figaro-seat-failover);
+          assert !(sampleHm.systemd.user.timers ? figaro-seat-failover);
+          assert !(builtins.any (p: lib.getName p == "figaro-seat-failover") sampleHm.home.packages);
+          assert builtins.any (p: lib.getName p == "figaro-seat-failover") failoverHm.home.packages;
+          assert failoverHm.systemd.user.timers.figaro-seat-failover.Timer.OnUnitActiveSec == "2min";
+          assert failoverHm.systemd.user.timers.figaro-seat-failover.Install.WantedBy == [ "timers.target" ];
           assert
-            sampleHm.systemd.user.services.figaro-clock-watch.Service.ExecStart == [
-              "${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch"
-            ];
-          assert sampleHm.systemd.user.services.figaro-clock-watch.Service.Type == "oneshot";
-          assert lib.elem "FIGARO_NO_SELF_SPAWN=1"
-            sampleHm.systemd.user.services.figaro-clock-watch.Service.Environment;
-          assert
-            lib.filterAttrs (
-              n: _:
-              lib.elem n [
-                "UMask"
-                "ProtectSystem"
-                "ProtectHome"
-                "StateDirectory"
-                "ReadWritePaths"
-                "NoNewPrivileges"
-                "PrivateTmp"
-                "PrivateDevices"
-                "TemporaryFileSystem"
-                "PrivateNetwork"
-                "LockPersonality"
-                "RestrictSUIDSGID"
-                "RestrictAddressFamilies"
-                "SystemCallArchitectures"
-              ]
-            ) sampleHm.systemd.user.services.figaro-clock-watch.Service == {
+            removeAttrs failoverHm.systemd.user.services.figaro-seat-failover.Service [ "ExecStart" ] == {
+              Type = "oneshot";
+              Environment = [
+                "PATH=${failoverHm.home.profileDirectory}/bin"
+                "FIGARO_NO_SELF_SPAWN=1"
+              ];
+              TimeoutStartSec = "2min";
               UMask = "0077";
               ProtectSystem = "strict";
               ProtectHome = "read-only";
-              StateDirectory = "figaro-clock-watch";
+              StateDirectory = "figaro-seat-failover";
               NoNewPrivileges = true;
               PrivateTmp = true;
               PrivateDevices = true;
@@ -595,34 +476,6 @@
               RestrictAddressFamilies = "AF_UNIX";
               SystemCallArchitectures = "native";
             };
-          assert sampleHm.systemd.user.timers.figaro-clock-watch.Timer.OnUnitActiveSec == "5min";
-          assert sampleHm.systemd.user.timers.figaro-clock-watch.Install.WantedBy == [ "timers.target" ];
-          assert
-            !lib.hasInfix "figaro-queue-watch" (
-              builtins.toJSON [
-                sampleHm.systemd.user.services.figaro-clock-watch.Unit
-                sampleHm.systemd.user.timers.figaro-clock-watch.Unit
-                sampleHm.systemd.user.timers.figaro-clock-watch.Timer
-                sampleHm.systemd.user.timers.figaro-clock-watch.Install
-              ]
-            );
-          assert !(sampleHm.systemd.user.services ? figaro-seat-failover);
-          assert !(sampleHm.systemd.user.timers ? figaro-seat-failover);
-          assert !(builtins.any (p: lib.getName p == "figaro-seat-failover") sampleHm.home.packages);
-          assert builtins.any (p: lib.getName p == "figaro-seat-failover") failoverHm.home.packages;
-          assert lib.hasSuffix
-            " --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch --failover /home/operator/.local/state/figaro-seat-failover"
-            (lib.head failoverHm.systemd.user.services.figaro-clock-watch.Service.ExecStart);
-          assert failoverHm.systemd.user.timers.figaro-seat-failover.Timer.OnUnitActiveSec == "2min";
-          assert failoverHm.systemd.user.timers.figaro-seat-failover.Install.WantedBy == [ "timers.target" ];
-          assert
-            removeAttrs failoverHm.systemd.user.services.figaro-seat-failover.Service [
-              "ExecStart"
-              "StateDirectory"
-            ] == removeAttrs sampleHm.systemd.user.services.figaro-clock-watch.Service [
-              "ExecStart"
-              "StateDirectory"
-            ];
           assert
             !lib.hasInfix "--act" (
               lib.head failoverHm.systemd.user.services.figaro-seat-failover.Service.ExecStart
@@ -669,105 +522,13 @@
               "RestrictAddressFamilies"
               "RuntimeDirectory"
               "RuntimeDirectoryPreserve"
-            ] == removeAttrs sampleHm.systemd.user.services.figaro-clock-watch.Service [
+            ] == removeAttrs failoverHm.systemd.user.services.figaro-seat-failover.Service [
               "ExecStart"
               "StateDirectory"
               "Environment"
               "TimeoutStartSec"
               "RestrictAddressFamilies"
               "PrivateNetwork"
-            ];
-          assert !((home [ ]).config.systemd.user.timers ? figaro-clock-watch);
-          assert !((home [ ]).config.systemd.user.services ? figaro-clock-watch);
-          assert !((home [ ]).config.systemd.user.timers ? figaro-clock-deliver);
-          assert !((home [ ]).config.systemd.user.services ? figaro-clock-deliver);
-          assert !(sampleHm.systemd.user.timers ? figaro-clock-deliver);
-          assert !(sampleHm.systemd.user.services ? figaro-clock-deliver);
-          assert deliveryHm.systemd.user.timers.figaro-clock-deliver.Install.WantedBy == [ "timers.target" ];
-          assert
-            deliveryHm.systemd.user.timers.figaro-clock-deliver.Timer == {
-              OnActiveSec = "4min";
-              OnUnitActiveSec = "5min";
-            };
-          assert
-            deliveryHm.systemd.user.services.figaro-clock-watch.Service.ExecStart == [
-              "${lib.getExe self'.packages.figaro-queue-watch} --clock --manifest /home/operator/.config/figaro/roles.json --state /home/operator/.local/state/figaro-clock-watch --delivery /home/operator/.local/state/figaro-clock-deliver"
-            ];
-          assert
-            deliveryHm.systemd.user.services.figaro-clock-deliver.Service.ExecStart == [
-              "${lib.getExe self'.packages.figaro-queue-watch} --deliver --clock-state /home/operator/.local/state/figaro-clock-watch --state /home/operator/.local/state/figaro-clock-deliver --token-command '%h/go/bin/hush oauth get figscope-drop'"
-            ];
-          assert
-            removeAttrs deliveryHm.systemd.user.services.figaro-clock-deliver.Service [
-              "ExecStart"
-              "Environment"
-            ] == {
-              Type = "oneshot";
-              TimeoutStartSec = "2min";
-              UMask = "0077";
-              ProtectSystem = "strict";
-              ProtectHome = "tmpfs";
-              StateDirectory = "figaro-clock-deliver";
-              BindPaths = "/home/operator/.local/state/figaro-clock-deliver";
-              BindReadOnlyPaths = [
-                "-/home/operator/.local/state/figaro-clock-watch"
-                "-${deliveryHm.home.profileDirectory}"
-                "-/home/operator/.config/hush/hush.toml"
-                "-%h/go/bin/hush"
-                "-%t/hush/agent.sock"
-              ];
-              InaccessiblePaths = [
-                "-/run/dbus"
-                "-/run/tailscale"
-                "-/nix/var/nix/daemon-socket"
-              ];
-              TemporaryFileSystem = "/dev/shm";
-              PrivateTmp = true;
-              PrivateDevices = true;
-              NoNewPrivileges = true;
-              LockPersonality = true;
-              RestrictSUIDSGID = true;
-              RestrictNamespaces = true;
-              RestrictRealtime = true;
-              RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
-              SystemCallArchitectures = "native";
-            };
-          assert
-            deliveryHm.systemd.user.services.figaro-clock-deliver.Service.Environment == [
-              "PATH=${deliveryHm.home.profileDirectory}/bin"
-              "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"
-            ];
-          assert
-            removeAttrs deliveryHm.systemd.user.services.figaro-clock-watch.Service [ "ExecStart" ]
-            == removeAttrs sampleHm.systemd.user.services.figaro-clock-watch.Service [ "ExecStart" ];
-          assert
-            !lib.hasInfix "figaro-queue-watch" (
-              builtins.toJSON [
-                deliveryHm.systemd.user.services.figaro-clock-deliver.Unit
-                deliveryHm.systemd.user.timers.figaro-clock-deliver
-              ]
-            );
-          assert lib.all
-            (
-              command:
-              !(builtins.tryEval
-                (home [
-                  sampleModule
-                  {
-                    my.kingdom.clockDelivery = {
-                      enable = true;
-                      tokenCommand = command;
-                    };
-                  }
-                ]).activationPackage.drvPath
-              ).success
-            )
-            [
-              "hush oauth get 'x'"
-              "hush oauth get x\nExecStartPost=/bin/true"
-              "%h/go/bin/hush oauth get x\nExecStartPost=/bin/true"
-              "hush oauth get x\rExecStartPost=/bin/true"
-              "%h/go/bin/hush oauth get x\r"
             ];
           assert refused (one {
             form = "@xyz";
@@ -871,12 +632,6 @@
               assert "queues" not in m, "work orders are August issues, found through each role's index"
               chartered = ["chartered." + k for k in ["regiment", "reports-to", "root", "seat", "studies", "succession-abdication", "succession-ttl"]]
               assert not any("seat" in r for r in m["roles"]), "roles.json carries no seat: figaro-apply reads it strictly"
-              assert json.load(open("${files."figaro/role-seats.json".source}")) == {"v": 1, "roles": {
-                  "@0123456789abcdef0123456789abcdef": {"name": "lead", "seat": "knight", "regiment": "backend", "title": "Lead"},
-                  "@89abcdef": {"name": "clerk", "seat": "lead", "regiment": "figaro", "title": "Clerk"},
-                  "@fedcba98": {"name": "inspector", "seat": "inspector", "regiment": None, "title": "Inspector"},
-                  "@aaaaaaaa": {"name": "crown", "seat": "king", "regiment": None, "title": "Crown"}},
-                  "cross_regiment": ["@0123456789abcdef0123456789abcdef", "@aaaaaaaa", "@fedcba98"], "targets": {}}, "role-seats.json gives each minted role its seat, regiment, name and title; an unminted seat has none"
               assert roles["lead"] == {"name": "lead", "form": "@0123456789abcdef0123456789abcdef", "outfits": ["role-lead"],
                   "managed": ["charter"] + chartered + ["lanes.gate", "name", "orchestration.policy", "role-name", "standing.patrol",
                   "system.fanout.max_children", "system.fanout.min_children", "system.fanout.quota", "system.grants.outfits"]}, roles["lead"]
