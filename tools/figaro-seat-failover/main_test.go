@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -72,14 +73,16 @@ func TestAQuietRunLeavesTheLedgerFileAlone(t *testing.T) {
 }
 
 func TestSeatsFile(t *testing.T) {
-	good := `{"king":"@90000001","outfit":"default-copilot","provider":"copilot","seats":[{"name":"King","form":"@90000001"},{"name":"Edge","form":"@90000005000000000000000000000000","quiet":true,"tell":["@90000006000000000000000000000000"]}]}`
+	good := `{"king":"@90000001","routes":["opus56-ant","default-copilot"],"seats":[{"name":"King","form":"@90000001"},{"name":"Edge","form":"@90000005000000000000000000000000","quiet":true,"tell":["@90000006000000000000000000000000"]}]}`
 	for _, r := range []struct {
 		name, text string
 		ok         bool
 	}{
 		{"as the kingdom writes it", good, true},
 		{"the King is not first", strings.Replace(good, `"king":"@90000001"`, `"king":"@90000005000000000000000000000000"`, 1), false},
-		{"no outfit", strings.Replace(good, "default-copilot", "", 1), false},
+		{"a route without a name", strings.Replace(good, "default-copilot", "", 1), false},
+		{"no routes", strings.Replace(good, `["opus56-ant","default-copilot"]`, "[]", 1), false},
+		{"one target, as it was", strings.Replace(good, `"routes":["opus56-ant","default-copilot"]`, `"outfit":"default-copilot","provider":"copilot"`, 1), false},
 		{"a role by name", strings.Replace(good, `"form":"@90000005000000000000000000000000"`, `"form":"@Edge"`, 1), false},
 		{"a seat twice", strings.Replace(good, "@90000005000000000000000000000000", "@90000001", 1), false},
 		{"an unknown key", strings.Replace(good, `"quiet"`, `"silent"`, 1), false},
@@ -88,7 +91,7 @@ func TestSeatsFile(t *testing.T) {
 		{"a second reader by name", strings.Replace(good, `"seats"`, `"second_readers":["Edge"],"seats"`, 1), false},
 		{"the alarm's state", strings.Replace(good, `"seats"`, `"alarm_state":"/s/alarm.json","seats"`, 1), true},
 		{"the alarm's state by a short path", strings.Replace(good, `"seats"`, `"alarm_state":"alarm.json","seats"`, 1), false},
-		{"no seats", `{"king":"","outfit":"o","provider":"p","seats":[]}`, false},
+		{"no seats", `{"king":"","routes":["o"],"seats":[]}`, false},
 		{"not JSON", `seats`, false},
 	} {
 		path := filepath.Join(t.TempDir(), "seats.json")
@@ -143,6 +146,7 @@ func TestVerbs(t *testing.T) {
 		{"status, a dropped line", func() {
 			write(status{Mode: "act", CleanAt: clean, Dropped: []dropped{{To: "aaaaaaa1", Why: "it is gone", At: clean}}})
 		}, []string{"status", "--state", dir}, exitClean, "dropped a line to aaaaaaa1"},
+		{"status, a dead seat without a route", func() { write(status{Mode: "act", CleanAt: clean, Stranded: clean}) }, []string{"status", "--state", dir}, exitFault, "STRANDED"},
 		{"status, faulty", func() { write(status{Mode: "act", CleanAt: clean, Fault: "x broke"}) }, []string{"status", "--state", dir}, exitFault, "x broke"},
 	} {
 		if r.do != nil {
@@ -294,6 +298,50 @@ func TestBoards(t *testing.T) {
 		}
 		if err != nil || (b.Failure != nil) != r.Failed || b.TTL != r.TTL {
 			t.Errorf("%s: failure %+v, ttl %q, %v", r.Name, b.Failure, b.TTL, err)
+		}
+	}
+}
+
+func TestARouteIsAskedByAFigaroOfItsOwnThatIsKilledAfterwards(t *testing.T) {
+	const born = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"
+	board := `{"system":{"provider":"rou2","model":"claude-opus-5-6@auto"}%s}`
+	for _, r := range []struct {
+		name, fresh, board, shown string
+		well                      bool
+		says                      string
+		killed                    bool
+	}{
+		{"it answers", `{"aria_id":"` + born + `"}`, fmt.Sprintf(board, ""), `{"parts":[{"sealed":true,"nodes":[{"type":"prose"}]}]}`, true, "o: rou2/claude-opus-5-6@auto answers", true},
+		{"it refuses", `{"aria_id":"` + born + `"}`, fmt.Sprintf(board, `,"runtime":{"failure":{"reason":"x","category":"auth","turn":1,"at":1}}`), `{"parts":[]}`, false, "o: it refused (auth)", true},
+		{"figaro mints nobody", `{}`, "", "", false, "o: it could not be asked: figaro new: it names no figaro", false},
+	} {
+		log := filepath.Join(t.TempDir(), "calls")
+		c := fakeCLI(t, fmt.Sprintf(`echo "$*" >> %s
+case "$1" in
+new) echo '%s' ;;
+form) echo '%s' ;;
+show) echo '%s' ;;
+esac`, log, r.fresh, r.board, r.shown))
+		a := c.Ask(context.Background(), "o")
+		a.outfit = "o"
+		calls, _ := os.ReadFile(log)
+		if a.well != r.well || a.String() != r.says || strings.Contains(string(calls), "kill "+born) != r.killed || !strings.Contains(string(calls), "new -f -j -O o -S system.ttl=15m -- ") {
+			t.Errorf("%s: %s, calls:\n%s", r.name, a, calls)
+		}
+	}
+}
+
+func TestAnAnswerIsASealedTurnThatEndsOnAWord(t *testing.T) {
+	for shown, want := range map[string]bool{
+		`{"parts":[{"sealed":true,"nodes":[{"type":"thinking"},{"type":"prose"}]}]}`: true,
+		`{"parts":[{"sealed":false,"nodes":[{"type":"prose"}]}]}`:                    false,
+		`{"parts":[{"sealed":true,"nodes":[{"type":"tool"}]}]}`:                      false,
+		`{"parts":[{"sealed":true,"nodes":[]}]}`:                                     false,
+		`{"parts":[]}`:                                                               false,
+		`no`:                                                                         false,
+	} {
+		if endedOnAWord([]byte(shown)) != want {
+			t.Errorf("%s: want %v", shown, want)
 		}
 	}
 }

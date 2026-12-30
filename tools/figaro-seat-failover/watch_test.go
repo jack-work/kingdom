@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -23,13 +24,14 @@ import (
 // One row of testdata/runs.json is a history: a world, then runs at given
 // times, each with what the world became before it and what the run must do.
 type row struct {
-	Name  string   `json:"name"`
-	Mode  string   `json:"mode"`
-	Ask   *bool    `json:"second_try"`
-	Texts []string `json:"texts"`
-	Lost  string   `json:"ledger"`
-	Alarm bool     `json:"with_alarm"`
-	Runs  []runRow `json:"runs"`
+	Name   string   `json:"name"`
+	Mode   string   `json:"mode"`
+	Ask    *bool    `json:"second_try"`
+	Texts  []string `json:"texts"`
+	Lost   string   `json:"ledger"`
+	Alarm  bool     `json:"with_alarm"`
+	Routes []string `json:"routes"`
+	Runs   []runRow `json:"runs"`
 }
 
 type runRow struct {
@@ -76,6 +78,7 @@ type worldChange struct {
 	PauseAfter      int                   `json:"pause_after_moves"`
 	PauseAfterSends int                   `json:"pause_after_sends"`
 	AlarmRan        string                `json:"alarm_ran"`
+	Silent          []string              `json:"silent_routes"`
 
 	// Which reads of a role's form fail in this run, counted from 1; 0 is each of them.
 	Unreadable map[string][]int `json:"unreadable_role_reads"`
@@ -95,6 +98,8 @@ type want struct {
 	Lines    int                 `json:"lines_waiting"`
 	InHour   *int                `json:"moves_in_hour"`
 	Dropped  int                 `json:"dropped_lines"`
+	Asked    []string            `json:"asked_routes"`
+	Stranded string              `json:"stranded_since"`
 }
 
 type fixture struct {
@@ -111,8 +116,10 @@ type world struct {
 	change worldChange
 	reads  map[string]int
 	moved  []string
+	asked  []string
+	asking sync.Mutex
 	sent   []sentLine
-	late   []*fakeAria
+	late   []func()
 	dir    string
 }
 
@@ -139,7 +146,7 @@ func clock(t *testing.T, s string) time.Time {
 }
 
 func testConfig() config {
-	c := config{King: roleID(0), Outfit: "default-copilot", Provider: "copilot"}
+	c := config{King: roleID(0), Routes: []string{"default-copilot"}}
 	for i, name := range seatNames {
 		c.Seats = append(c.Seats, seat{Name: name, Form: roleID(i)})
 	}
@@ -203,6 +210,9 @@ func (w *world) apply(t *testing.T, changes map[string]seatChange) {
 		}
 		if c.Provider != "" {
 			a.board.Provider = c.Provider
+			if c.Provider == "copilot" {
+				a.board.Model = "claude-opus-5.6"
+			}
 		}
 		if c.Model != "" {
 			a.board.Model = c.Model
@@ -303,18 +313,40 @@ func (w *world) Board(_ context.Context, id string) (board, error) {
 	return w.arias[id].board, w.arias[id].fault
 }
 
+var routes = map[string]string{
+	"opus56-ant":      "anthropic/claude-opus-5-6",
+	"opus56-auto":     "rou2/claude-opus-5-6@auto",
+	"opus5-kic":       "rou2/anthropic-kic/claude-opus-5-5",
+	"default-copilot": "copilot/claude-opus-5.6",
+}
+
+func (w *world) Ask(_ context.Context, outfit string) answer {
+	w.asking.Lock()
+	defer w.asking.Unlock()
+	w.asked = append(w.asked, outfit)
+	refused := false
+	for _, a := range w.arias {
+		refused = refused || a.board.route() == routes[outfit] && a.board.Failure != nil && a.board.Failure.Reason == w.texts["copilot out"]
+	}
+	if refused || slices.Contains(w.change.Silent, outfit) {
+		return answer{route: routes[outfit], says: "it refused (rate_limited)"}
+	}
+	return answer{route: routes[outfit], well: true}
+}
+
 func (w *world) Reroute(_ context.Context, id, outfit string) error {
-	if outfit != "default-copilot" {
+	route, ok := routes[outfit]
+	if !ok {
 		return fmt.Errorf("no outfit %q", outfit)
 	}
 	a := w.arias[id]
 	if w.change.RerouteLate {
-		w.late = append(w.late, a)
+		w.late = append(w.late, func() { a.board.Provider, a.board.Model, _ = strings.Cut(route, "/") })
 	}
 	if w.change.RerouteFail || w.change.RerouteLate {
 		return errors.New("figaro reroute: daemon restarting")
 	}
-	a.board.Provider, a.board.Model = "copilot", "claude-opus-5.6"
+	a.board.Provider, a.board.Model, _ = strings.Cut(route, "/")
 	w.moved = append(w.moved, id)
 	w.apply(nil, w.change.OnReroute)
 	if w.change.PauseAfter > 0 && len(w.moved) == w.change.PauseAfter {
@@ -388,7 +420,7 @@ func TestRuns(t *testing.T) {
 func (w *world) step(t *testing.T, r row, s runRow, where string) {
 	t.Helper()
 	w.now = clock(t, s.At)
-	w.change, w.reads, w.moved, w.sent = s.World, map[string]int{}, nil, nil
+	w.change, w.reads, w.moved, w.asked, w.sent = s.World, map[string]int{}, nil, nil, nil
 	w.apply(t, s.Seats)
 	if s.World.AllFail != "" {
 		for i := range seatNames {
@@ -413,6 +445,9 @@ func (w *world) step(t *testing.T, r row, s runRow, where string) {
 	}
 	var logs bytes.Buffer
 	cfg := testConfig()
+	if r.Routes != nil {
+		cfg.Routes = r.Routes
+	}
 	if r.Alarm {
 		cfg.Alarm = filepath.Join(w.dir, "alarm-state")
 	}
@@ -425,8 +460,8 @@ func (w *world) step(t *testing.T, r row, s runRow, where string) {
 	if (code == exitFault) != s.Want.Fault {
 		t.Errorf("%s: exit %d, want a fault: %v\n%s", where, code, s.Want.Fault, &logs)
 	}
-	for _, a := range w.late {
-		a.board.Provider, a.board.Model = "copilot", "claude-opus-5.6"
+	for _, land := range w.late {
+		land()
 	}
 	w.late = nil
 	var moved []string
@@ -435,6 +470,10 @@ func (w *world) step(t *testing.T, r row, s runRow, where string) {
 	}
 	if !slices.Equal(moved, s.Want.Moved) {
 		t.Errorf("%s: moved %v, want %v", where, moved, s.Want.Moved)
+	}
+	slices.Sort(w.asked)
+	if s.Want.Asked != nil && !slices.Equal(w.asked, s.Want.Asked) {
+		t.Errorf("%s: asked %v, want %v", where, w.asked, s.Want.Asked)
 	}
 	w.checkSent(t, s.Want.Sent, where)
 	for _, l := range s.Want.Logs {
@@ -463,6 +502,9 @@ func (w *world) step(t *testing.T, r row, s runRow, where string) {
 	}
 	if st.OldestLine.IsZero() != (st.LinesWaiting == 0) || st.OldestLine.After(w.now) {
 		t.Errorf("%s: %d lines wait, the oldest since %s", where, st.LinesWaiting, st.OldestLine)
+	}
+	if since := s.Want.Stranded; (since == "") != st.Stranded.IsZero() || since != "" && !st.Stranded.Equal(clock(t, since)) {
+		t.Errorf("%s: stranded since %s, want %q", where, st.Stranded, since)
 	}
 	if len(st.Dropped) != s.Want.Dropped {
 		t.Errorf("%s: %d dropped lines, want %d", where, len(st.Dropped), s.Want.Dropped)

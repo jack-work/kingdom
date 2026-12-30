@@ -22,7 +22,7 @@ const (
 	exitFault  = 1
 	exitUsage  = 2
 	stateName  = "figaro-seat-failover"
-	runTimeout = 100 * time.Second
+	runTimeout = 4 * time.Minute
 	silentPast = 10 * time.Minute
 )
 
@@ -36,12 +36,12 @@ const usage = `Usage: figaro-seat-failover run --seats <file> [--act] [--texts <
        figaro-seat-failover pause [--state <dir>] [<why>]
        figaro-seat-failover resume [--state <dir>]
 
-Moves a role seat whose last turn died of quota or sign-in to Copilot, once.
+Moves a role seat whose last turn died of quota or sign-in to the first route that answers, once, and never back.
   run      one check of every seat; the timer calls it. Without --act it is a shadow:
            it moves nobody, and sends only what an act run left.
            By hand, start the unit: systemctl --user start figaro-seat-failover. Run from a figaro's shell this
            program is that figaro, not the owner, and figaro 0.105.0 refuses its moves.
-  status   what the last run saw; exit 1 if it is silent, faulty or paused, or if a line has waited ten minutes.
+  status   what the last run saw; exit 1 if it is silent, faulty or paused, if a dead seat cannot be moved, or if a line has waited ten minutes.
   pause    stop acting at once, also in a run that is under way. Lines wait too.
   resume   act again.
 Exit 0 fine, 1 fault, 2 usage. A line that waits for its reader is no fault of a run: status shows it.
@@ -145,8 +145,8 @@ func loadConfig(path string) (config, error) {
 	if err := dec.Decode(&c); err != nil {
 		return c, fmt.Errorf("seats %s: %w", path, err)
 	}
-	if c.Outfit == "" || c.Provider == "" || len(c.Seats) == 0 {
-		return c, fmt.Errorf("seats %s: outfit, provider and seats are required", path)
+	if len(c.Routes) == 0 || slices.Contains(c.Routes, "") || len(c.Seats) == 0 {
+		return c, fmt.Errorf("seats %s: routes and seats are required", path)
 	}
 	seen := map[string]bool{}
 	for _, s := range c.Seats {
@@ -228,7 +228,7 @@ func showStatus(dir string, asJSON bool, now time.Time, stdout, stderr io.Writer
 	silent := now.Sub(st.CleanAt) > silentPast || st.CleanAt.Sub(now) > silentPast
 	stuck := st.LinesWaiting > 0 && now.Sub(st.OldestLine) > silentPast
 	code := exitClean
-	if silent || paused || stuck || st.Fault != "" {
+	if silent || paused || stuck || st.Fault != "" || !st.Stranded.IsZero() {
 		code = exitFault
 	}
 	if asJSON {
@@ -246,6 +246,9 @@ func showStatus(dir string, asJSON bool, now time.Time, stdout, stderr io.Writer
 	}
 	if st.Fault != "" {
 		fmt.Fprintln(stdout, "FAULT:", st.Fault)
+	}
+	if !st.Stranded.IsZero() {
+		fmt.Fprintln(stdout, "STRANDED: a dead seat could not be moved since", stamp(st.Stranded))
 	}
 	if now.Before(st.HoldUntil) {
 		fmt.Fprintln(stdout, "no moves before", stamp(st.HoldUntil), "because the ledger was new or lost")

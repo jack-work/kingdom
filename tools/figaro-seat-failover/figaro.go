@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,6 +20,8 @@ const (
 	noSelfSpawn = "FIGARO_NO_SELF_SPAWN"
 	callTimeout = 20 * time.Second
 	landedTurns = "20"
+	answerLimit = 75 * time.Second
+	answerPause = 2 * time.Second
 )
 
 var callerEnv = []string{"FIGARO_ARIA", "FIGARO_TROUPE", "FIGARO_CALLER", noSelfSpawn}
@@ -37,10 +41,27 @@ type board struct {
 	Failure  *failure
 }
 
+func (b board) route() string { return b.Provider + "/" + b.Model }
+
+type answer struct {
+	outfit string
+	route  string
+	well   bool
+	says   string
+}
+
+func (a answer) String() string {
+	if a.well {
+		return a.outfit + ": " + a.route + " answers"
+	}
+	return a.outfit + ": " + a.says
+}
+
 type figaro interface {
 	Arias(ctx context.Context) (map[string]aria, error)
 	Holder(ctx context.Context, role string) (string, error)
 	Board(ctx context.Context, id string) (board, error)
+	Ask(ctx context.Context, outfit string) answer
 	Reroute(ctx context.Context, id, outfit string) error
 	Send(ctx context.Context, id, text string) error
 	Landed(ctx context.Context, id, key string) (bool, error)
@@ -150,6 +171,53 @@ func parseBoard(raw []byte) (board, error) {
 func (c cli) Reroute(ctx context.Context, id, outfit string) error {
 	_, err := c.call(ctx, "reroute", "reroute", "--id", id, "-O", outfit)
 	return err
+}
+
+func (c cli) Ask(ctx context.Context, outfit string) answer {
+	raw, err := c.call(ctx, "new", "new", "-f", "-j", "-O", outfit, "-S", "system.ttl=15m", "--", "Reply with the one word: ready")
+	var born struct {
+		ID string `json:"aria_id"`
+	}
+	if err == nil && (json.Unmarshal(raw, &born) != nil || !fullID.MatchString(born.ID)) {
+		err = errors.New("figaro new: it names no figaro")
+	}
+	if err != nil {
+		return answer{says: "it could not be asked: " + err.Error()}
+	}
+	defer c.call(context.WithoutCancel(ctx), "kill", "kill", born.ID)
+	a := answer{says: "it gave no answer in time"}
+	for until := time.Now().Add(answerLimit); ctx.Err() == nil && time.Now().Before(until); time.Sleep(answerPause) {
+		b, err := c.Board(ctx, born.ID)
+		if err != nil {
+			continue
+		}
+		a.route = b.route()
+		if b.Failure != nil {
+			a.says = "it refused (" + cmp.Or(b.Failure.Category, "no category") + ")"
+			return a
+		}
+		if shown, err := c.call(ctx, "show", "show", born.ID, "-n", "1", "-j"); err == nil && endedOnAWord(shown) {
+			a.well = true
+			return a
+		}
+	}
+	return a
+}
+
+func endedOnAWord(shown []byte) bool {
+	var turns struct {
+		Parts []struct {
+			Sealed bool `json:"sealed"`
+			Nodes  []struct {
+				Type string `json:"type"`
+			} `json:"nodes"`
+		} `json:"parts"`
+	}
+	if json.Unmarshal(shown, &turns) != nil || len(turns.Parts) == 0 {
+		return false
+	}
+	last := turns.Parts[len(turns.Parts)-1]
+	return last.Sealed && len(last.Nodes) > 0 && last.Nodes[len(last.Nodes)-1].Type == "prose"
 }
 
 func (c cli) Send(ctx context.Context, id, text string) error {

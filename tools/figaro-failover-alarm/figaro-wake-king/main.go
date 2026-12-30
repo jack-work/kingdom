@@ -214,6 +214,7 @@ type reply struct {
 	provider string
 	model    string
 	category string
+	reason   string
 }
 
 func (w *wake) place(ctx context.Context, b king.Board) (string, bool) {
@@ -231,7 +232,7 @@ func (w *wake) place(ctx context.Context, b king.Board) (string, bool) {
 			return "I did not move him.", true
 		}
 		w.say("It does not answer.")
-		silent = append(silent, reply{provider: b.Provider, category: own.category})
+		silent = append(silent, reply{provider: b.Provider, category: own.category, reason: own.reason})
 	}
 	again := ""
 	for _, outfit := range w.routes {
@@ -279,6 +280,8 @@ func (w *wake) reroute(ctx context.Context, outfit string) error {
 	return err
 }
 
+var spent = regexp.MustCompile(`\(402\)\z|, status 402\)|quota is spent|=plan_rejected`)
+
 func (w *wake) nothingAnswers(silent []reply) {
 	w.say("No model answers. %s", kept)
 	var advice []string
@@ -288,7 +291,7 @@ func (w *wake) nothingAnswers(silent []reply) {
 		case r.provider == "":
 		case r.category == "auth":
 			line = "Sign in again: figaro provider login " + r.provider
-		case r.category == "rate_limited":
+		case r.category == "rate_limited" || spent.MatchString(r.reason):
 			line = r.provider + " is at its limit. That ends by itself."
 		default:
 			line = r.provider + " gave no answer. If it asks for a sign-in: figaro provider login " + r.provider
@@ -358,7 +361,7 @@ func (w *wake) ask(ctx context.Context, outfit string, his *king.Board) reply {
 		}
 		r.provider, r.model = b.Provider, b.Model
 		if b.Failed != nil {
-			r.category = b.Failed.Category
+			r.category, r.reason = b.Failed.Category, b.Failed.Reason
 			return true
 		}
 		turns, err := w.fig.Ask(ctx, "show", id, "-n", "1", "-j")

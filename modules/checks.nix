@@ -76,6 +76,10 @@
           {
             my.kingdom.seatFailover = {
               enable = true;
+              routes = [
+                "one"
+                "two"
+              ];
               secondReaders = [
                 "bridge"
                 "lead"
@@ -124,13 +128,13 @@
             my.kingdom.seatFailover = {
               enable = true;
               secondReaders = [ "lead" ];
+              routes = [
+                "one"
+                "two"
+              ];
               alarm = {
                 enable = true;
                 route = "keeper";
-                wakeRoutes = [
-                  "one"
-                  "two"
-                ];
               };
             };
           }
@@ -161,6 +165,7 @@
                     {
                       my.kingdom.seatFailover = {
                         enable = true;
+                        routes = [ "one" ];
                         alarm = alarm // {
                           enable = true;
                         };
@@ -183,6 +188,7 @@
                     {
                       my.kingdom.seatFailover = {
                         enable = true;
+                        routes = [ "one" ];
                         secondReaders = [ name ];
                       };
                     }
@@ -193,10 +199,16 @@
           assert
             (alarmWith {
               route = "keeper";
-              wakeRoutes = [ "one" ];
             }).success;
-          assert !(alarmWith { route = "keeper"; }).success;
-          assert !(alarmWith { wakeRoutes = [ "one" ]; }).success;
+          assert !(alarmWith { }).success;
+          assert
+            !(builtins.tryEval (
+              execOf
+                (home [
+                  sampleModule
+                  { my.kingdom.seatFailover.enable = true; }
+                ]).config
+            )).success;
           assert (readBy "lead").success;
           assert !(readBy "crown").success;
           assert !(readBy "nobody").success;
@@ -208,7 +220,7 @@
               ];
             }
             ''
-              jq -e '.king == "@aaaaaaaa" and .outfit == "default-copilot" and .provider == "copilot" and .second_readers == ["@e0e0e0e0", "@0123456789abcdef0123456789abcdef"]' ${seats}
+              jq -e '.king == "@aaaaaaaa" and .routes == ["one", "two"] and .second_readers == ["@e0e0e0e0", "@0123456789abcdef0123456789abcdef"]' ${seats}
               test "$(jq -r '[.seats[].name] | join(" ")' ${seats})" = "Crown Sapper Bridge Clerk Inspector Lead Answerer"
               jq -e 'has("alarm_state") | not' ${seats}
               alarm_seats=$(sed -E 's/.* --seats ([^ ]+) .*/\1/' <<< '${execOf alarmHm}')
@@ -461,7 +473,7 @@
                 "PATH=${failoverHm.home.profileDirectory}/bin"
                 "FIGARO_NO_SELF_SPAWN=1"
               ];
-              TimeoutStartSec = "2min";
+              TimeoutStartSec = "5min";
               UMask = "0077";
               ProtectSystem = "strict";
               ProtectHome = "read-only";
@@ -488,6 +500,7 @@
                   my.kingdom.seatFailover = {
                     enable = true;
                     act = true;
+                    routes = [ "one" ];
                   };
                 }
               ]).config.systemd.user.services.figaro-seat-failover.Service.ExecStart

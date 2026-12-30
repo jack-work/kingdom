@@ -1,10 +1,12 @@
 { ... }:
 let
   max = [
+    "opus56-ant"
     "opus5-max"
     "sonn5-max"
   ];
   auto = [
+    "opus56-auto"
     "opus5-auto"
     "sonn5-auto"
   ];

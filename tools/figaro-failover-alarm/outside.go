@@ -31,11 +31,12 @@ type programs struct {
 }
 
 type failoverStatus struct {
-	Schema  int       `json:"schema"`
-	Mode    string    `json:"mode"`
-	CleanAt time.Time `json:"clean_at"`
-	Paused  bool      `json:"paused"`
-	Oldest  time.Time `json:"oldest_line_at"`
+	Schema   int       `json:"schema"`
+	Mode     string    `json:"mode"`
+	CleanAt  time.Time `json:"clean_at"`
+	Paused   bool      `json:"paused"`
+	Oldest   time.Time `json:"oldest_line_at"`
+	Stranded time.Time `json:"stranded_since"`
 }
 
 func (p programs) Failover(ctx context.Context) trouble {
@@ -57,6 +58,8 @@ func (st failoverStatus) trouble(now time.Time, acts bool) trouble {
 		return trouble{says: "has been silent since " + clockTime(st.CleanAt, now)}
 	case acts && st.Mode != "act":
 		return trouble{says: "only looks and moves nobody, though it is set to act"}
+	case !st.Stranded.IsZero() && now.Sub(st.Stranded) > silentPast:
+		return trouble{says: "has had a dead seat it cannot move since " + clockTime(st.Stranded, now)}
 	case !st.Oldest.IsZero() && now.Sub(st.Oldest) > silentPast:
 		return trouble{says: "has held a message back since " + clockTime(st.Oldest, now), stuck: true}
 	}

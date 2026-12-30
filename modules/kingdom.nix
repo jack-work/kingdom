@@ -187,7 +187,7 @@
         in
         {
           king = rootForm;
-          inherit (failover) outfit provider;
+          inherit (failover) routes;
           second_readers = map (
             name:
             if !minted ? ${name} then
@@ -213,7 +213,7 @@
         act = lib.mkOption {
           type = lib.types.bool;
           default = false;
-          description = "Move such a seat to seatFailover.outfit, once per failure, and tell the king. Off is the shadow.";
+          description = "Move such a seat to the first of seatFailover.routes that answers, once per failure and never back, at most 13 in an hour, and tell the king. Off is the shadow: it asks no route and moves nobody.";
         };
         texts = lib.mkOption {
           type = lib.types.listOf (
@@ -239,14 +239,9 @@
           default = true;
           description = "Ask a seat to go on once before it is moved, when the refusal may clear by itself.";
         };
-        outfit = lib.mkOption {
-          type = lib.types.str;
-          default = "default-copilot";
-        };
-        provider = lib.mkOption {
-          type = lib.types.str;
-          default = "copilot";
-          description = "The provider the outfit names; a seat already on it is never moved.";
+        routes = lib.mkOption {
+          type = lib.types.nonEmptyListOf (lib.types.strMatching "[a-z0-9][a-z0-9_-]*");
+          description = "Outfits a dead seat may move to, in order. All are asked for a short answer right before a move, and the seat goes to the first that answers and that it did not come from. If none does, nobody moves and the alarm calls. No default: name every route the seats may run on.";
         };
         secondReaders = lib.mkOption {
           type = lib.types.listOf lib.types.str;
@@ -273,7 +268,9 @@
           };
           wakeRoutes = lib.mkOption {
             type = lib.types.nonEmptyListOf (lib.types.strMatching "[a-z0-9][a-z0-9_-]*");
-            description = "Outfits wake-king asks for a short answer, in order. It moves the king to the first that answers and is not where he failed. No default: name every route he may run on.";
+            default = failover.routes;
+            defaultText = lib.literalExpression "config.my.kingdom.seatFailover.routes";
+            description = "Outfits wake-king asks for a short answer, in order. It moves the king to the first that answers and is not where he failed.";
           };
           hush = lib.mkOption {
             type = lib.types.strMatching "[A-Za-z0-9%/._-]+";
@@ -462,7 +459,7 @@
               "PATH=${hm.config.home.profileDirectory}/bin"
               "FIGARO_NO_SELF_SPAWN=1"
             ];
-            TimeoutStartSec = "2min";
+            TimeoutStartSec = "5min";
             UMask = "0077";
             ProtectSystem = "strict";
             ProtectHome = "read-only";

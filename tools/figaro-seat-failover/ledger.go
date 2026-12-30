@@ -31,13 +31,14 @@ var (
 type step string
 
 const (
-	stepSeen   step = "seen"
-	stepAsked  step = "asked"
-	stepMoving step = "moving"
-	stepMoved  step = "moved"
-	stepFailed step = "failed"
-	stepTold   step = "told"
-	stepClosed step = "closed"
+	stepSeen     step = "seen"
+	stepAsked    step = "asked"
+	stepMoving   step = "moving"
+	stepMoved    step = "moved"
+	stepFailed   step = "failed"
+	stepTold     step = "told"
+	stepClosed   step = "closed"
+	stepStranded step = "stranded"
 )
 
 type entry struct {
@@ -52,6 +53,7 @@ type entry struct {
 	Late    bool      `json:"late_told,omitempty"`
 	From    string    `json:"from,omitempty"`
 	To      string    `json:"to,omitempty"`
+	Outfit  string    `json:"outfit,omitempty"`
 	Tries   int       `json:"tries,omitempty"`
 	Shadow  bool      `json:"shadow,omitempty"`
 }
@@ -98,6 +100,8 @@ type ledger struct {
 	Lines         []*line           `json:"lines"`
 	Dropped       []dropped         `json:"dropped,omitempty"`
 	HoldUntil     time.Time         `json:"hold_until,omitzero"`
+	Stranded      time.Time         `json:"stranded_since,omitzero"`
+	AskedRoutes   time.Time         `json:"asked_routes,omitzero"`
 	CapTold       time.Time         `json:"cap_told,omitzero"`
 	ShadowCapTold time.Time         `json:"shadow_cap_told,omitzero"`
 }
@@ -172,14 +176,23 @@ func (l *ledger) open(aria string, shadow bool, steps ...step) *entry {
 	return newest
 }
 
+func (l *ledger) cameFrom(aria, route string) bool {
+	for _, e := range l.Entries {
+		if e.Aria == aria && !e.Shadow && e.To != "" && e.From == route && (e.Step == stepMoved || e.Step == stepClosed) {
+			return true
+		}
+	}
+	return false
+}
+
 func (l *ledger) waits(key string) bool {
 	return slices.ContainsFunc(l.Lines, func(o *line) bool { return o.Key == key })
 }
 
 func (l *ledger) close(aria string, now time.Time) {
 	for _, e := range l.Entries {
-		if e.Aria == aria && (e.Step == stepSeen || e.Step == stepAsked || e.Step == stepMoving) {
-			e.Step, e.At = stepClosed, now
+		if e.Aria == aria && slices.Contains([]step{stepSeen, stepAsked, stepMoving, stepStranded}, e.Step) {
+			e.Step, e.At, e.To = stepClosed, now, ""
 		}
 	}
 }

@@ -311,6 +311,8 @@ func TestTrouble(t *testing.T) {
 		{"paused", `{"schema":1,"mode":"act","clean_at":"2026-12-23T01:58:00Z","paused":true}`, "is paused", true},
 		{"a line waits", `{"schema":1,"mode":"act","clean_at":"2026-12-23T01:58:00Z","oldest_line_at":"2026-12-23T01:49:00Z"}`, "has held a message back since", true},
 		{"a line waits for a moment", `{"schema":1,"mode":"act","clean_at":"2026-12-23T01:58:00Z","oldest_line_at":"2026-12-23T01:55:00Z"}`, "", true},
+		{"a dead seat that cannot be moved", `{"schema":1,"mode":"act","clean_at":"2026-12-23T01:58:00Z","stranded_since":"2026-12-23T01:49:00Z"}`, "has had a dead seat it cannot move since", true},
+		{"a dead seat not moved yet", `{"schema":1,"mode":"act","clean_at":"2026-12-23T01:58:00Z","stranded_since":"2026-12-23T01:55:00Z"}`, "", true},
 		{"another schema", `{"schema":2,"mode":"act","clean_at":"2026-12-23T01:58:00Z"}`, "no status that can be read", true},
 		{"no status", `no run has left a status`, "no status that can be read", true},
 	} {

@@ -33,6 +33,7 @@ type textCause struct {
 }
 
 var signedOut = cause{name: "signed-out", says: "figaro is signed out of the provider"}
+var quotaSpent = cause{name: "quota-spent", says: "the provider's quota is spent"}
 var windowUsedUp = cause{name: "rate-limited", says: "the provider's usage window is used up"}
 
 var textCauses = []textCause{
@@ -97,6 +98,9 @@ func causeOf(f failure, provider, model string, texts []string) (cause, bool) {
 	case categoryRate:
 		return windowUsedUp, true
 	case categoryText:
+		if paymentRequired.MatchString(f.Reason) {
+			return quotaSpent, true
+		}
 		if provider != rou2Provider {
 			return cause{}, false
 		}
@@ -107,6 +111,15 @@ func causeOf(f failure, provider, model string, texts []string) (cause, bool) {
 		}
 	}
 	return cause{}, false
+}
+
+var paymentRequired = regexp.MustCompile(`\A[a-z0-9-]+: [^\n]*(\(402\)|, status 402\)[^\n]*)\z|\Aresponses: the provider's quota is spent \([^\n]*\z`)
+
+var refuser = regexp.MustCompile(`\A(?:no credential available; first strategy error: )?(anthropic|rou2|copilot|chatgpt|gemini)(?: \([^)\n]*\))?: `)
+
+func refusedElsewhere(f failure, provider string) bool {
+	named := refuser.FindStringSubmatch(f.Reason)
+	return named != nil && named[1] != provider && !(named[1] == "anthropic" && provider == rou2Provider)
 }
 
 var quotaLike = regexp.MustCompile(`(?i)\b(401|402|403|429)\b|sign-in|signed in|quota|rate.?limit|credential|vault locked|credit balance|extra usage|spend(ing)? limit|billing`)

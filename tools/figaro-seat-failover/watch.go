@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,6 +28,7 @@ const (
 	copyAfter     = 10 * time.Minute
 	clockSlack    = time.Minute
 	alarmStale    = 10 * time.Minute
+	askRoutesPast = 10 * time.Minute
 	alarmPatience = 20 * time.Minute
 	statusVersion = 1
 )
@@ -39,10 +41,9 @@ type seat struct {
 }
 
 type config struct {
-	King     string `json:"king"`
-	Outfit   string `json:"outfit"`
-	Provider string `json:"provider"`
-	Seats    []seat `json:"seats"`
+	King   string   `json:"king"`
+	Routes []string `json:"routes"`
+	Seats  []seat   `json:"seats"`
 
 	Second []string `json:"second_readers,omitempty"`
 	Alarm  string   `json:"alarm_state,omitempty"`
@@ -72,6 +73,7 @@ type status struct {
 	Paused       bool         `json:"paused"`
 	HoldUntil    time.Time    `json:"hold_until,omitzero"`
 	MovesInHour  int          `json:"moves_in_hour"`
+	Stranded     time.Time    `json:"stranded_since,omitzero"`
 	LinesWaiting int          `json:"lines_waiting"`
 	OldestLine   time.Time    `json:"oldest_line_at,omitzero"`
 	Dropped      []dropped    `json:"dropped_lines,omitempty"`
@@ -89,7 +91,9 @@ type watcher struct {
 	dead map[string]bool
 	flaw string
 
-	judged map[string]string
+	judged   map[string]string
+	answers  []answer
+	stranded bool
 }
 
 type view struct {
@@ -142,7 +146,7 @@ func (w *watcher) tick(ctx context.Context) bool {
 	prev, _ := readStatus(w.dir)
 	if err := w.run(ctx, now, &st); err != nil {
 		w.fault("%v", err)
-		st.HoldUntil, st.MovesInHour, st.LinesWaiting, st.OldestLine, st.Seats = prev.HoldUntil, prev.MovesInHour, prev.LinesWaiting, prev.OldestLine, prev.Seats
+		st.HoldUntil, st.MovesInHour, st.LinesWaiting, st.OldestLine, st.Seats, st.Stranded = prev.HoldUntil, prev.MovesInHour, prev.LinesWaiting, prev.OldestLine, prev.Seats, prev.Stranded
 	}
 	st.Fault, st.CleanAt = w.flaw, prev.CleanAt
 	if w.flaw == "" {
@@ -166,6 +170,7 @@ func (w *watcher) run(ctx context.Context, now time.Time, st *status) error {
 	for _, s := range w.cfg.Seats {
 		st.Seats = append(st.Seats, w.visit(ctx, s, arias))
 	}
+	w.noteStranded(now)
 	w.watchAlarm(now)
 	w.writeReport(now)
 	if w.save() == nil {
@@ -177,6 +182,7 @@ func (w *watcher) run(ctx context.Context, now time.Time, st *status) error {
 	st.Dropped = w.led.Dropped
 	st.Paused = w.paused()
 	st.HoldUntil = w.led.HoldUntil
+	st.Stranded = w.led.Stranded
 	st.MovesInHour = w.led.movesWithin(now, capWindow)
 	st.LinesWaiting = len(w.led.Lines)
 	if len(w.led.Lines) > 0 {
@@ -209,6 +215,16 @@ func (w *watcher) openLedger(now time.Time) error {
 	led.movesWithin(now, capWindow)
 	led.forgetOld(now)
 	return nil
+}
+
+func (w *watcher) noteStranded(now time.Time) {
+	switch {
+	case !w.stranded && w.flaw != "":
+	case !w.stranded || !w.opt.act:
+		w.led.Stranded, w.led.AskedRoutes = time.Time{}, time.Time{}
+	case w.led.Stranded.IsZero():
+		w.led.Stranded = now
+	}
 }
 
 func (w *watcher) watchAlarm(now time.Time) {
@@ -323,32 +339,31 @@ func keyOf(v view) string {
 
 func (w *watcher) isDead(v view) bool {
 	f := v.board.Failure
-	if f == nil || f.At < v.holder.CreatedAt || w.now().Sub(v.failedAt()) > tooOld || !looksLikeQuotaOrSignIn(*f) {
+	if f == nil || f.At < v.holder.CreatedAt || !looksLikeQuotaOrSignIn(*f) || refusedElsewhere(*f, v.board.Provider) {
 		return false
 	}
-	return v.board.Provider != w.cfg.Provider || !fromBeforeTheMove(*f)
-}
-
-func fromBeforeTheMove(f failure) bool {
-	return strings.Contains(f.Reason, "rou2") || strings.Contains(f.Reason, "anthropic:")
+	e := w.led.Entries[v.key()]
+	if e != nil && !e.Shadow && e.Step == stepStranded {
+		return true
+	}
+	moved := e != nil && !e.Shadow && e.Step == stepMoved
+	return !moved && w.now().Sub(v.failedAt()) <= tooOld
 }
 
 func (w *watcher) judge(ctx context.Context, v view) string {
 	now := w.now()
 	w.dead[v.seat.Form] = w.isDead(v)
 	m := w.led.open(v.holder.ID, false, stepMoving)
-	if v.board.Provider == w.cfg.Provider {
-		if late := w.led.Entries[keyOf(v)]; m == nil && late != nil && late.Step == stepFailed && !late.Shadow {
-			m = late
+	if late := w.led.Entries[keyOf(v)]; m == nil && late != nil && late.Step == stepFailed && !late.Shadow {
+		m = late
+	}
+	if m != nil && m.To == v.board.route() {
+		done, err := w.finish(ctx, v, m)
+		if err != nil {
+			return "unread: " + err.Error()
 		}
-		if m != nil {
-			done, err := w.finish(ctx, v, m)
-			if err != nil {
-				return "unread: " + err.Error()
-			}
-			if done {
-				return "moved by an earlier run"
-			}
+		if done {
+			return "moved by an earlier run"
 		}
 	}
 	if e := w.led.Entries[keyOf(v)]; !w.opt.act && e != nil && !e.Shadow {
@@ -368,19 +383,19 @@ func (w *watcher) judge(ctx context.Context, v view) string {
 	}
 	key := v.key()
 	e := w.led.Entries[key]
-	if m != nil && m != e && w.opt.act {
-		m.Step, m.At = stepClosed, now
+	if m != nil && m != e && m.Step == stepMoving && w.opt.act {
+		m.Step, m.At, m.To = stepClosed, now, ""
 	}
 	if e != nil && e.Shadow && w.opt.act {
 		delete(w.led.Entries, key)
 		e = nil
 	}
-	if v.board.Provider == w.cfg.Provider {
-		return w.judgeOnCopilot(v, e)
-	}
-	old := now.Sub(v.failedAt()) > tooOld
+	old := now.Sub(v.failedAt()) > tooOld && (e == nil || e.Step != stepStranded)
 	if e != nil && slices.Contains([]step{stepMoved, stepFailed, stepTold, stepClosed}, e.Step) {
 		return "handled: " + string(e.Step)
+	}
+	if refusedElsewhere(*v.board.Failure, v.board.Provider) {
+		return "on another route since the failure"
 	}
 	c, known := causeOf(*v.board.Failure, v.board.Provider, v.board.Model, w.opt.texts)
 	if v.holder.State != "idle" && v.holder.State != "dormant" {
@@ -392,13 +407,18 @@ func (w *watcher) judge(ctx context.Context, v view) string {
 			asked.Step, asked.At = stepClosed, now
 			return w.tellOnce(v, "failed again after I asked it to go on, this time not for quota or sign-in. I do not move it.")
 		}
+		moved := w.led.open(v.holder.ID, false, stepMoved)
+		if moved != nil && v.failedAt().After(moved.Failed) && v.failedAt().Sub(moved.At) <= tooOld && !w.paused() {
+			moved.Step = stepClosed
+			return w.tellOnce(v, "failed again soon after I moved it to "+moved.To+", this time not for quota or sign-in. It may need a hand.")
+		}
 		return "failed, but not for quota or sign-in"
 	case old:
 		return w.tellOnce(v, "failed more than two hours ago, so I leave it alone. It may need a hand.")
 	case !known:
 		return w.tellOnce(v, "failed with something like quota or sign-in that I do not know, so I do not move it. The reason is in runtime.failure.reason on its form.")
 	}
-	if c.askFirst && w.opt.ask {
+	if w.opt.ask && (c.askFirst && (e == nil || e.Step != stepStranded) || w.worksAgain(ctx, v)) {
 		_, quiet, unread := w.holdsQuietSeat(ctx, v.holder.ID, v.seat.Form)
 		if unread != nil {
 			w.fault("%s: %v", v.seat.Name, unread)
@@ -412,27 +432,8 @@ func (w *watcher) judge(ctx context.Context, v view) string {
 	return w.move(ctx, v, c)
 }
 
-func (w *watcher) judgeOnCopilot(v view, e *entry) string {
-	f := *v.board.Failure
-	if fromBeforeTheMove(f) {
-		return "on Copilot"
-	}
-	if !looksLikeQuotaOrSignIn(f) {
-		moved := w.led.open(v.holder.ID, false, stepMoved)
-		if e == nil && moved != nil && v.failedAt().After(moved.Failed) && v.failedAt().Sub(moved.At) <= tooOld && !w.paused() {
-			moved.Step = stepClosed
-			return w.tellOnce(v, "failed again soon after I moved it to Copilot, this time not for quota or sign-in. It may need a hand.")
-		}
-		return "on Copilot"
-	}
-	if e != nil {
-		return "on Copilot, and Copilot fails: the King was told"
-	}
-	return w.tellOnce(v, "is on Copilot and Copilot itself refused it for quota or sign-in. I have nowhere to move it.")
-}
-
 func (w *watcher) entryFor(v view, s step) *entry {
-	return &entry{Role: v.seat.Form, Aria: v.holder.ID, Failure: v.key(), Step: s, Failed: v.failedAt(), At: w.now(), From: v.board.Provider + "/" + v.board.Model, Shadow: !w.opt.act}
+	return &entry{Role: v.seat.Form, Aria: v.holder.ID, Failure: v.key(), Step: s, Failed: v.failedAt(), At: w.now(), From: v.board.route(), Shadow: !w.opt.act}
 }
 
 func (w *watcher) tellOnce(v view, note string) string {
@@ -491,7 +492,7 @@ func (w *watcher) askFirst(v view, c cause) (string, bool) {
 		first.Step, first.At = stepAsked, now
 		w.log.Printf("%s: %s %s: %s", w.did("asked", "would ask"), v.seat.Name, short(v.holder.ID), c.says)
 		if w.opt.act {
-			w.sendLater(line{Aria: v.holder.ID, About: v.about(v.board.Provider), Text: "Seat failover (a program): your last turn FAILED midway: " + c.says + ". It may be over already, so please go on. " + halfDone + " If this turn fails too, I move you to Copilot."})
+			w.sendLater(line{Aria: v.holder.ID, About: v.about(v.board.Provider), Text: "Seat failover (a program): your last turn FAILED midway: " + c.says + ". It may be over already, so please go on. " + halfDone + " If this turn fails too, I move you to another route."})
 		}
 		return "asked to try again", true
 	case w.opt.act && first.AskedAt.IsZero():
@@ -522,9 +523,10 @@ func (w *watcher) move(ctx context.Context, v view, c cause) string {
 	now := w.now()
 	key := v.key()
 	e := w.led.Entries[key]
-	again := e != nil && e.Step == stepMoving
+	again := e != nil && e.Step == stepMoving && !e.Shadow
 	if !again {
 		if now.Before(w.led.HoldUntil) {
+			w.stranded = true
 			return "dead: " + c.says + "; no moves before " + clockTime(w.led.HoldUntil)
 		}
 		used, told := w.led.movesWithin(now, capWindow), &w.led.CapTold
@@ -536,7 +538,18 @@ func (w *watcher) move(ctx context.Context, v view, c cause) string {
 				*told = now
 				w.tell(report{Note: fmt.Sprintf("I moved %d seats in an hour and stop there. %s and any other dead seat wait until the oldest move is an hour old.", capMoves, v.seat.Name)})
 			}
+			w.stranded = true
 			return "dead: " + c.says + "; the cap of moves is reached"
+		}
+	}
+	if w.opt.act && w.paused() {
+		return "paused: would move it: " + c.says
+	}
+	var to answer
+	if w.opt.act {
+		var none string
+		if to, none = w.routeFor(ctx, v); none != "" {
+			return w.strand(v, c, none)
 		}
 	}
 	if why := w.changed(ctx, v); why != "" {
@@ -552,10 +565,11 @@ func (w *watcher) move(ctx context.Context, v view, c cause) string {
 	}
 	if !w.opt.act {
 		e.Step = stepMoved
-		w.tell(report{Seat: v.seat.Name, Aria: v.holder.ID, Cause: c.says, To: w.cfg.Provider})
-		w.log.Printf("SHADOW would move: %s %s %s -> %s: %s", v.seat.Name, short(v.holder.ID), e.From, w.cfg.Outfit, c.says)
+		w.tell(report{Seat: v.seat.Name, Aria: v.holder.ID, Cause: c.says, To: "the first route that answers"})
+		w.log.Printf("SHADOW would move: %s %s %s -> the first of %s that answers: %s", v.seat.Name, short(v.holder.ID), e.From, strings.Join(w.cfg.Routes, ", "), c.says)
 		return "would move: " + c.says
 	}
+	e.Outfit, e.To = to.outfit, to.route
 	if !again {
 		w.led.Moves = append(w.led.Moves, now)
 	}
@@ -563,7 +577,7 @@ func (w *watcher) move(ctx context.Context, v view, c cause) string {
 	if w.save() != nil {
 		return "dead: " + c.says + "; not moved, the ledger cannot be written"
 	}
-	rerouteErr := w.fig.Reroute(ctx, v.holder.ID, w.cfg.Outfit)
+	rerouteErr := w.fig.Reroute(ctx, v.holder.ID, e.Outfit)
 	done, err := w.finish(ctx, v, e)
 	if done {
 		return "moved: " + c.says
@@ -580,6 +594,68 @@ func (w *watcher) move(ctx context.Context, v view, c cause) string {
 		w.tell(report{Seat: v.seat.Name, Aria: v.holder.ID, Note: "is dead (" + c.says + ") and I could not move it in three tries. It needs a hand."})
 	}
 	return "dead: " + c.says + "; the move did not work"
+}
+
+func (w *watcher) askRoutes(ctx context.Context) []answer {
+	now := w.now()
+	if w.answers != nil || !w.opt.act || w.paused() || now.Sub(w.led.AskedRoutes) < askRoutesPast && !w.led.AskedRoutes.After(now) {
+		return w.answers
+	}
+	w.answers = make([]answer, len(w.cfg.Routes))
+	var asked sync.WaitGroup
+	for i, outfit := range w.cfg.Routes {
+		asked.Go(func() { w.answers[i] = w.fig.Ask(ctx, outfit) })
+	}
+	asked.Wait()
+	for i := range w.answers {
+		w.answers[i].outfit = w.cfg.Routes[i]
+		w.log.Printf("asked %s", w.answers[i])
+	}
+	return w.answers
+}
+
+func (w *watcher) worksAgain(ctx context.Context, v view) bool {
+	now := w.now()
+	if !w.opt.act || now.Before(w.led.HoldUntil) || w.led.movesWithin(now, capWindow) >= capMoves {
+		return false
+	}
+	return w.led.open(v.holder.ID, false, stepSeen, stepAsked) != nil ||
+		slices.ContainsFunc(w.askRoutes(ctx), func(a answer) bool { return a.well && a.route == v.board.route() })
+}
+
+func (w *watcher) routeFor(ctx context.Context, v view) (answer, string) {
+	answers := w.askRoutes(ctx)
+	if answers == nil {
+		return answer{}, "no route answered at " + clockTime(w.led.AskedRoutes)
+	}
+	var silent []string
+	for _, a := range answers {
+		switch {
+		case !a.well:
+			silent = append(silent, a.String())
+		case a.route == v.board.route():
+			silent = append(silent, a.outfit+" answers, but that is where it failed")
+		case w.led.cameFrom(v.holder.ID, a.route):
+			silent = append(silent, a.outfit+" answers, but I moved it away from there and never move a seat back")
+		default:
+			return a, ""
+		}
+	}
+	return answer{}, strings.Join(silent, "; ")
+}
+
+func (w *watcher) strand(v view, c cause, none string) string {
+	w.stranded = true
+	if w.answers != nil {
+		w.led.AskedRoutes = w.now()
+	}
+	if e := w.led.Entries[v.key()]; e == nil || e.Step != stepStranded {
+		e = w.entryFor(v, stepStranded)
+		e.Cause = c.name
+		w.led.Entries[v.key()] = e
+		w.tell(report{Seat: v.seat.Name, Aria: v.holder.ID, Note: "is dead (" + c.says + ") and I have no route to move it to: " + none + ". I ask again every ten minutes."})
+	}
+	return "stranded: " + c.says + "; " + none
 }
 
 func (w *watcher) changed(ctx context.Context, v view) string {
@@ -616,13 +692,13 @@ func (w *watcher) finish(ctx context.Context, v view, e *entry) (bool, error) {
 		w.fault("%s %s: reading the route back: %v", v.seat.Name, short(v.holder.ID), err)
 		return false, err
 	}
-	if b.Provider != w.cfg.Provider {
+	if b.route() != e.To {
 		return false, nil
 	}
 	says, gaveUp := causeSays(e.Cause), e.Step == stepFailed
-	e.Step, e.At, e.To = stepMoved, w.now(), b.Provider+"/"+b.Model
+	e.Step, e.At = stepMoved, w.now()
 	w.dead[v.seat.Form] = b.Failure != nil && failureKey(v.holder.ID, *b.Failure) != e.Failure && w.isDead(view{seat: v.seat, holder: v.holder, board: b})
-	r := report{Seat: v.seat.Name, Aria: v.holder.ID, Cause: says, To: e.To}
+	r := report{Seat: v.seat.Name, Aria: v.holder.ID, Cause: says, To: e.To + " with -O " + e.Outfit}
 	if gaveUp {
 		r.Cause, r.To, r.Note = "", "", "is on "+e.To+" now, after my three tries. It was dead: "+says+"."
 	}
@@ -651,7 +727,7 @@ func (w *watcher) finish(ctx context.Context, v view, e *entry) (bool, error) {
 	case unread != nil:
 		r.Note = strings.TrimSpace(r.Note + " I sent it no line to go on, because I could not read whether it also holds a seat where a switch may be half done. Please check it, then wake it.")
 	default:
-		w.sendLater(line{Aria: v.holder.ID, About: about, Text: fmt.Sprintf("Seat failover (a program): your last turn FAILED midway: %s. Your route is now %s. Please go on with that turn. %s When you hand over, pass -O %s until the King says otherwise, because your role's own route may still be dead, and check that the successor's system.ttl is 0: that outfit gives a newborn 7 days.", says, e.To, halfDone, w.cfg.Outfit)})
+		w.sendLater(line{Aria: v.holder.ID, About: about, Text: fmt.Sprintf("Seat failover (a program): your last turn FAILED midway: %s. Your route is now %s. Please go on with that turn. %s When you hand over, pass -O %s until the King says otherwise, because your role's own route may still be dead, and check that the successor's system.ttl is 0: an outfit may give a newborn a lifetime.", says, e.To, halfDone, e.Outfit)})
 	}
 	w.led.Reports = append(w.led.Reports, r)
 	for _, o := range w.led.Entries {
@@ -665,7 +741,7 @@ func (w *watcher) finish(ctx context.Context, v view, e *entry) (bool, error) {
 }
 
 func causeSays(name string) string {
-	for _, c := range append([]cause{signedOut, windowUsedUp}, causes()...) {
+	for _, c := range append([]cause{signedOut, windowUsedUp, quotaSpent}, causes()...) {
 		if c.name == name {
 			return c.says
 		}
@@ -723,7 +799,7 @@ func (w *watcher) reportText(reports []report) string {
 		parts = append(parts, fmt.Sprintf("%d with one cause: %s:\n%s", len(moved[head]), head, strings.Join(moved[head], "\n")))
 	}
 	if len(order) > 0 {
-		parts = append(parts, "I never move a seat back. A successor is born on its role's own route, so hand over with -O "+w.cfg.Outfit+" until that route works.")
+		parts = append(parts, "I never move a seat back. A successor is born on its role's own route, so hand over with the same -O until that route works.")
 	}
 	if len(notes) > 0 {
 		parts = append(parts, strings.Join(notes, "\n"))
