@@ -304,16 +304,21 @@ func TestBoards(t *testing.T) {
 
 func TestARouteIsAskedByAFigaroOfItsOwnThatIsKilledAfterwards(t *testing.T) {
 	const born = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"
+	const fresh = `{"aria_id":"` + born + `"}`
+	const spoke = `{"parts":[{"sealed":true,"nodes":[{"type":"prose"}]}]}`
+	const seat = `{"rounds":[{"status":200,"rate_limit":{"unified-status":"allowed","unified-representative-claim":"seven_day","unified-overage-status":"rejected"}}]}`
 	board := `{"system":{"provider":"rou2","model":"claude-opus-5-6@auto"}%s}`
+	well := fmt.Sprintf(board, "")
 	for _, r := range []struct {
-		name, fresh, board, shown string
-		well                      bool
-		says                      string
-		killed                    bool
+		name, fresh, board, shown, rounds string
+		well                              bool
+		says                              string
+		killed                            bool
 	}{
-		{"it answers", `{"aria_id":"` + born + `"}`, fmt.Sprintf(board, ""), `{"parts":[{"sealed":true,"nodes":[{"type":"prose"}]}]}`, true, "o: rou2/claude-opus-5-6@auto answers", true},
-		{"it refuses", `{"aria_id":"` + born + `"}`, fmt.Sprintf(board, `,"runtime":{"failure":{"reason":"x","category":"auth","turn":1,"at":1}}`), `{"parts":[]}`, false, "o: it refused (auth)", true},
-		{"figaro mints nobody", `{}`, "", "", false, "o: it could not be asked: figaro new: it names no figaro", false},
+		{"it answers", fresh, well, spoke, seat, true, "o: rou2/claude-opus-5-6@auto answers", true},
+		{"it answers and is paid by use", fresh, well, spoke, `{"rounds":[{"status":200}]}`, false, "o: it answers, but names no subscription, so it may be paid by use", true},
+		{"it refuses", fresh, fmt.Sprintf(board, `,"runtime":{"failure":{"reason":"x","category":"auth","turn":1,"at":1}}`), `{"parts":[]}`, seat, false, "o: it refused (auth)", true},
+		{"figaro mints nobody", `{}`, "", "", "", false, "o: it could not be asked: figaro new: it names no figaro", false},
 	} {
 		log := filepath.Join(t.TempDir(), "calls")
 		c := fakeCLI(t, fmt.Sprintf(`echo "$*" >> %s
@@ -321,13 +326,42 @@ case "$1" in
 new) echo '%s' ;;
 form) echo '%s' ;;
 show) echo '%s' ;;
-esac`, log, r.fresh, r.board, r.shown))
+doctor) echo '%s' ;;
+esac`, log, r.fresh, r.board, r.shown, r.rounds))
 		a := c.Ask(context.Background(), "o")
 		a.outfit = "o"
 		calls, _ := os.ReadFile(log)
 		if a.well != r.well || a.String() != r.says || strings.Contains(string(calls), "kill "+born) != r.killed || !strings.Contains(string(calls), "new -f -j -O o -S system.ttl=15m -- ") {
 			t.Errorf("%s: %s, calls:\n%s", r.name, a, calls)
 		}
+	}
+}
+
+// The first two are the limits figaro showed on Merlin on 2026-12-30 for the
+// Max seat and a KIC seat. A key and Copilot send none of them.
+func TestOnlyASubscriptionWithoutPaidExtraUseIsARoute(t *testing.T) {
+	round := func(status int, limits string) string {
+		return fmt.Sprintf(`{"status":%d,"rate_limit":%s}`, status, limits)
+	}
+	max := round(200, `{"unified-7d-status":"allowed","unified-overage-disabled-reason":"out_of_credits","unified-overage-status":"rejected","unified-representative-claim":"seven_day","unified-status":"allowed"}`)
+	for _, r := range []struct{ name, rounds, says string }{
+		{"Max", max, ""},
+		{"KIC", round(200, `{"unified-5h-status":"allowed","unified-overage-disabled-reason":"org_level_disabled","unified-overage-status":"rejected","unified-representative-claim":"five_hour","unified-status":"allowed"}`), ""},
+		{"a try that was cut, then an answer", round(502, `null`) + "," + max, ""},
+		{"extra use is on", round(200, `{"unified-status":"allowed","unified-overage-status":"allowed","unified-representative-claim":"seven_day"}`), "paid extra use (allowed)"},
+		{"extra use pays already", round(200, `{"unified-status":"allowed","unified-overage-status":"rejected","unified-representative-claim":"overage"}`), "paid extra use"},
+		{"nothing said about extra use", round(200, `{"unified-status":"allowed","unified-representative-claim":"seven_day"}`), "paid extra use (not said)"},
+		{"an API key", round(200, `{"requests-remaining":"49"}`), "names no subscription"},
+		{"one of two answers from a key", max + "," + round(200, `null`), "names no subscription"},
+		{"no request at all", "", "shows no request"},
+	} {
+		got := paidByUse([]byte(`{"rounds":[` + r.rounds + `]}`))
+		if (got == "") != (r.says == "") || !strings.Contains(got, r.says) {
+			t.Errorf("%s: %q, want %q", r.name, got, r.says)
+		}
+	}
+	if paidByUse([]byte("no")) == "" {
+		t.Error("what cannot be read passed for a subscription")
 	}
 }
 

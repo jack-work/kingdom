@@ -197,11 +197,46 @@ func (c cli) Ask(ctx context.Context, outfit string) answer {
 			return a
 		}
 		if shown, err := c.call(ctx, "show", "show", born.ID, "-n", "1", "-j"); err == nil && endedOnAWord(shown) {
-			a.well = true
+			rounds, err := c.call(ctx, "doctor provider", "doctor", "provider", "--id", born.ID, "-j", "-c", "20")
+			if err != nil {
+				a.says = "it answers, but whether that is paid by use cannot be read: " + err.Error()
+			} else if a.says = paidByUse(rounds); a.says == "" {
+				a.well = true
+			}
 			return a
 		}
 	}
 	return a
+}
+
+func paidByUse(rounds []byte) string {
+	var seen struct {
+		Rounds []struct {
+			Status int               `json:"status"`
+			Limits map[string]string `json:"rate_limit"`
+		} `json:"rounds"`
+	}
+	if err := json.Unmarshal(rounds, &seen); err != nil {
+		return "it answers, but whether that is paid by use cannot be read"
+	}
+	answered := false
+	for _, r := range seen.Rounds {
+		if r.Status != 200 {
+			continue
+		}
+		answered = true
+		claim, extra := r.Limits["unified-representative-claim"], r.Limits["unified-overage-status"]
+		switch {
+		case r.Limits["unified-status"] == "" || claim == "":
+			return "it answers, but names no subscription, so it may be paid by use"
+		case claim == "overage" || extra != "rejected":
+			return "it answers from a subscription that may go on into paid extra use (" + cmp.Or(extra, "not said") + ")"
+		}
+	}
+	if !answered {
+		return "it answers, but shows no request, so it may be paid by use"
+	}
+	return ""
 }
 
 func endedOnAWord(shown []byte) bool {

@@ -241,7 +241,7 @@
         };
         routes = lib.mkOption {
           type = lib.types.nonEmptyListOf (lib.types.strMatching "[a-z0-9][a-z0-9_-]*");
-          description = "Outfits a dead seat may move to, in order. All are asked for a short answer right before a move, and the seat goes to the first that answers and that it did not come from. If none does, nobody moves and the alarm calls. No default: name every route the seats may run on.";
+          description = "Outfits a dead seat may move to, in order. All are asked for a short answer right before a move, and the seat goes to the first that answers, that shows itself a Claude subscription without paid extra use, and that the seat did not come from. A route paid by use is never taken. If there is none, nobody moves and the alarm calls. No default: name every route the seats may run on.";
         };
         secondReaders = lib.mkOption {
           type = lib.types.listOf lib.types.str;
